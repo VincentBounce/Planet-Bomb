@@ -146,9 +146,9 @@ function bombMesh(s) {
   return g;
 }
 function itemMesh(kind, s) {
-  const gem = new THREE.Mesh(new THREE.OctahedronGeometry(s * 0.2), mat(ITEM_COLOR[kind], { emissive: ITEM_COLOR[kind], emissiveIntensity: 0.35, flatShading: true }));
+  const gem = new THREE.Mesh(new THREE.OctahedronGeometry(s * 0.36), mat(ITEM_COLOR[kind], { emissive: ITEM_COLOR[kind], emissiveIntensity: 0.35, flatShading: true }));
   const g = new THREE.Group();
-  g.add(gem, shadow(s * 0.16));
+  g.add(gem, shadow(s * 0.3));
   g.userData.gem = gem;
   return g;
 }
@@ -419,7 +419,7 @@ function frame() {
   });
   for (const [c, m] of items) {
     if (!game.item[c]) { world.remove(m); items.delete(c); continue; }
-    m.userData.gem.position.y = s * (0.38 + 0.06 * Math.sin(t * 3 + c));
+    m.userData.gem.position.y = s * (0.55 + 0.08 * Math.sin(t * 3 + c));
     m.userData.gem.rotation.y = t * 1.6;
   }
   for (const b of game.bombs) {
