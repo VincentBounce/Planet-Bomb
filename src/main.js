@@ -2,6 +2,7 @@
 // grid's lines, Space drops a bomb. The rules in game.js; here the drawing, the camera and the keys.
 import * as THREE from 'three';
 import { FUSE, makeGame } from './game.js';
+import { tangentFrame } from './hexsphere.js';
 import { button, tabs } from './ui.js';
 
 const R = 100;                       // the globe's radius
@@ -29,25 +30,68 @@ sun.position.set(-0.5, 1, 0.6);
 camera.add(sun);
 
 // ── shapes ───────────────────────────────────────────────────
-// a cell's prism from radius r0 to r1, its rim shrunk toward its center (1: the cell's own), pushed into out
+// a cell's prism from radius r0 to r1, its rim shrunk toward its center (1: the cell's own), pushed into out (bag());
+// its texture's coordinates: the top's laid flat round its center, each side's from its edge (u) and its height (v)
+const bag = () => ({ pos: [], col: [], uv: [] });
 function prism(out, cell, r0, r1, color, shrink = 1) {
   const k = cell.center, rim = cell.corners.map((v) => k.clone().lerp(v, shrink).normalize());
   const top = new THREE.Color(color), side = top.clone().multiplyScalar(0.72);
-  const put = (v, r, c) => { out.pos.push(v.x * r, v.y * r, v.z * r); out.col.push(c.r, c.g, c.b); };
+  const { east, north } = tangentFrame(k), far = 2 * rim[0].distanceTo(k);
+  const flat = (v) => [0.5 + v.clone().sub(k).dot(east) / far, 0.5 + v.clone().sub(k).dot(north) / far];
+  const put = (v, r, c, uv) => { out.pos.push(v.x * r, v.y * r, v.z * r); out.col.push(c.r, c.g, c.b); out.uv.push(...uv); };
   rim.forEach((v, i) => {
     const w = rim[(i + 1) % rim.length];
-    put(k, r1, top); put(v, r1, top); put(w, r1, top);
-    put(v, r1, side); put(v, r0, side); put(w, r1, side);
-    put(w, r1, side); put(v, r0, side); put(w, r0, side);
+    put(k, r1, top, [0.5, 0.5]); put(v, r1, top, flat(v)); put(w, r1, top, flat(w));
+    put(v, r1, side, [0, 1]); put(v, r0, side, [0, 0]); put(w, r1, side, [1, 1]);
+    put(w, r1, side, [1, 1]); put(v, r0, side, [0, 0]); put(w, r0, side, [1, 0]);
   });
 }
 function meshOf(out, material) {
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(out.pos, 3));
   g.setAttribute('color', new THREE.Float32BufferAttribute(out.col, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(out.uv, 2));
   g.computeVertexNormals();
   return new THREE.Mesh(g, material);
 }
+// a texture drawn on a canvas: draw(ctx, size)
+function drawn(draw, size = 256) {
+  const c = document.createElement('canvas');
+  c.width = c.height = size;
+  draw(c.getContext('2d'), size);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 4;
+  return t;
+}
+// bricks: 4 rows of 2, every other row shifted by half a brick, in mortar
+const BRICKS = drawn((g, n) => {
+  g.fillStyle = '#d8cfc4'; g.fillRect(0, 0, n, n);
+  const h = n / 4, w = n / 2, gap = n / 64;
+  for (let r = 0; r < 4; r++) {
+    for (let b = -1; b < 2; b++) {
+      g.fillStyle = ['#b9553c', '#c4633f', '#a94b36', '#bf5a45'][(r * 3 + b + 4) % 4];
+      g.fillRect(b * w + (r % 2) * (w / 2) + gap, r * h + gap, w - 2 * gap, h - 2 * gap);
+    }
+  }
+});
+// a wooden crate: 4 planks, their grain, a darker frame
+const WOOD = drawn((g, n) => {
+  const p = n / 4;
+  for (let i = 0; i < 4; i++) {
+    g.fillStyle = ['#d49a5a', '#c98d4f', '#d9a265', '#c48a4c'][i]; g.fillRect(0, i * p, n, p);
+    g.strokeStyle = '#a8703a'; g.lineWidth = 1.5;
+    for (let l = 0; l < 3; l++) {
+      g.beginPath();
+      for (let x = 0; x <= n; x += 8) g.lineTo(x, i * p + p * (0.25 + l * 0.25) + Math.sin(x / 23 + i * 2 + l) * 3);
+      g.stroke();
+    }
+    g.fillStyle = '#7d4f25'; g.fillRect(0, i * p, n, 3);
+  }
+  g.strokeStyle = '#7d4f25'; g.lineWidth = n / 12; g.strokeRect(0, 0, n, n);
+});
+const textured = (map) => new THREE.MeshStandardMaterial({ map, vertexColors: true, flatShading: true, roughness: 0.9 });
+const BRICK = textured(BRICKS), CRATE = textured(WOOD);
 const SOLID = new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.8 });
 const FIRE = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.9, depthWrite: false });
 const mat = (color, more) => new THREE.MeshStandardMaterial({ color, roughness: 0.55, ...more });
@@ -116,19 +160,19 @@ function newGame(seed) {
   s = R * cells[0].center.distanceTo(cells[cells[0].nb[0]].center);   // a step, center to center
   world = new THREE.Group();
   scene.add(world);
-  const ground = { pos: [], col: [] }, pillars = { pos: [], col: [] };
+  const ground = bag(), pillars = bag();
   for (const c of cells) {
     const tint = 0.03 * ((c.id * 7919) % 5);
     prism(ground, c, R - s, R, new THREE.Color(0x8fd16a).offsetHSL(0, 0, tint));
-    if (wall[c.id] === 'pillar') prism(pillars, c, R, R + s * 0.85, c.pent ? 0xc79ad9 : 0xa9b4cc, 0.9);
+    if (wall[c.id] === 'pillar') prism(pillars, c, R, R + s * 0.85, c.pent ? 0xe0c4ff : 0xffffff, 0.9);
   }
-  world.add(meshOf(ground, SOLID), meshOf(pillars, SOLID));
+  world.add(meshOf(ground, SOLID), meshOf(pillars, BRICK));
   crates = new Map();
   for (const c of cells) {
     if (wall[c.id] !== 'crate') continue;
-    const out = { pos: [], col: [] };
-    prism(out, c, R, R + s * 0.62, 0xe0a060, 0.82);
-    crates.set(c.id, meshOf(out, SOLID));
+    const out = bag();
+    prism(out, c, R, R + s * 0.62, 0xffffff, 0.82);
+    crates.set(c.id, meshOf(out, CRATE));
     world.add(crates.get(c.id));
   }
   items = new Map(); bombs = new Map(); flames = new Map();
@@ -221,7 +265,7 @@ function frame() {
   }
   for (const [c, left] of game.flames) {
     if (!flames.has(c)) {
-      const out = { pos: [], col: [] };
+      const out = bag();
       prism(out, cells[c], R + 0.2, R + s * 0.3, 0xff9a3a, 0.95);
       flames.set(c, meshOf(out, FIRE));
       world.add(flames.get(c));
