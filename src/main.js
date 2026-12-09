@@ -356,9 +356,9 @@ function think(p) {
     }
     if (best >= 0) break;
   }
-  // (two steps or more straight on with the same keys: straight on still, while it is free and within 60°)
+  // (two steps or more straight on with the same keys: straight on still, while it is free)
   const on = view.line.from >= 0 ? game.ahead(view.line.from, p.cell) : -1;
-  if (view.line.run >= 2 && on >= 0 && game.canEnter(on) && cells[on].center.clone().sub(here).normalize().dot(way) > 0.45) best = on;
+  if (view.line.run >= 2 && on >= 0 && game.canEnter(on)) best = on;
   if (best < 0) return;
   view.line.run = best === on ? view.line.run + 1 : 1;
   view.line.from = p.cell;
