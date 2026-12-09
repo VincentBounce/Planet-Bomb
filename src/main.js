@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { FLAME, FUSE, makeGame } from './game.js';
 import { tangentFrame } from './hexsphere.js';
 import { button, tabs } from './ui.js';
-import { setSound, sound } from './sound.js';
+import { setMusic, sound } from './sound.js';
 
 const R = 100;                       // the globe's radius
 const query = new URLSearchParams(location.search);
@@ -377,9 +377,9 @@ const hud = document.getElementById('hud'), banner = document.getElementById('ba
 const SIZES = [['Tiny', 4], ['Small', 6], ['Medium', 8], ['Large', 12], ['Huge', 18]];
 tabs(document.getElementById('bar'), SIZES.map(([label, f]) => ({ value: String(f), label, title: `${10 * f * f + 2} cells` })), String(F),
   (v) => { F = Number(v); newGame(Math.floor(Math.random() * 1e6)); });
-// the sound: off until a click (the browser's rule)
-tabs(document.getElementById('bar'), [{ value: 'off', label: '🔇', title: 'Silence' }, { value: 'on', label: '🔊', title: 'Sound effects and music' }], 'off',
-  (v) => setSound(v === 'on'));
+// the music (the sound effects always on)
+tabs(document.getElementById('bar'), [{ value: 'off', label: '🔇', title: 'No music' }, { value: 'on', label: '🎵', title: 'An original chiptune loop' }], 'off',
+  (v) => setMusic(v === 'on'));
 button(document.getElementById('bar'), 'New game', 'Another board, from another seed (R)', () => newGame(Math.floor(Math.random() * 1e6)));
 const hex = (c) => '#' + c.toString(16).padStart(6, '0');
 let hudText = '';

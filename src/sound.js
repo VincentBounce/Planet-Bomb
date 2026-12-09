@@ -1,8 +1,8 @@
-// Sounds made by code (Web Audio), no file: the game's effects and an original chiptune loop. Silent until switched on
-// (a browser plays nothing before a click); off, the whole audio clock stops, the music where it was.
-let ctx = null, master = null, noiseBuffer = null;
+// Sounds made by code (Web Audio), no file: the game's effects, always on, and an original chiptune loop, off until
+// switched on. Nothing plays before your first key or click (the browser's rule): it wakes the sound.
+let ctx = null, master = null, noiseBuffer = null, musicOn = false;
 
-export function setSound(on) {
+function wake() {
   if (!ctx) {
     ctx = new AudioContext();
     master = ctx.createGain();
@@ -12,7 +12,11 @@ export function setSound(on) {
     noiseBuffer.getChannelData(0).forEach((_, i, a) => { a[i] = Math.random() * 2 - 1; });
     startMusic();
   }
-  on ? ctx.resume() : ctx.suspend();
+  ctx.resume();
+}
+for (const e of ['keydown', 'pointerdown']) addEventListener(e, wake);
+export function setMusic(on) {
+  musicOn = on;
 }
 const live = () => ctx?.state === 'running';
 
@@ -72,6 +76,7 @@ function startMusic() {
   let step = 0, at = ctx.currentTime + 0.05;
   // (notes laid a little ahead of the audio clock, checked often: steady whatever the frame rate)
   setInterval(() => {
+    if (!musicOn) { at = ctx.currentTime + 0.05; return; }   // (switched on again: from now)
     for (; at < ctx.currentTime + 0.12; at += SIXTEENTH, step = (step + 1) % 64) {
       if (LEAD[step]) tone('square', hz(LEAD[step]), hz(LEAD[step]), at, SIXTEENTH * 1.8, 0.05);
       if (step % 4 === 0) tone('triangle', hz(ROOTS[step >> 4] + (step % 8 ? 12 : 0)), hz(ROOTS[step >> 4] + (step % 8 ? 12 : 0)), at, SIXTEENTH * 3, 0.2);
