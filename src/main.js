@@ -198,7 +198,7 @@ const fire = pool(THREE.NormalBlending, 3), smoke = pool(THREE.NormalBlending, 2
 const mix = (a, b, f) => a.map((x, i) => x + (b[i] - x) * f);
 // fire: white-hot, then orange, then red, fading
 const fireTint = (f) => [...(f < 0.3 ? mix([1, 0.85, 0.3], [1, 0.38, 0.05], f / 0.3) : mix([1, 0.38, 0.05], [0.8, 0.08, 0.02], (f - 0.3) / 0.7)), (1 - f) ** 1.2];
-const smokeTint = (f) => [0.36, 0.34, 0.38, 0.45 * Math.min(1, f * 4) * (1 - f)];
+const smokeTint = (f) => [0.62, 0.6, 0.64, 0.22 * Math.min(1, f * 4) * (1 - f)];
 const jitter = (k) => new THREE.Vector3().randomDirection().multiplyScalar(k);
 // a fire particle at u along a line's points (0 its bomb, i its i-th cell), flying out along it and up
 function spark(pts, u, big = 1) {
@@ -209,7 +209,7 @@ function spark(pts, u, big = 1) {
 }
 // a fire particle burnt out: now and then a puff of smoke where it was, rising
 function smokeFrom(q) {
-  if (Math.random() > 0.25) return;
+  if (Math.random() > 0.12) return;
   smoke.list.push({ p: q.p.clone(), v: q.p.clone().normalize().multiplyScalar(s * 1.4).add(jitter(s * 0.3)), age: 0, life: 1 + Math.random() * 0.6, size: [s * 0.8, s * 1.9], tint: smokeTint });
 }
 // a blast's emitter: each line's points (its bomb, its cells, half a cell past the last), how far its fire has run
