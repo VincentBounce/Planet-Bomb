@@ -168,5 +168,5 @@ export function makeGame(f, seed, people) {
     }
   }
 
-  return { cells, wall, item, bombs, flames, blasts, players, at, canEnter, move, dropBomb, update };
+  return { cells, wall, item, bombs, flames, blasts, players, at, ahead, canEnter, move, dropBomb, update };
 }

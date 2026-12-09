@@ -333,7 +333,8 @@ addEventListener('wheel', (e) => { view.zoom = THREE.MathUtils.clamp(view.zoom *
 // you: the keys held give a way on screen. Between two cells, as on a 2D grid: on along the step when the way leads
 // ahead, back when behind, else on to the nearer end; no key, you stop there. On a cell: you keep to the great circle the
 // way starts while the keys stay the same, each step to the free neighbour nearest that circle among those ahead (within
-// 45°, else 60°), so that a way between two lines zigzags along them and a wall ahead is slid round
+// 45°, else 60°), so that a way between two lines zigzags along them and a wall ahead is slid round; but two steps
+// straight on, you keep straight on
 function think(p) {
   let x = 0, y = 0;
   for (const k of held) { x += KEYS[k][0]; y += KEYS[k][1]; }
@@ -345,7 +346,7 @@ function think(p) {
     return;
   }
   if (!x && !y) { view.line = null; return; }
-  if (view.line?.key !== `${x},${y}`) view.line = { key: `${x},${y}`, axis: here.clone().cross(way).normalize() };
+  if (view.line?.key !== `${x},${y}`) view.line = { key: `${x},${y}`, axis: here.clone().cross(way).normalize(), from: -1, run: 0 };
   // (the way ahead walled: the free neighbour nearest it within 60°, a slide round the wall)
   let best = -1, off = Infinity;
   for (const least of [0.7, 0.45]) {
@@ -355,7 +356,14 @@ function think(p) {
     }
     if (best >= 0) break;
   }
-  if (best >= 0) { game.move(p, best); p.go = 1; }
+  // (two steps or more straight on with the same keys: straight on still, while it is free and within 60°)
+  const on = view.line.from >= 0 ? game.ahead(view.line.from, p.cell) : -1;
+  if (view.line.run >= 2 && on >= 0 && game.canEnter(on) && cells[on].center.clone().sub(here).normalize().dot(way) > 0.45) best = on;
+  if (best < 0) return;
+  view.line.run = best === on ? view.line.run + 1 : 1;
+  view.line.from = p.cell;
+  game.move(p, best);
+  p.go = 1;
 }
 
 // ── the HUD ──────────────────────────────────────────────────
