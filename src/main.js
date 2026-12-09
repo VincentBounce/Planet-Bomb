@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { FLAME, FUSE, makeGame } from './game.js';
 import { tangentFrame } from './hexsphere.js';
 import { button, tabs } from './ui.js';
+import { setSound, sound } from './sound.js';
 
 const R = 100;                       // the globe's radius
 const query = new URLSearchParams(location.search);
@@ -241,6 +242,10 @@ function fade(dt) {
   }
 }
 // a blast begins: its scorches, its lines' points, a flash on its cell, the camera shaken the more the nearer you are
+// how near a cell is to you: 1 where you stand, 0 from far steps away and beyond
+function nearness(cell, far) {
+  return Math.max(0, 1 - (R * cell.center.angleTo(buddies[0].g.position)) / (s * far));
+}
 function boom(b) {
   const { cells } = game, c = cells[b.cell];
   // (a line stopped at once by a pillar: half a cell toward it)
@@ -254,8 +259,8 @@ function boom(b) {
   flash.position.copy(c.center).multiplyScalar(R + s);
   flash.distance = s * 5;
   flash.intensity = 4;
-  const me = buddies[0].g.position.clone().normalize();
-  view.shake = Math.min(1, view.shake + Math.max(0, 1 - (R * c.center.angleTo(me)) / (s * 7)));
+  view.shake = Math.min(1, view.shake + nearness(c, 7));
+  sound.boom(nearness(c, 14));
 }
 const flash = new THREE.PointLight(0xffb060, 0, 1, 0);   // (no fall with distance: a soft edge at its distance)
 scene.add(flash);
@@ -312,7 +317,7 @@ function newGame(seed) {
   });
   // the camera's forward, a tangent at your place: along one of your cell's lines, to a free cell
   const mine = cells[game.players[0].cell], to = mine.nb.find((n) => !wall[n]);
-  view = { fwd: cells[to].center.clone().sub(mine.center).normalize(), line: null, zoom: 1, shake: 0 };
+  view = { fwd: cells[to].center.clone().sub(mine.center).normalize(), line: null, zoom: 1, shake: 0, got: 0 };
   banner.hidden = true;
 }
 
@@ -372,6 +377,9 @@ const hud = document.getElementById('hud'), banner = document.getElementById('ba
 const SIZES = [['Tiny', 4], ['Small', 6], ['Medium', 8], ['Large', 12], ['Huge', 18]];
 tabs(document.getElementById('bar'), SIZES.map(([label, f]) => ({ value: String(f), label, title: `${10 * f * f + 2} cells` })), String(F),
   (v) => { F = Number(v); newGame(Math.floor(Math.random() * 1e6)); });
+// the sound: off until a click (the browser's rule)
+tabs(document.getElementById('bar'), [{ value: 'off', label: '🔇', title: 'Silence' }, { value: 'on', label: '🔊', title: 'Sound effects and music' }], 'off',
+  (v) => setSound(v === 'on'));
 button(document.getElementById('bar'), 'New game', 'Another board, from another seed (R)', () => newGame(Math.floor(Math.random() * 1e6)));
 const hex = (c) => '#' + c.toString(16).padStart(6, '0');
 let hudText = '';
@@ -393,7 +401,7 @@ const pos = new THREE.Vector3(), clock = new THREE.Clock();
 function frame() {
   const dt = Math.min(clock.getDelta(), 0.05), t = clock.elapsedTime, { cells, wall } = game;
   game.update(dt, think);
-  for (const [id, m] of crates) if (wall[id] !== 'crate') { world.remove(m); crates.delete(id); splinter(cells[id]); }
+  for (const [id, m] of crates) if (wall[id] !== 'crate') { world.remove(m); crates.delete(id); splinter(cells[id]); sound.crack(nearness(cells[id], 14)); }
   // items, bombs: added and removed as the game's own change
   game.item.forEach((kind, c) => {
     if (kind && !items.has(c)) { items.set(c, itemMesh(kind, s)); world.add(items.get(c)); stand(items.get(c), cells[c].center, cells[cells[c].nb[0]].center); }
@@ -404,12 +412,15 @@ function frame() {
     m.userData.gem.rotation.y = t * 1.6;
   }
   for (const b of game.bombs) {
-    if (!bombs.has(b)) { bombs.set(b, bombMesh(s)); world.add(bombs.get(b)); stand(bombs.get(b), cells[b.cell].center, cells[cells[b.cell].nb[0]].center); }
+    if (bombs.has(b)) continue;
+    bombs.set(b, bombMesh(s)); world.add(bombs.get(b)); stand(bombs.get(b), cells[b.cell].center, cells[cells[b.cell].nb[0]].center);
+    sound.drop(nearness(cells[b.cell], 14));
   }
   for (const [b, m] of bombs) {
     if (!game.bombs.includes(b)) { world.remove(m); bombs.delete(b); continue; }
     const beat = 1 + 0.08 * Math.sin(t * (6 + (FUSE - b.t) * 8));
     m.scale.setScalar(beat);
+    if ((m.userData.tick = (m.userData.tick ?? 0) - dt) <= 0) { m.userData.tick = 0.05 + (0.25 * b.t) / FUSE; sound.fuse(nearness(cells[b.cell], 10)); }   // (its fuse crackling faster)
     m.userData.spark.scale.setScalar(0.7 + Math.random() * 0.6);
   }
   // the blasts: their fire runs out along their lines, burns, smokes
@@ -428,6 +439,7 @@ function frame() {
     if (p.to >= 0) pos.lerp(cells[p.to].center, p.t);
     stand(b.g, pos, b.face);
     if (!p.alive) {
+      if (!b.gone) sound.die();
       b.gone = Math.min(1, b.gone + dt * 1.5);
       b.g.scale.setScalar(Math.max(0.001, 1 - b.gone));
       b.g.rotateY(b.gone * 12);
@@ -442,6 +454,9 @@ function frame() {
   const shake = new THREE.Vector3().randomDirection().multiplyScalar(s * 0.35 * view.shake);
   view.shake *= Math.exp(-dt * 7);
   camera.lookAt(me.clone().multiplyScalar(R).addScaledVector(view.fwd, s * 1.2).add(shake));
+  const me0 = game.players[0], got = me0.bombs + me0.fire + me0.speed;   // (yours growing: an item picked up)
+  if (view.got && got > view.got) sound.pickup();
+  view.got = got;
   showHud();
   renderer.render(scene, camera);
   requestAnimationFrame(frame);

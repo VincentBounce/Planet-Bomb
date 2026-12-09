@@ -1,0 +1,82 @@
+// Sounds made by code (Web Audio), no file: the game's effects and an original chiptune loop. Silent until switched on
+// (a browser plays nothing before a click); off, the whole audio clock stops, the music where it was.
+let ctx = null, master = null, noiseBuffer = null;
+
+export function setSound(on) {
+  if (!ctx) {
+    ctx = new AudioContext();
+    master = ctx.createGain();
+    master.gain.value = 0.5;
+    master.connect(ctx.destination);
+    noiseBuffer = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
+    noiseBuffer.getChannelData(0).forEach((_, i, a) => { a[i] = Math.random() * 2 - 1; });
+    startMusic();
+  }
+  on ? ctx.resume() : ctx.suspend();
+}
+const live = () => ctx?.state === 'running';
+
+// a tone from f0 to f1 Hz, at t for dur seconds, its volume falling away
+function tone(type, f0, f1, t, dur, vol) {
+  const o = ctx.createOscillator(), g = ctx.createGain();
+  o.type = type;
+  o.frequency.setValueAtTime(f0, t);
+  o.frequency.exponentialRampToValueAtTime(f1, t + dur);
+  g.gain.setValueAtTime(vol, t);
+  g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+  o.connect(g).connect(master);
+  o.start(t); o.stop(t + dur);
+}
+// a burst of white noise through a low-pass going from one frequency to another
+function noise(t, dur, vol, from, to) {
+  const n = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain();
+  n.buffer = noiseBuffer;
+  f.frequency.setValueAtTime(from, t);
+  f.frequency.exponentialRampToValueAtTime(to, t + dur);
+  g.gain.setValueAtTime(vol, t);
+  g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+  n.connect(f).connect(g).connect(master);
+  n.start(t); n.stop(t + dur);
+}
+
+// the effects, each as loud as near says (1 where you stand, 0 far away)
+export const sound = {
+  drop: (near) => live() && near > 0 && tone('sine', 220, 80, ctx.currentTime, 0.14, 0.6 * near),
+  fuse: (near) => live() && near > 0 && noise(ctx.currentTime, 0.04, 0.12 * near, 7000, 4000),
+  boom(near) {
+    if (!live() || near <= 0) return;
+    noise(ctx.currentTime, 0.9, 0.9 * near, 3000, 100);
+    tone('sine', 100, 30, ctx.currentTime, 0.5, 0.9 * near);
+  },
+  crack(near) {
+    if (!live() || near <= 0) return;
+    noise(ctx.currentTime, 0.12, 0.4 * near, 5000, 1200);
+    tone('square', 260, 110, ctx.currentTime, 0.08, 0.12 * near);
+  },
+  pickup: () => live() && [0, 4, 7, 12].forEach((k, i) => tone('square', 660 * 2 ** (k / 12), 660 * 2 ** (k / 12), ctx.currentTime + i * 0.055, 0.09, 0.12)),
+  die: () => live() && tone('square', 620, 70, ctx.currentTime, 0.7, 0.18),
+};
+
+// the music: an original loop of 4 bars at 150 bpm in sixteenths (64 steps): a square lead (MIDI notes, 0 a rest), a
+// triangle bass bouncing on each bar's root, a kick on the beats, a hat on the eighths
+const SIXTEENTH = 60 / 150 / 4;
+const LEAD = [
+  72, 0, 76, 79, 81, 0, 79, 76, 74, 0, 76, 0, 72, 0, 0, 0,
+  72, 0, 76, 79, 81, 0, 84, 81, 79, 0, 76, 0, 74, 0, 0, 0,
+  77, 0, 81, 84, 86, 0, 84, 81, 79, 0, 81, 0, 79, 76, 74, 0,
+  72, 0, 76, 79, 81, 79, 76, 74, 76, 0, 74, 0, 72, 0, 0, 0,
+];
+const ROOTS = [48, 45, 41, 43];
+const hz = (midi) => 440 * 2 ** ((midi - 69) / 12);
+function startMusic() {
+  let step = 0, at = ctx.currentTime + 0.05;
+  // (notes laid a little ahead of the audio clock, checked often: steady whatever the frame rate)
+  setInterval(() => {
+    for (; at < ctx.currentTime + 0.12; at += SIXTEENTH, step = (step + 1) % 64) {
+      if (LEAD[step]) tone('square', hz(LEAD[step]), hz(LEAD[step]), at, SIXTEENTH * 1.8, 0.05);
+      if (step % 4 === 0) tone('triangle', hz(ROOTS[step >> 4] + (step % 8 ? 12 : 0)), hz(ROOTS[step >> 4] + (step % 8 ? 12 : 0)), at, SIXTEENTH * 3, 0.2);
+      if (step % 4 === 0) tone('sine', 150, 40, at, 0.14, 0.35);
+      if (step % 2 === 0) noise(at, 0.03, 0.05, 9000, 7000);
+    }
+  }, 25);
+}
