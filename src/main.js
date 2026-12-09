@@ -328,7 +328,7 @@ addEventListener('keydown', (e) => {
 });
 addEventListener('keyup', (e) => held.delete(e.code));
 addEventListener('blur', () => held.clear());
-addEventListener('wheel', (e) => { view.zoom = THREE.MathUtils.clamp(view.zoom * Math.exp(e.deltaY * 0.001), 0.5, 3); }, { passive: true });
+addEventListener('wheel', (e) => { view.zoom = THREE.MathUtils.clamp(view.zoom * Math.exp(e.deltaY * 0.001), 0.25, 1.5); }, { passive: true });
 
 // you: the keys held give a way on screen. Between two cells, as on a 2D grid: on along the step when the way leads
 // ahead, back when behind, else on to the nearer end; no key, you stop there. On a cell: you keep to the great circle the
@@ -436,7 +436,7 @@ function frame() {
   // the camera: behind and above you, its forward carried along the sphere (kept a tangent where you stand)
   const me = buddies[0].g.position.clone().normalize();
   view.fwd.addScaledVector(me, -view.fwd.dot(me)).normalize();
-  const goal = me.clone().multiplyScalar(R + s * 6.5 * view.zoom).addScaledVector(view.fwd, -s * 4.5 * view.zoom);
+  const goal = me.clone().multiplyScalar(R + s * 13 * view.zoom).addScaledVector(view.fwd, -s * 9 * view.zoom);
   camera.position.lerp(goal, 1 - Math.exp(-dt * 8));
   camera.up.copy(me);
   const shake = new THREE.Vector3().randomDirection().multiplyScalar(s * 0.35 * view.shake);
