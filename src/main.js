@@ -2,11 +2,11 @@
 // grid's lines, Space drops a bomb. The rules in game.js; here the drawing, the camera and the keys.
 import * as THREE from 'three';
 import { FUSE, makeGame } from './game.js';
-import { button } from './ui.js';
+import { button, tabs } from './ui.js';
 
 const R = 100;                       // the globe's radius
 const query = new URLSearchParams(location.search);
-const F = 2 * Math.max(2, Math.round((Number(query.get('f')) || 8) / 2));   // the icosahedron's faces cut into F × F (even: the pillars need it)
+let F = 2 * Math.max(2, Math.round((Number(query.get('f')) || 8) / 2));   // the icosahedron's faces cut into F × F (even: the pillars need it)
 const PEOPLE = [
   { name: 'You', color: 0xff6f91, bot: false },
   { name: 'Blue', color: 0x4fb3ff, bot: true },
@@ -177,6 +177,10 @@ function think(p) {
 
 // ── the HUD ──────────────────────────────────────────────────
 const hud = document.getElementById('hud'), banner = document.getElementById('banner');
+// the sphere's size: its faces cut into f × f, 10 f² + 2 cells
+const SIZES = [['Tiny', 4], ['Small', 6], ['Medium', 8], ['Large', 12], ['Huge', 18]];
+tabs(document.getElementById('bar'), SIZES.map(([label, f]) => ({ value: String(f), label, title: `${10 * f * f + 2} cells` })), String(F),
+  (v) => { F = Number(v); newGame(Math.floor(Math.random() * 1e6)); });
 button(document.getElementById('bar'), 'New game', 'Another board, from another seed (R)', () => newGame(Math.floor(Math.random() * 1e6)));
 const hex = (c) => '#' + c.toString(16).padStart(6, '0');
 let hudText = '';
