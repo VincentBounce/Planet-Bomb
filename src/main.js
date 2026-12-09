@@ -156,7 +156,7 @@ const BLOB = (() => {
   const c = document.createElement('canvas'), g = c.getContext('2d');
   c.width = c.height = 64;
   const r = g.createRadialGradient(32, 32, 0, 32, 32, 32);
-  r.addColorStop(0, 'rgba(255,255,255,1)'); r.addColorStop(0.4, 'rgba(255,255,255,0.6)'); r.addColorStop(1, 'rgba(255,255,255,0)');
+  r.addColorStop(0, 'rgba(255,255,255,1)'); r.addColorStop(0.5, 'rgba(255,255,255,0.85)'); r.addColorStop(1, 'rgba(255,255,255,0)');
   g.fillStyle = r; g.fillRect(0, 0, 64, 64);
   return new THREE.CanvasTexture(c);
 })();
@@ -172,9 +172,7 @@ function pool(blending, order) {
     vertexShader: `attribute vec4 tint; attribute float size; uniform float scale; varying vec4 vTint;
       void main() { vTint = tint; vec4 mv = modelViewMatrix * vec4(position, 1.0); gl_PointSize = size * scale / -mv.z; gl_Position = projectionMatrix * mv; }`,
     fragmentShader: `uniform sampler2D map; varying vec4 vTint;
-      void main() { gl_FragColor = vec4(vTint.rgb, vTint.a * texture2D(map, gl_PointCoord).a);
-        #include <colorspace_fragment>
-      }`,
+      void main() { gl_FragColor = vec4(vTint.rgb, vTint.a * texture2D(map, gl_PointCoord).a); }`,   // (tints given as seen on screen: no conversion)
   });
   const points = new THREE.Points(geo, material), list = [];
   points.frustumCulled = false; points.renderOrder = order;
@@ -199,7 +197,7 @@ function pool(blending, order) {
 const fire = pool(THREE.NormalBlending, 3), smoke = pool(THREE.NormalBlending, 2);
 const mix = (a, b, f) => a.map((x, i) => x + (b[i] - x) * f);
 // fire: white-hot, then orange, then red, fading
-const fireTint = (f) => [...(f < 0.3 ? mix([1, 0.85, 0.3], [1, 0.38, 0.05], f / 0.3) : mix([1, 0.38, 0.05], [0.8, 0.08, 0.02], (f - 0.3) / 0.7)), 0.9 * (1 - f) ** 1.2];
+const fireTint = (f) => [...(f < 0.3 ? mix([1, 0.85, 0.3], [1, 0.38, 0.05], f / 0.3) : mix([1, 0.38, 0.05], [0.8, 0.08, 0.02], (f - 0.3) / 0.7)), (1 - f) ** 1.2];
 const smokeTint = (f) => [0.36, 0.34, 0.38, 0.45 * Math.min(1, f * 4) * (1 - f)];
 const jitter = (k) => new THREE.Vector3().randomDirection().multiplyScalar(k);
 // a fire particle at u along a line's points (0 its bomb, i its i-th cell), flying out along it and up
@@ -207,7 +205,7 @@ function spark(pts, u, big = 1) {
   const i = Math.min(Math.floor(u), pts.length - 2), at = pts[i].clone().lerp(pts[i + 1], u - i).normalize();
   const out = pts[i + 1].clone().sub(pts[i]).normalize();
   fire.list.push({ p: at.clone().multiplyScalar(R + s * 0.35).add(jitter(s * 0.15)), v: out.multiplyScalar(s * 1.2).addScaledVector(at, s * 0.8).add(jitter(s * 0.5)),
-    age: 0, life: 0.3 + Math.random() * 0.25, size: [s * 0.7 * big, s * 1.25 * big], tint: fireTint });
+    age: 0, life: 0.3 + Math.random() * 0.25, size: [s * 1 * big, s * 1.7 * big], tint: fireTint });
 }
 // a fire particle burnt out: now and then a puff of smoke where it was, rising
 function smokeFrom(q) {
@@ -221,12 +219,28 @@ function emit(b, dt) {
   if (age < dt * 1.5) for (let k = 0; k < 14; k++) spark(lines[0], Math.random() * 0.3, 1.3);   // (the bomb's own burst)
   lines.forEach((pts, i) => {
     const end = Math.min(front, pts.length - 1), lit = reach[i];
-    for (let k = Math.ceil((end - lit) * 8); k > 0; k--) spark(pts, lit + Math.random() * (end - lit));   // (the front, dense)
-    if (age < FLAME * 0.7) for (let k = Math.floor(end * dt * 30 + Math.random()); k > 0; k--) spark(pts, Math.random() * end);   // (kept burning)
+    for (let k = Math.ceil((end - lit) * 16); k > 0; k--) spark(pts, lit + Math.random() * (end - lit));   // (the front, dense)
+    if (age < FLAME * 0.7) for (let k = Math.floor(end * dt * 60 + Math.random()); k > 0; k--) spark(pts, Math.random() * end);   // (kept burning)
     reach[i] = end;
   });
 }
-// a blast begins: its lines' points, a flash on its cell, the camera shaken the more the nearer you are
+// a blast's scorch on each of its cells: a dark hex on the ground, fading
+const SCORCH = 8;   // its seconds
+const scorches = [];
+function scorch(cell) {
+  const out = bag();
+  prism(out, cell, R + 0.05, R + 0.06, 0x000000, 0.8);
+  const m = meshOf(out, new THREE.MeshBasicMaterial({ color: 0x3a2a1a, transparent: true, depthWrite: false }));
+  world.add(m);
+  scorches.push({ m, age: 0 });
+}
+function fade(dt) {
+  for (const c of [...scorches]) {
+    if ((c.age += dt / SCORCH) >= 1) { world.remove(c.m); scorches.splice(scorches.indexOf(c), 1); continue; }
+    c.m.material.opacity = 0.5 * (1 - c.age);
+  }
+}
+// a blast begins: its scorches, its lines' points, a flash on its cell, the camera shaken the more the nearer you are
 function boom(b) {
   const { cells } = game, c = cells[b.cell];
   // (a line stopped at once by a pillar: half a cell toward it)
@@ -236,6 +250,7 @@ function boom(b) {
     return [...pts, last.clone().lerp(before, -0.45).normalize()];
   });
   emitters.set(b, { lines, reach: lines.map(() => 0) });
+  for (const id of [b.cell, ...b.lines.flat()]) scorch(cells[id]);
   flash.position.copy(c.center).multiplyScalar(R + s);
   flash.distance = s * 5;
   flash.intensity = 4;
@@ -289,7 +304,7 @@ function newGame(seed) {
     crates.set(c.id, meshOf(out, CRATE));
     world.add(crates.get(c.id));
   }
-  items = new Map(); bombs = new Map(); emitters.clear(); chips.length = fire.list.length = smoke.list.length = 0;
+  items = new Map(); bombs = new Map(); emitters.clear(); chips.length = scorches.length = fire.list.length = smoke.list.length = 0;
   buddies = game.players.map((p) => {
     const g = buddy(p.color, s), nb = cells[cells[p.cell].nb[0]].center;
     world.add(g);
@@ -383,6 +398,7 @@ function frame() {
   fire.update(dt, smokeFrom);
   smoke.update(dt);
   fall(dt);
+  fade(dt);
   flash.intensity *= Math.exp(-dt * 7);
   // the buddies: between the cells of their step, facing their way; one blown spins and shrinks away
   game.players.forEach((p, i) => {
