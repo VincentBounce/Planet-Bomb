@@ -64,13 +64,13 @@ function drawn(draw, size = 256) {
   t.anisotropy = 4;
   return t;
 }
-// bricks: 4 rows of 2, every other row shifted by half a brick, in mortar
+// grey bricks: 4 rows of 2, every other row shifted by half a brick, in a darker mortar
 const BRICKS = drawn((g, n) => {
-  g.fillStyle = '#d8cfc4'; g.fillRect(0, 0, n, n);
+  g.fillStyle = '#5d6272'; g.fillRect(0, 0, n, n);
   const h = n / 4, w = n / 2, gap = n / 64;
   for (let r = 0; r < 4; r++) {
     for (let b = -1; b < 2; b++) {
-      g.fillStyle = ['#b9553c', '#c4633f', '#a94b36', '#bf5a45'][(r * 3 + b + 4) % 4];
+      g.fillStyle = ['#a9b4cc', '#9da8c0', '#b3bdd3', '#a3adc5'][(r * 3 + b + 4) % 4];
       g.fillRect(b * w + (r % 2) * (w / 2) + gap, r * h + gap, w - 2 * gap, h - 2 * gap);
     }
   }
@@ -92,8 +92,63 @@ const WOOD = drawn((g, n) => {
 });
 const textured = (map) => new THREE.MeshStandardMaterial({ map, vertexColors: true, flatShading: true, roughness: 0.9 });
 const BRICK = textured(BRICKS), CRATE = textured(WOOD);
+// fire: red, orange, yellow, then a white core, each layer's edge spiky; a band (u along it, repeated; v across it) and
+// a star (round its middle)
+const LAYERS = [['#e8401c', 1], ['#ff8a1c', 0.78], ['#ffd83a', 0.55], ['#fffbe6', 0.28]];
+const spike = (x) => 0.82 + 0.18 * Math.abs(((x * 7) % 2) - 1) + 0.05 * Math.sin(x * 41);
+const BAND = drawn((g, n) => {
+  for (const [color, w] of LAYERS) {
+    g.fillStyle = color;
+    for (let x = 0; x < n; x++) { const h = (n / 2) * w * spike(x / n); g.fillRect(x, n / 2 - h, 1, 2 * h); }
+  }
+}, 128);
+BAND.wrapS = THREE.RepeatWrapping;
+const STAR = drawn((g, n) => {
+  for (const [color, w] of LAYERS) {
+    g.fillStyle = color;
+    g.beginPath();
+    for (let a = 0; a <= 96; a++) {
+      const r = (n / 2) * w * spike(a / 96) * (a % 2 ? 0.88 : 1), q = (a / 96) * 2 * Math.PI;
+      g.lineTo(n / 2 + r * Math.cos(q), n / 2 + r * Math.sin(q));
+    }
+    g.fill();
+  }
+}, 128);
+const flat = (map) => new THREE.MeshBasicMaterial({ map, transparent: true, depthWrite: false, side: THREE.DoubleSide });
+// a blast's mesh: a band along each line, from the bomb's cell to half a step past the last cell, and a star on the bomb
+function blastMesh(blast, cells) {
+  const g = new THREE.Group(), lift = R + s * 0.2, width = s * 0.42, bandMat = flat(BAND), starMat = flat(STAR);
+  const at = (v, side, k) => v.clone().multiplyScalar(lift).addScaledVector(side, k);
+  for (const line of blast.lines.filter((l) => l.length)) {
+    const pts = [blast.cell, ...line].map((c) => cells[c].center), last = pts[pts.length - 1];
+    pts.push(last.clone().lerp(pts[pts.length - 2], -0.45).normalize());
+    const pos = [], uv = [];
+    pts.forEach((p, i) => {
+      const d = pts[Math.min(i + 1, pts.length - 1)].clone().sub(pts[Math.max(i - 1, 0)]), side = p.clone().cross(d).normalize();
+      const u = i < pts.length - 1 ? i : i - 0.55;
+      pos.push(...at(p, side, width).toArray(), ...at(p, side, -width).toArray());
+      uv.push(u, 1, u, 0);
+    });
+    const index = [];
+    for (let i = 0; i < pts.length - 1; i++) index.push(2 * i, 2 * i + 1, 2 * i + 2, 2 * i + 1, 2 * i + 3, 2 * i + 2);
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+    geo.setIndex(index);
+    g.add(new THREE.Mesh(geo, bandMat));
+  }
+  const star = new THREE.Mesh(new THREE.PlaneGeometry(s * 1.3, s * 1.3), starMat);
+  star.renderOrder = 1;
+  const p = cells[blast.cell].center, f = cells[cells[blast.cell].nb[0]].center.clone().sub(p);
+  const holder = new THREE.Group();
+  holder.add(star);
+  star.rotation.x = -Math.PI / 2;
+  stand(holder, p, f, s * 0.22);
+  g.add(holder);
+  g.userData = { mats: [bandMat, starMat], star };
+  return g;
+}
 const SOLID = new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.8 });
-const FIRE = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.9, depthWrite: false });
 const mat = (color, more) => new THREE.MeshStandardMaterial({ color, roughness: 0.55, ...more });
 const ball = (r, material, x = 0, y = 0, z = 0) => {
   const m = new THREE.Mesh(new THREE.SphereGeometry(r, 20, 14), material);
@@ -263,16 +318,15 @@ function frame() {
     m.scale.setScalar(beat);
     m.userData.spark.scale.setScalar(0.7 + Math.random() * 0.6);
   }
-  for (const [c, left] of game.flames) {
-    if (!flames.has(c)) {
-      const out = bag();
-      prism(out, cells[c], R + 0.2, R + s * 0.3, 0xff9a3a, 0.95);
-      flames.set(c, meshOf(out, FIRE));
-      world.add(flames.get(c));
-    }
-    flames.get(c).scale.setScalar(1 + 0.004 * Math.sin(t * 40 + c) + 0.01 * left);
+  // the blasts: their fire runs outward, flickers, fades at its end
+  for (const b of game.blasts) if (!flames.has(b)) { flames.set(b, blastMesh(b, cells)); world.add(flames.get(b)); }
+  for (const [b, m] of flames) {
+    if (!game.blasts.includes(b)) { world.remove(m); flames.delete(b); continue; }
+    m.userData.mats.forEach((x) => { x.opacity = Math.min(1, b.t / 0.2); });
+    m.userData.star.scale.setScalar(0.9 + 0.15 * Math.sin(t * 50));
+    m.userData.star.rotation.z = t * 3;
   }
-  for (const [c, m] of flames) if (!game.flames.has(c)) { world.remove(m); flames.delete(c); }
+  BAND.offset.x = -t * 2.5;
   // the buddies: between the cells of their step, facing their way; one blown spins and shrinks away
   game.players.forEach((p, i) => {
     const b = buddies[i];

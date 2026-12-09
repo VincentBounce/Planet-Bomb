@@ -29,6 +29,7 @@ export function makeGame(f, seed, people) {
   const wall = cells.map((c) => (c.weights.every(([, w]) => w % 2 === 0) ? 'pillar' : null));
   const item = new Array(N).fill(null), hidden = new Array(N).fill(null);   // an item on a cell, under a crate
   const bombs = [], flames = new Map();   // flames: cell → seconds left
+  const blasts = [];                      // the blasts burning: { cell, lines, t } (t: seconds left), to be drawn
 
   // the cells within r steps of s, pillars apart
   function within(s, r) {
@@ -58,22 +59,21 @@ export function makeGame(f, seed, people) {
     const c = cells[b];
     return c.pent ? -1 : c.nb[(c.nb.indexOf(a) + 3) % 6];
   }
-  // a blast's cells: its own and fire cells along each of its 6 lines, a pillar stops the line before it, a crate or a
-  // bomb on it
-  function blastOf(s, fire) {
-    const out = [s];
-    for (const first of cells[s].nb) {
-      for (let a = s, b = first, k = 0; k < fire && b >= 0 && wall[b] !== 'pillar'; k++) {
-        out.push(b);
-        if (wall[b] === 'crate' || bombAt(b)) break;
-        [a, b] = [b, ahead(a, b)];
-      }
+  // a blast's 6 lines from s, fire cells each at most: a pillar stops a line before it, a crate or a bomb on it
+  const linesOf = (s, fire) => cells[s].nb.map((first) => {
+    const line = [];
+    for (let a = s, b = first; line.length < fire && b >= 0 && wall[b] !== 'pillar'; [a, b] = [b, ahead(a, b)]) {
+      line.push(b);
+      if (wall[b] === 'crate' || bombAt(b)) break;
     }
-    return out;
-  }
+    return line;
+  });
+  const blastOf = (s, fire) => [s, ...linesOf(s, fire).flat()];
   function explode(bomb) {
     bombs.splice(bombs.indexOf(bomb), 1);
-    for (const c of blastOf(bomb.cell, bomb.fire)) {
+    const lines = linesOf(bomb.cell, bomb.fire);
+    blasts.push({ cell: bomb.cell, lines, t: FLAME });
+    for (const c of [bomb.cell, ...lines.flat()]) {
       flames.set(c, FLAME);
       const other = bombAt(c);
       if (other) other.t = 0;   // (blown in the same update: a chain)
@@ -155,6 +155,7 @@ export function makeGame(f, seed, people) {
     for (const b of bombs) b.t -= dt;
     for (let b; (b = bombs.find((x) => x.t <= 0)); ) explode(b);
     for (const [c, t] of flames) t > dt ? flames.set(c, t - dt) : flames.delete(c);
+    for (const b of [...blasts]) if ((b.t -= dt) <= 0) blasts.splice(blasts.indexOf(b), 1);
     for (const p of players) {
       if (!p.alive) continue;
       if (p.to >= 0 && (p.t += (dt * p.speed) / STEP) >= 1) { p.cell = p.to; p.to = -1; p.t = 0; pickUp(p); }
@@ -163,5 +164,5 @@ export function makeGame(f, seed, people) {
     }
   }
 
-  return { cells, wall, item, bombs, flames, players, at, canEnter, move, dropBomb, update };
+  return { cells, wall, item, bombs, flames, blasts, players, at, canEnter, move, dropBomb, update };
 }
