@@ -1,7 +1,7 @@
 // Planet Bomb: a bomb game on a hex sphere. The camera follows you from behind and above; the arrows walk along the
 // grid's lines, Space drops a bomb. The rules in game.js; here the drawing, the camera and the keys.
 import * as THREE from 'three';
-import { FUSE, makeGame } from './game.js';
+import { FLAME, FUSE, makeGame } from './game.js';
 import { tangentFrame } from './hexsphere.js';
 import { button, tabs } from './ui.js';
 
@@ -93,7 +93,6 @@ const WOOD = drawn((g, n) => {
 const textured = (map) => new THREE.MeshStandardMaterial({ map, vertexColors: true, flatShading: true, roughness: 0.9 });
 const BRICK = textured(BRICKS), CRATE = textured(WOOD);
 const SOLID = new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.8 });
-const FIRE = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.9, depthWrite: false });
 const mat = (color, more) => new THREE.MeshStandardMaterial({ color, roughness: 0.55, ...more });
 const ball = (r, material, x = 0, y = 0, z = 0) => {
   const m = new THREE.Mesh(new THREE.SphereGeometry(r, 20, 14), material);
@@ -150,6 +149,61 @@ function stand(obj, p, face, lift = 0) {
   obj.position.copy(n).multiplyScalar(R + lift);
 }
 
+// ── blasts: fireballs, smoke, a flash, a shake ───────────────
+const BALL = new THREE.IcosahedronGeometry(1, 1), PUFF = new THREE.DodecahedronGeometry(1, 0);
+const HOT = new THREE.Color(0xfff3b0), WARM = new THREE.Color(0xff8a1c), COLD = new THREE.Color(0xb8321c);
+const SMOKE = 1.3;   // a puff's seconds
+const flash = new THREE.PointLight(0xffb060, 0, 1, 0);   // (no fall with distance: a soft edge at its distance)
+scene.add(flash);
+// a blast's cell: three faceted balls of fire round its middle
+function fireball() {
+  const g = new THREE.Group();
+  const fire = new THREE.MeshStandardMaterial({ color: HOT, emissive: HOT, emissiveIntensity: 0.45, flatShading: true, transparent: true });
+  for (let i = 0; i < 3; i++) {
+    const b = new THREE.Mesh(BALL, fire);
+    b.position.set((Math.random() - 0.5) * s * 0.35, s * (0.3 + Math.random() * 0.25), (Math.random() - 0.5) * s * 0.35);
+    b.scale.setScalar(s * (0.26 + Math.random() * 0.14));
+    b.rotation.set(Math.random() * 3, Math.random() * 3, 0);
+    g.add(b);
+  }
+  g.userData.fire = fire;
+  return g;
+}
+// a fireball at its age (0 lit, 1 out): it swells at once, then shrinks slowly, cooling from white to orange to red, and fades
+function burn(g, age, t) {
+  const size = age < 0.15 ? age / 0.15 : 1 - (0.45 * (age - 0.15)) / 0.85;
+  g.scale.setScalar(Math.max(0.01, size * (1 + 0.06 * Math.sin(t * 30 + g.id))));
+  const fire = g.userData.fire;
+  if (age < 0.4) fire.color.copy(HOT).lerp(WARM, age / 0.4);
+  else fire.color.copy(WARM).lerp(COLD, (age - 0.4) / 0.6);
+  fire.emissive.copy(fire.color);
+  fire.opacity = age > 0.7 ? (1 - age) / 0.3 : 1;
+}
+// a puff of smoke rising from a blast's cell, growing and fading
+const smokes = [];
+function puff(cell) {
+  const m = new THREE.Mesh(PUFF, new THREE.MeshStandardMaterial({ color: 0x8d8894, flatShading: true, transparent: true, depthWrite: false }));
+  m.rotation.set(Math.random() * 3, Math.random() * 3, 0);
+  world.add(m);
+  smokes.push({ m, cell, age: 0 });
+}
+function rise(dt) {
+  for (const p of [...smokes]) {
+    if ((p.age += dt / SMOKE) >= 1) { world.remove(p.m); smokes.splice(smokes.indexOf(p), 1); continue; }
+    p.m.position.copy(p.cell.center).multiplyScalar(R + s * (0.6 + 1.8 * p.age));
+    p.m.scale.setScalar(s * (0.18 + 0.32 * p.age));
+    p.m.material.opacity = 0.65 * (1 - p.age);
+  }
+}
+// a bomb blown: a flash on its cell, and the camera shaken the more the nearer you are
+function boom(cell) {
+  flash.position.copy(cell.center).multiplyScalar(R + s);
+  flash.distance = s * 5;
+  flash.intensity = 4;
+  const me = buddies[0].g.position.clone().normalize();
+  view.shake = Math.min(1, view.shake + Math.max(0, 1 - (R * cell.center.angleTo(me)) / (s * 7)));
+}
+
 // ── a game ───────────────────────────────────────────────────
 let game, world, s, crates, items, bombs, flames, buddies, view;
 function newGame(seed) {
@@ -175,7 +229,7 @@ function newGame(seed) {
     crates.set(c.id, meshOf(out, CRATE));
     world.add(crates.get(c.id));
   }
-  items = new Map(); bombs = new Map(); flames = new Map();
+  items = new Map(); bombs = new Map(); flames = new Map(); smokes.length = 0;
   buddies = game.players.map((p) => {
     const g = buddy(p.color, s), nb = cells[cells[p.cell].nb[0]].center;
     world.add(g);
@@ -183,7 +237,7 @@ function newGame(seed) {
   });
   // the camera's forward, a tangent at your place: along one of your cell's lines, to a free cell
   const mine = cells[game.players[0].cell], to = mine.nb.find((n) => !wall[n]);
-  view = { fwd: cells[to].center.clone().sub(mine.center).normalize(), line: null, zoom: 1 };
+  view = { fwd: cells[to].center.clone().sub(mine.center).normalize(), line: null, zoom: 1, shake: 0 };
   banner.hidden = true;
 }
 
@@ -258,20 +312,22 @@ function frame() {
     if (!bombs.has(b)) { bombs.set(b, bombMesh(s)); world.add(bombs.get(b)); stand(bombs.get(b), cells[b.cell].center, cells[cells[b.cell].nb[0]].center); }
   }
   for (const [b, m] of bombs) {
-    if (!game.bombs.includes(b)) { world.remove(m); bombs.delete(b); continue; }
+    if (!game.bombs.includes(b)) { world.remove(m); bombs.delete(b); boom(cells[b.cell]); continue; }
     const beat = 1 + 0.08 * Math.sin(t * (6 + (FUSE - b.t) * 8));
     m.scale.setScalar(beat);
     m.userData.spark.scale.setScalar(0.7 + Math.random() * 0.6);
   }
   for (const [c, left] of game.flames) {
     if (!flames.has(c)) {
-      const out = bag();
-      prism(out, cells[c], R + 0.2, R + s * 0.3, 0xff9a3a, 0.95);
-      flames.set(c, meshOf(out, FIRE));
+      flames.set(c, fireball());
       world.add(flames.get(c));
+      stand(flames.get(c), cells[c].center, cells[c].corners[0]);
+      puff(cells[c]);
     }
-    flames.get(c).scale.setScalar(1 + 0.004 * Math.sin(t * 40 + c) + 0.01 * left);
+    burn(flames.get(c), 1 - left / FLAME, t);
   }
+  rise(dt);
+  flash.intensity *= Math.exp(-dt * 7);
   for (const [c, m] of flames) if (!game.flames.has(c)) { world.remove(m); flames.delete(c); }
   // the buddies: between the cells of their step, facing their way; one blown spins and shrinks away
   game.players.forEach((p, i) => {
@@ -293,7 +349,9 @@ function frame() {
   const goal = me.clone().multiplyScalar(R + s * 6.5 * view.zoom).addScaledVector(view.fwd, -s * 4.5 * view.zoom);
   camera.position.lerp(goal, 1 - Math.exp(-dt * 8));
   camera.up.copy(me);
-  camera.lookAt(me.clone().multiplyScalar(R).addScaledVector(view.fwd, s * 1.2));
+  const shake = new THREE.Vector3().randomDirection().multiplyScalar(s * 0.35 * view.shake);
+  view.shake *= Math.exp(-dt * 7);
+  camera.lookAt(me.clone().multiplyScalar(R).addScaledVector(view.fwd, s * 1.2).add(shake));
   showHud();
   renderer.render(scene, camera);
   requestAnimationFrame(frame);
