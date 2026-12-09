@@ -125,11 +125,11 @@ function buddy(color, s) {
   return g;
 }
 function bombMesh(s) {
-  const g = new THREE.Group(), body = ball(s * 0.27, mat(0x262338, { roughness: 0.25, metalness: 0.2 }), 0, s * 0.3, 0);
-  const fuse = new THREE.Mesh(new THREE.CylinderGeometry(s * 0.03, s * 0.03, s * 0.12), mat(0xb08a5a));
-  fuse.position.y = s * 0.6;
-  const spark = ball(s * 0.06, new THREE.MeshBasicMaterial({ color: 0xffd23a }), 0, s * 0.68, 0);
-  g.add(body, fuse, spark, shadow(s * 0.26));
+  const g = new THREE.Group(), body = ball(s * 0.4, mat(0x262338, { roughness: 0.25, metalness: 0.2 }), 0, s * 0.43, 0);
+  const fuse = new THREE.Mesh(new THREE.CylinderGeometry(s * 0.045, s * 0.045, s * 0.16), mat(0xb08a5a));
+  fuse.position.y = s * 0.88;
+  const spark = ball(s * 0.08, new THREE.MeshBasicMaterial({ color: 0xffd23a }), 0, s * 0.98, 0);
+  g.add(body, fuse, spark, shadow(s * 0.38));
   g.userData.spark = spark;
   return g;
 }
@@ -293,14 +293,14 @@ function newGame(seed) {
   for (const c of cells) {
     const tint = 0.03 * ((c.id * 7919) % 5);
     prism(ground, c, R - s, R, new THREE.Color(0x8fd16a).offsetHSL(0, 0, tint));
-    if (wall[c.id] === 'pillar') prism(pillars, c, R, R + s * 0.85, c.pent ? 0xe0c4ff : 0xffffff, 0.9);
+    if (wall[c.id] === 'pillar') prism(pillars, c, R, R + s * 0.85, c.pent ? 0xe0c4ff : 0xffffff);
   }
   world.add(meshOf(ground, SOLID), meshOf(pillars, BRICK));
   crates = new Map();
   for (const c of cells) {
     if (wall[c.id] !== 'crate') continue;
     const out = bag();
-    prism(out, c, R, R + s * 0.62, 0xffffff, 0.82);
+    prism(out, c, R, R + s * 0.62, 0xffffff);
     crates.set(c.id, meshOf(out, CRATE));
     world.add(crates.get(c.id));
   }
