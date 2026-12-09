@@ -106,23 +106,34 @@ const shadow = (r) => {
   m.rotation.x = -Math.PI / 2; m.position.y = 0.15;
   return m;
 };
-// a buddy, round and cute, facing +z: a body of its color, two eyes, two feet, a sprout
+// a buddy, round and cute, facing +z: a body of its color, two eyes, cheeks, a sprout, on two legs (each from its hip,
+// a foot at its end, swung as it walks: userData.legs)
+const LEG = 0.3;   // a leg's length, in steps
 function buddy(color, s) {
-  const g = new THREE.Group(), body = ball(s * 0.34, mat(color), 0, s * 0.38, 0);
+  const g = new THREE.Group(), top = new THREE.Group(), body = ball(s * 0.34, mat(color), 0, s * 0.38, 0);
   body.scale.set(1, 0.92, 1);
-  const ink = mat(0x1d1b2e, { roughness: 0.2 }), white = mat(0xffffff);
-  for (const x of [-1, 1]) {
-    g.add(ball(s * 0.06, ink, x * s * 0.11, s * 0.44, s * 0.29), ball(s * 0.022, white, x * s * 0.1 + s * 0.02, s * 0.47, s * 0.34));
-    g.add(ball(s * 0.05, mat(0xff9fb5), x * s * 0.2, s * 0.35, s * 0.26));   // (a cheek)
-    const foot = ball(s * 0.1, mat(new THREE.Color(color).multiplyScalar(0.7)), x * s * 0.14, s * 0.06, s * 0.04);
-    foot.scale.set(1, 0.6, 1.3);
-    g.add(foot);
-  }
+  const ink = mat(0x1d1b2e, { roughness: 0.2 }), white = mat(0xffffff), dark = mat(new THREE.Color(color).multiplyScalar(0.7));
+  const legs = [-1, 1].map((x) => {
+    top.add(ball(s * 0.06, ink, x * s * 0.11, s * 0.44, s * 0.29), ball(s * 0.022, white, x * s * 0.1 + s * 0.02, s * 0.47, s * 0.34));
+    top.add(ball(s * 0.05, mat(0xff9fb5), x * s * 0.2, s * 0.35, s * 0.26));   // (a cheek)
+    const hip = new THREE.Group(), leg = new THREE.Mesh(new THREE.CylinderGeometry(s * 0.055, s * 0.05, s * LEG), dark);
+    const foot = ball(s * 0.09, dark, 0, -s * LEG, s * 0.04);
+    foot.scale.set(1, 0.6, 1.4);
+    leg.position.y = -s * LEG / 2;
+    hip.add(leg, foot);
+    hip.position.set(x * s * 0.15, s * LEG + s * 0.03, 0);
+    g.add(hip);
+    return hip;
+  });
   const stem = new THREE.Mesh(new THREE.CylinderGeometry(s * 0.015, s * 0.015, s * 0.14), mat(0x3f8a3a));
   stem.position.y = s * 0.74;
   const leaf = ball(s * 0.06, mat(0x6cc04a), s * 0.04, s * 0.8, 0);
   leaf.scale.set(1.4, 0.5, 0.8);
-  g.add(body, stem, leaf, shadow(s * 0.32));
+  top.add(body, stem, leaf);
+  top.scale.setScalar(1.25);
+  top.position.y = s * (LEG - 0.02);
+  g.add(top, shadow(s * 0.4));
+  g.userData.legs = legs;
   return g;
 }
 function bombMesh(s) {
@@ -313,7 +324,7 @@ function newGame(seed) {
   buddies = game.players.map((p) => {
     const g = buddy(p.color, s), nb = cells[cells[p.cell].nb[0]].center;
     world.add(g);
-    return { g, face: nb.clone().sub(cells[p.cell].center), gone: 0 };
+    return { g, face: nb.clone().sub(cells[p.cell].center), gone: 0, stride: 0 };
   });
   // the camera's forward, a tangent at your place: along one of your cell's lines, to a free cell
   const mine = cells[game.players[0].cell], to = mine.nb.find((n) => !wall[n]);
@@ -438,6 +449,9 @@ function frame() {
     pos.copy(cells[p.cell].center);
     if (p.to >= 0) pos.lerp(cells[p.to].center, p.t);
     stand(b.g, pos, b.face);
+    // (legs swung while it steps, at rest standing straight)
+    b.stride = p.to >= 0 && (p.bot || p.go) ? b.stride + dt * 14 * p.speed : 0;
+    b.g.userData.legs.forEach((hip, k) => { hip.rotation.x = 0.6 * Math.sin(b.stride + k * Math.PI); });
     if (!p.alive) {
       if (!b.gone) sound.die();
       b.gone = Math.min(1, b.gone + dt * 1.5);
