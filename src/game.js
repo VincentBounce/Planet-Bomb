@@ -25,8 +25,10 @@ function rng(seed) {
 export function makeGame(f, seed, people) {
   const cells = hexSphere(f), rand = rng(seed), N = cells.length;
   // the pillars: the cells whose weights are all even, the hex grid's twin of the square grid's (even, even) pillars; one
-  // cell in four, the 12 pentagons among them; two lines in three through a free cell run on, the third meets pillars
-  const wall = cells.map((c) => (c.weights.every(([, w]) => w % 2 === 0) ? 'pillar' : null));
+  // cell in four; two lines in three through a free cell run on, the third meets pillars. The 12 pentagons (all even
+  // too) are pipes instead: a walker stepping in comes out of the opposite one, on the planet's far side
+  const wall = cells.map((c) => (!c.pent && c.weights.every(([, w]) => w % 2 === 0) ? 'pillar' : null));
+  const pipes = cells.filter((c) => c.pent), twin = new Map(pipes.map((a) => [a.id, pipes.find((b) => b.center.dot(a.center) < -0.99).id]));
   const item = new Array(N).fill(null), hidden = new Array(N).fill(null);   // an item on a cell, under a crate
   const bombs = [], flames = new Map();   // flames: cell → seconds left
   const blasts = [];                      // the blasts burning: { cell, lines, t } (t: seconds left), to be drawn
@@ -44,7 +46,7 @@ export function makeGame(f, seed, people) {
     .reduce((a, b) => (b.center.x * x + b.center.y * y + b.center.z * z > a.center.x * x + a.center.y * y + a.center.z * z ? b : a)).id);
   const room = new Set(spawns.flatMap((s) => [...within(s, 2)]));
   for (const c of cells) {
-    if (wall[c.id] || room.has(c.id) || rand() >= CRATES) continue;
+    if (wall[c.id] || c.pent || room.has(c.id) || rand() >= CRATES) continue;
     wall[c.id] = 'crate';
     if (rand() < LOOT) hidden[c.id] = ITEMS[Math.floor(rand() * ITEMS.length)];
   }
@@ -161,7 +163,11 @@ export function makeGame(f, seed, people) {
       if (!p.alive) continue;
       if (!p.bot) think(p, dt);
       // a step goes on (go 1), stops (0) or turns back to its cell (−1): a human's as its keys say, a bot's always on
-      if (p.to >= 0 && (p.t += ((p.bot ? 1 : p.go) * dt * p.speed) / STEP) >= 1) { p.cell = p.to; p.to = -1; p.t = 0; pickUp(p); }
+      if (p.to >= 0 && (p.t += ((p.bot ? 1 : p.go) * dt * p.speed) / STEP) >= 1) {
+        p.cell = p.to; p.to = -1; p.t = 0;
+        if (twin.has(p.cell)) { p.cell = twin.get(p.cell); p.warped = true; }   // (through a pipe: main.js reads warped)
+        pickUp(p);
+      }
       else if (p.to >= 0 && p.t <= 0) { p.to = -1; p.t = 0; }
       if (flames.has(at(p))) { p.alive = false; continue; }
       if (p.bot && p.to < 0) botThink(p, dt);

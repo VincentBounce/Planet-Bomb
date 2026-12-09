@@ -136,6 +136,17 @@ function buddy(color, s) {
   g.userData.legs = legs;
   return g;
 }
+// a pipe, on a pentagon: a green tube, its wider rim, its dark mouth
+function pipeMesh(s) {
+  const g = new THREE.Group(), green = mat(0x34b04a, { roughness: 0.35 }), tube = (r, h, y, m) => {
+    const t = new THREE.Mesh(new THREE.CylinderGeometry(r, r, h, 28), m);
+    t.position.y = y;
+    return t;
+  };
+  g.add(tube(s * 0.38, s * 0.5, s * 0.25, green), tube(s * 0.47, s * 0.18, s * 0.56, mat(0x4ccf62, { roughness: 0.35 })));
+  g.add(tube(s * 0.37, s * 0.02, s * 0.65, new THREE.MeshBasicMaterial({ color: 0x0d2a12 })), shadow(s * 0.5));
+  return g;
+}
 function bombMesh(s) {
   const g = new THREE.Group(), body = ball(s * 0.4, mat(0x262338, { roughness: 0.25, metalness: 0.2 }), 0, s * 0.43, 0);
   const fuse = new THREE.Mesh(new THREE.CylinderGeometry(s * 0.045, s * 0.045, s * 0.16), mat(0xb08a5a));
@@ -309,9 +320,10 @@ function newGame(seed) {
   for (const c of cells) {
     const tint = 0.03 * ((c.id * 7919) % 5);
     prism(ground, c, R - s, R, new THREE.Color(0x8fd16a).offsetHSL(0, 0, tint));
-    if (wall[c.id] === 'pillar') prism(pillars, c, R, R + s * 0.85, c.pent ? 0xe0c4ff : 0xffffff);
+    if (wall[c.id] === 'pillar') prism(pillars, c, R, R + s * 0.85, 0xffffff);
   }
   world.add(meshOf(ground, SOLID), meshOf(pillars, BRICK));
+  for (const c of cells) if (c.pent) { const m = pipeMesh(s); world.add(m); stand(m, c.center, c.corners[0]); }
   crates = new Map();
   for (const c of cells) {
     if (wall[c.id] !== 'crate') continue;
@@ -466,6 +478,13 @@ function frame() {
   view.fwd.addScaledVector(me, -view.fwd.dot(me)).normalize();
   const goal = me.clone().multiplyScalar(R + s * 13 * view.zoom).addScaledVector(view.fwd, -s * 9 * view.zoom);
   camera.position.lerp(goal, 1 - Math.exp(-dt * 8));
+  // (out of a pipe: a sound; you, the camera at once on the far side, not through the planet)
+  game.players.forEach((p, i) => {
+    if (!p.warped) return;
+    p.warped = false;
+    sound.warp(i ? nearness(cells[p.cell], 14) : 1);
+    if (!i) camera.position.copy(goal);
+  });
   camera.up.copy(me);
   const shake = new THREE.Vector3().randomDirection().multiplyScalar(s * 0.35 * view.shake);
   view.shake *= Math.exp(-dt * 7);
