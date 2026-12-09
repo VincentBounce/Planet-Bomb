@@ -367,7 +367,7 @@ function think(p) {
 }
 
 // ── the HUD ──────────────────────────────────────────────────
-const hud = document.getElementById('hud'), banner = document.getElementById('banner');
+const hud = document.getElementById('hud'), banner = document.getElementById('banner'), zoomText = document.getElementById('zoom');
 // the sphere's size: its faces cut into f × f, 10 f² + 2 cells
 const SIZES = [['Tiny', 4], ['Small', 6], ['Medium', 8], ['Large', 12], ['Huge', 18]];
 tabs(document.getElementById('bar'), SIZES.map(([label, f]) => ({ value: String(f), label, title: `${10 * f * f + 2} cells` })), String(F),
@@ -379,6 +379,8 @@ function showHud() {
   const text = game.players.map((p) => `<div class="row${p.alive ? '' : ' out'}"><i style="background:${hex(p.color)}"></i>${p.name}`
     + `<span>💣${p.bombs} 🔥${p.fire} ⚡${p.speed}</span></div>`).join('');
   if (text !== hudText) hud.innerHTML = hudText = text;
+  const zoom = `×${(1 / view.zoom).toFixed(1)}`;   // (closer: more)
+  if (zoomText.textContent !== zoom) zoomText.textContent = zoom;
   const alive = game.players.filter((p) => p.alive);
   if (banner.hidden && (!game.players[0].alive || alive.length <= 1)) {
     banner.textContent = game.players[0].alive ? 'You win!' : alive.length === 1 ? `${alive[0].name} wins` : 'Boom: you are out';
