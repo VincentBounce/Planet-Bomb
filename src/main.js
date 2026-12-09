@@ -1,4 +1,4 @@
-// Bomb Orb: a bomb game on a hex sphere. The camera follows you from behind and above; the arrows walk along the
+// Planet Bomb: a bomb game on a hex sphere. The camera follows you from behind and above; the arrows walk along the
 // grid's lines, Space drops a bomb. The rules in game.js; here the drawing, the camera and the keys.
 import * as THREE from 'three';
 import { FUSE, makeGame } from './game.js';
