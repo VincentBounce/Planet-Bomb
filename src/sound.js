@@ -8,7 +8,7 @@ function wake() {
     master = ctx.createGain();
     master.gain.value = 0.5;
     master.connect(ctx.destination);
-    noiseBuffer = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
+    noiseBuffer = ctx.createBuffer(1, ctx.sampleRate * 3, ctx.sampleRate);   // (3 seconds: no burst long enough to hear it repeat)
     noiseBuffer.getChannelData(0).forEach((_, i, a) => { a[i] = Math.random() * 2 - 1; });
     startMusic();
   }
@@ -36,7 +36,7 @@ function tone(type, f0, f1, t, dur, vol) {
 function noise(t, dur, vol, from, to, rise = 0) {
   const n = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain();
   n.buffer = noiseBuffer;
-  n.loop = true;   // (a buffer of a second: longer bursts loop it)
+  f.Q.value = -10;   // (a damped low-pass: no peak at its frequency, which rings like a metal sheet as it sweeps)
   f.frequency.setValueAtTime(from, t);
   f.frequency.exponentialRampToValueAtTime(to, t + dur);
   if (rise) {
@@ -60,7 +60,7 @@ export const sound = {
     // (a short crack, a long muffled rumble swelling in, a sub-bass falling)
     const t = ctx.currentTime;
     noise(t, 0.3, 0.45 * near, 4000, 500);
-    noise(t, 2, 1.2 * near, 900, 50, 0.04);
+    noise(t, 2, 1.4 * near, 400, 80, 0.04);
     tone('sine', 65, 25, t, 1.4, 0.9 * near);
   },
   crack(near) {
