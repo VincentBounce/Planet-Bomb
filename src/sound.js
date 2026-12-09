@@ -57,11 +57,12 @@ export const sound = {
   fuse: (near) => live() && near > 0 && noise(ctx.currentTime, 0.04, 0.12 * near, 7000, 4000),
   boom(near) {
     if (!live() || near <= 0) return;
-    // (a short crack, a long muffled rumble swelling in, a sub-bass falling)
+    // (a crack, a body in the middles, a long rumble swelling in, a sub-bass falling)
     const t = ctx.currentTime;
-    noise(t, 0.3, 0.45 * near, 4000, 500);
-    noise(t, 2, 1.4 * near, 400, 80, 0.04);
-    tone('sine', 65, 25, t, 1.4, 0.9 * near);
+    noise(t, 0.5, 0.6 * near, 7000, 800);
+    noise(t, 1, 0.9 * near, 2500, 300, 0.01);
+    noise(t, 2, 1.1 * near, 2000, 150, 0.03);
+    tone('sine', 65, 25, t, 1.4, 0.8 * near);
   },
   crack(near) {
     if (!live() || near <= 0) return;
