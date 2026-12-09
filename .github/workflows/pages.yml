@@ -1,0 +1,43 @@
+# Publishes the game (a static site: index.html and src/) to GitHub Pages at each push to main.
+# Needs Settings → Pages → Source: GitHub Actions (not "Deploy from a branch", whose deployments collide when pushes
+# come minutes apart).
+name: Pages
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+# one deployment at a time: a push while one runs waits its turn
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url || steps.deploymentAgain.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/configure-pages@v5
+      # the site as published: the game, not the repo's tools and notes
+      - run: rsync -a --exclude=.git --exclude=.github --exclude=.claude --exclude=tools --exclude='*.md' ./ _site/
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+      # GitHub's API now and then misses the artifact just uploaded: once more, half a minute later, before a failure
+      - id: deployment
+        uses: actions/deploy-pages@v4
+        continue-on-error: true
+      - if: steps.deployment.outcome == 'failure'
+        run: sleep 30
+      - id: deploymentAgain
+        if: steps.deployment.outcome == 'failure'
+        uses: actions/deploy-pages@v4
