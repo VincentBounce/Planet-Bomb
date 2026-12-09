@@ -1,0 +1,33 @@
+# Planet Bomb
+
+A bomb game on a hex sphere (three.js from its CDN, ES modules, no build): `index.html`, `src/main.js` (drawing, camera,
+keys), `src/game.js` (the rules), `src/hexsphere.js` (the sphere, from Tiny Earth's Hex world), `src/sound.js` (sounds
+made by code), `src/ui.js` (the components: tab group, button). Published on GitHub Pages at each push to main
+(`.github/workflows/pages.yml`): https://vincentbounce.github.io/Planet-Bomb/
+
+## Local server
+`tools/serve.py` on port 8360 (no cache: a reload gets every module as it is), started by `preview_start` with its
+`.claude/launch.json` entry `planet-bomb`. Branches kept apart run from worktrees in `.claude/worktrees/` on 8361, 8362.
+
+## Versions
+- `const VERSION = '0.1.N'` (src/main.js, its top) is the only source, shown at the page's bottom right; every commit's
+  message ends with it, `(v0.1.N)`, and it is tagged `v0.1.N`.
+- Every commit ships by `tools/ship.sh "subject" "body"` (its changes staged first, `git add`): it commits, rebases on
+  origin/main, sets VERSION to main's + 1, pushes and tags. Never edit VERSION by hand. `STEP=1 tools/ship.sh …`: a step
+  the user names (0.1 → 0.2).
+- The line balance is written with the version it brings: « Solde v0.1.N : main.js 595 +3 » (`python3 tools/lines.py`).
+
+## Bundles
+Made by the user with two scripts in `Planet Bomb resources` beside the repo (double-click), each running
+`tools/bundle.py` once: `_Make Planet Bomb HTML5 compressed.command` and `_Make Planet Bomb HTML5 plain💚git or
+current[↵].command` (`--plain`; a number typed: that version's tag).
+- `Planet Bomb v<version> compressed.html`: the modules in one (their imports between them gone, in the order they
+  need each other), minified by esbuild, gzipped (base64), run from a Blob as the page opens; the page's comments gone,
+  its style minified. three.js stays on its CDN (the import map).
+- `Planet Bomb v<version> plain.html`: the same modules in one, as they are, comments and all.
+
+Keep `tools/bundle.py` working for those scripts: its arguments, its output names and folder. After changing it: grep
+the compressed file for `//`, `/*` and `<!--` (outside URLs and the base64), open both from the local server (a copy in
+`_To delete`), no console error.
+
+Never delete the bundles in `Planet Bomb resources`: the user keeps them to compare versions.

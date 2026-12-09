@@ -17,6 +17,7 @@
   #hud i { width: 12px; height: 12px; border-radius: 50%; display: inline-block; }
   #banner { position: fixed; left: 50%; top: 40%; transform: translate(-50%, -50%); font: 800 42px/1 system-ui, sans-serif;
     color: #fff; text-shadow: 0 3px 0 #6a5cff, 0 6px 18px #0005; pointer-events: none; }
+  #version { position: fixed; right: 12px; bottom: 12px; font-size: 11px; color: #6f668f; }
   #hint { position: fixed; left: 0; right: 0; bottom: 12px; text-align: center; color: #4a4168; pointer-events: none; }
   /* the components (src/ui.js) */
   .tabs { display: flex; border: 1px solid #8f86b8; border-radius: 7px; overflow: hidden; }
@@ -34,6 +35,7 @@
 <div id="bar"></div>
 <div id="hud"></div>
 <div id="banner" hidden></div>
+<div id="version"></div>
 <div id="hint">Arrows or WASD: walk · Space: bomb · Wheel: zoom <b id="zoom"></b> · R: new game — items: 🟣 one more bomb, 🟠 a longer blast, 🔵 faster</div>
 <script type="module" src="src/main.js"></script>
 </body>
