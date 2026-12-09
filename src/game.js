@@ -1,0 +1,167 @@
+// The rules: a hex sphere's cells, their walls (pillars that stand, crates that burn), the bombs and their blasts along
+// the grid's straight lines, the players and the bots. Nothing drawn here: main.js draws what this keeps.
+import { hexSphere } from './hexsphere.js';
+
+export const FUSE = 2.4;      // a bomb's seconds before it blows
+export const FLAME = 0.6;     // a blast's seconds, deadly all along
+const STEP = 0.2;             // a step's seconds at speed 1
+const CRATES = 0.6;           // the share of free cells under a crate
+const LOOT = 0.3;             // the share of crates hiding an item
+export const ITEMS = ['bomb', 'fire', 'speed'];
+const TETRA = [[1, 1, 1], [1, -1, -1], [-1, 1, -1], [-1, -1, 1]];   // the spawns: a tetrahedron's corners, far apart
+
+// a seeded random in [0, 1) (mulberry32)
+function rng(seed) {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = Math.imul(a ^ (a >>> 15), a | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+// f even; people: [{ name, color, bot }], the first four spawned at the tetrahedron's corners
+export function makeGame(f, seed, people) {
+  const cells = hexSphere(f), rand = rng(seed), N = cells.length;
+  // the pillars: the cells whose weights are all even, the hex grid's twin of the square grid's (even, even) pillars; one
+  // cell in four, the 12 pentagons among them; two lines in three through a free cell run on, the third meets pillars
+  const wall = cells.map((c) => (c.weights.every(([, w]) => w % 2 === 0) ? 'pillar' : null));
+  const item = new Array(N).fill(null), hidden = new Array(N).fill(null);   // an item on a cell, under a crate
+  const bombs = [], flames = new Map();   // flames: cell → seconds left
+
+  // the cells within r steps of s, pillars apart
+  function within(s, r) {
+    const seen = new Set([s]);
+    for (let ring = [s], k = 0; k < r; k++) {
+      ring = ring.flatMap((c) => cells[c].nb).filter((c) => !wall[c] && !seen.has(c));
+      ring.forEach((c) => seen.add(c));
+    }
+    return seen;
+  }
+  const spawns = TETRA.map(([x, y, z]) => cells.filter((c) => !wall[c.id])
+    .reduce((a, b) => (b.center.x * x + b.center.y * y + b.center.z * z > a.center.x * x + a.center.y * y + a.center.z * z ? b : a)).id);
+  const room = new Set(spawns.flatMap((s) => [...within(s, 2)]));
+  for (const c of cells) {
+    if (wall[c.id] || room.has(c.id) || rand() >= CRATES) continue;
+    wall[c.id] = 'crate';
+    if (rand() < LOOT) hidden[c.id] = ITEMS[Math.floor(rand() * ITEMS.length)];
+  }
+
+  const players = people.map((p, id) => ({ ...p, id, cell: spawns[id], to: -1, t: 0, alive: true, bombs: 1, fire: 2, speed: 1, wait: 0 }));
+  // the cell a player stands on: the one it leaves, past the step's middle the one it enters
+  const at = (p) => (p.to >= 0 && p.t >= 0.5 ? p.to : p.cell);
+  const bombAt = (c) => bombs.find((b) => b.cell === c);
+  const canEnter = (c) => !wall[c] && !bombAt(c);
+  // the cell after b on the straight line from a: through the edge facing the one a came in by (a pentagon: none)
+  function ahead(a, b) {
+    const c = cells[b];
+    return c.pent ? -1 : c.nb[(c.nb.indexOf(a) + 3) % 6];
+  }
+  // a blast's cells: its own and fire cells along each of its 6 lines, a pillar stops the line before it, a crate or a
+  // bomb on it
+  function blastOf(s, fire) {
+    const out = [s];
+    for (const first of cells[s].nb) {
+      for (let a = s, b = first, k = 0; k < fire && b >= 0 && wall[b] !== 'pillar'; k++) {
+        out.push(b);
+        if (wall[b] === 'crate' || bombAt(b)) break;
+        [a, b] = [b, ahead(a, b)];
+      }
+    }
+    return out;
+  }
+  function explode(bomb) {
+    bombs.splice(bombs.indexOf(bomb), 1);
+    for (const c of blastOf(bomb.cell, bomb.fire)) {
+      flames.set(c, FLAME);
+      const other = bombAt(c);
+      if (other) other.t = 0;   // (blown in the same update: a chain)
+      if (wall[c] === 'crate') { wall[c] = null; item[c] = hidden[c]; } else item[c] = null;
+    }
+  }
+
+  function move(p, c) {
+    if (p.alive && p.to < 0 && cells[p.cell].nb.includes(c) && canEnter(c)) { p.to = c; p.t = 0; }
+  }
+  function dropBomb(p) {
+    const c = at(p);
+    if (p.alive && !bombAt(c) && bombs.filter((b) => b.owner === p.id).length < p.bombs) bombs.push({ cell: c, t: FUSE, fire: p.fire, owner: p.id });
+  }
+  function pickUp(p) {
+    const it = item[p.cell];
+    if (!it) return;
+    item[p.cell] = null;
+    if (it === 'bomb') p.bombs++;
+    else if (it === 'fire') p.fire++;
+    else p.speed = Math.min(p.speed + 0.25, 2);
+  }
+
+  // the bots ──────────────────────────────────────────────────
+  // the cells a blast will reach (the bombs', a bomb not yet dropped's) or burning now
+  function danger(extra) {
+    const d = new Set(flames.keys());
+    for (const b of extra ? [...bombs, extra] : bombs) for (const c of blastOf(b.cell, b.fire)) d.add(c);
+    return d;
+  }
+  // the first step on the shortest way from s to a cell goal() accepts, through cells ok() lets in, depth steps at most:
+  // s itself when it is one, -1 when none is in reach
+  function firstStep(s, goal, ok, depth = 99) {
+    if (goal(s)) return s;
+    const from = new Map([[s, -1]]);
+    for (let ring = [s], k = 0; k < depth && ring.length; k++) {
+      const next = [];
+      for (const a of ring) {
+        for (const b of cells[a].nb) {
+          if (from.has(b) || !ok(b)) continue;
+          from.set(b, a);
+          if (goal(b)) {
+            let c = b;
+            while (from.get(c) !== s) c = from.get(c);
+            return c;
+          }
+          next.push(b);
+        }
+      }
+      ring = next;
+    }
+    return -1;
+  }
+  // a bot, when it stands still: out of a blast's way first, then a bomb if it hits a crate or a foe and a way out stays
+  // open, else toward an item, a crate or a foe, never into a blast's way
+  function botThink(p, dt) {
+    if ((p.wait -= dt) > 0) return;
+    p.wait = 0.05 + rand() * 0.15;
+    const here = p.cell, D = danger(), free = (c) => canEnter(c) && !flames.has(c);
+    const go = (c) => c >= 0 && c !== here && move(p, c);
+    if (D.has(here)) return go(firstStep(here, (c) => !D.has(c), free));
+    const foes = players.filter((q) => q.alive && q !== p).map(at);
+    if (bombs.filter((b) => b.owner === p.id).length < p.bombs) {
+      const hit = blastOf(here, p.fire);
+      if (cells[here].nb.some((n) => wall[n] === 'crate') || foes.some((c) => hit.includes(c))) {
+        const D2 = danger({ cell: here, fire: p.fire });
+        if (firstStep(here, (c) => !D2.has(c), free, 6) >= 0) return dropBomb(p);
+      }
+    }
+    const goal = (c) => c !== here && (item[c] || cells[c].nb.some((n) => wall[n] === 'crate' || foes.includes(n)));
+    const s = firstStep(here, goal, (c) => free(c) && !D.has(c));
+    if (s >= 0 && rand() < 0.9) return go(s);
+    const safe = cells[here].nb.filter((c) => free(c) && !D.has(c));
+    if (safe.length) go(safe[Math.floor(rand() * safe.length)]);
+  }
+
+  // think(p, dt): a human's, called while it stands still (bots: botThink)
+  function update(dt, think) {
+    for (const b of bombs) b.t -= dt;
+    for (let b; (b = bombs.find((x) => x.t <= 0)); ) explode(b);
+    for (const [c, t] of flames) t > dt ? flames.set(c, t - dt) : flames.delete(c);
+    for (const p of players) {
+      if (!p.alive) continue;
+      if (p.to >= 0 && (p.t += (dt * p.speed) / STEP) >= 1) { p.cell = p.to; p.to = -1; p.t = 0; pickUp(p); }
+      if (flames.has(at(p))) { p.alive = false; continue; }
+      if (p.to < 0) (p.bot ? botThink : think)(p, dt);
+    }
+  }
+
+  return { cells, wall, item, bombs, flames, players, at, canEnter, move, dropBomb, update };
+}

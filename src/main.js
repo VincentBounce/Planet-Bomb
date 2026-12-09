@@ -1,0 +1,263 @@
+// Bomb Orb: a bomb game on a hex sphere. The camera follows you from behind and above; the arrows walk along the
+// grid's lines, Space drops a bomb. The rules in game.js; here the drawing, the camera and the keys.
+import * as THREE from 'three';
+import { FUSE, makeGame } from './game.js';
+import { button } from './ui.js';
+
+const R = 100;                       // the globe's radius
+const query = new URLSearchParams(location.search);
+const F = 2 * Math.max(2, Math.round((Number(query.get('f')) || 8) / 2));   // the icosahedron's faces cut into F × F (even: the pillars need it)
+const PEOPLE = [
+  { name: 'You', color: 0xff6f91, bot: false },
+  { name: 'Blue', color: 0x4fb3ff, bot: true },
+  { name: 'Green', color: 0x7ccf6a, bot: true },
+  { name: 'Yellow', color: 0xffc94a, bot: true },
+];
+const ITEM_COLOR = { bomb: 0x6a5cff, fire: 0xff7a2a, speed: 0x2ad4e8 };
+
+// ── renderer, scene, camera, light ───────────────────────────
+const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+document.body.appendChild(renderer.domElement);
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(45, 1, 1, R * 10);
+scene.add(camera);
+scene.add(new THREE.HemisphereLight(0xfff4e8, 0x6a7fa8, 1.6));
+const sun = new THREE.DirectionalLight(0xffffff, 1.8);   // over the camera's shoulder: the side seen is always lit
+sun.position.set(-0.5, 1, 0.6);
+camera.add(sun);
+
+// ── shapes ───────────────────────────────────────────────────
+// a cell's prism from radius r0 to r1, its rim shrunk toward its center (1: the cell's own), pushed into out
+function prism(out, cell, r0, r1, color, shrink = 1) {
+  const k = cell.center, rim = cell.corners.map((v) => k.clone().lerp(v, shrink).normalize());
+  const top = new THREE.Color(color), side = top.clone().multiplyScalar(0.72);
+  const put = (v, r, c) => { out.pos.push(v.x * r, v.y * r, v.z * r); out.col.push(c.r, c.g, c.b); };
+  rim.forEach((v, i) => {
+    const w = rim[(i + 1) % rim.length];
+    put(k, r1, top); put(v, r1, top); put(w, r1, top);
+    put(v, r1, side); put(v, r0, side); put(w, r1, side);
+    put(w, r1, side); put(v, r0, side); put(w, r0, side);
+  });
+}
+function meshOf(out, material) {
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(out.pos, 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(out.col, 3));
+  g.computeVertexNormals();
+  return new THREE.Mesh(g, material);
+}
+const SOLID = new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.8 });
+const FIRE = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.9, depthWrite: false });
+const mat = (color, more) => new THREE.MeshStandardMaterial({ color, roughness: 0.55, ...more });
+const ball = (r, material, x = 0, y = 0, z = 0) => {
+  const m = new THREE.Mesh(new THREE.SphereGeometry(r, 20, 14), material);
+  m.position.set(x, y, z);
+  return m;
+};
+const SHADOW = new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.22, depthWrite: false });
+const shadow = (r) => {
+  const m = new THREE.Mesh(new THREE.CircleGeometry(r, 24), SHADOW);
+  m.rotation.x = -Math.PI / 2; m.position.y = 0.15;
+  return m;
+};
+// a buddy, round and cute, facing +z: a body of its color, two eyes, two feet, a sprout
+function buddy(color, s) {
+  const g = new THREE.Group(), body = ball(s * 0.34, mat(color), 0, s * 0.38, 0);
+  body.scale.set(1, 0.92, 1);
+  const ink = mat(0x1d1b2e, { roughness: 0.2 }), white = mat(0xffffff);
+  for (const x of [-1, 1]) {
+    g.add(ball(s * 0.06, ink, x * s * 0.11, s * 0.44, s * 0.29), ball(s * 0.022, white, x * s * 0.1 + s * 0.02, s * 0.47, s * 0.34));
+    g.add(ball(s * 0.05, mat(0xff9fb5), x * s * 0.2, s * 0.35, s * 0.26));   // (a cheek)
+    const foot = ball(s * 0.1, mat(new THREE.Color(color).multiplyScalar(0.7)), x * s * 0.14, s * 0.06, s * 0.04);
+    foot.scale.set(1, 0.6, 1.3);
+    g.add(foot);
+  }
+  const stem = new THREE.Mesh(new THREE.CylinderGeometry(s * 0.015, s * 0.015, s * 0.14), mat(0x3f8a3a));
+  stem.position.y = s * 0.74;
+  const leaf = ball(s * 0.06, mat(0x6cc04a), s * 0.04, s * 0.8, 0);
+  leaf.scale.set(1.4, 0.5, 0.8);
+  g.add(body, stem, leaf, shadow(s * 0.32));
+  return g;
+}
+function bombMesh(s) {
+  const g = new THREE.Group(), body = ball(s * 0.27, mat(0x262338, { roughness: 0.25, metalness: 0.2 }), 0, s * 0.3, 0);
+  const fuse = new THREE.Mesh(new THREE.CylinderGeometry(s * 0.03, s * 0.03, s * 0.12), mat(0xb08a5a));
+  fuse.position.y = s * 0.6;
+  const spark = ball(s * 0.06, new THREE.MeshBasicMaterial({ color: 0xffd23a }), 0, s * 0.68, 0);
+  g.add(body, fuse, spark, shadow(s * 0.26));
+  g.userData.spark = spark;
+  return g;
+}
+function itemMesh(kind, s) {
+  const gem = new THREE.Mesh(new THREE.OctahedronGeometry(s * 0.2), mat(ITEM_COLOR[kind], { emissive: ITEM_COLOR[kind], emissiveIntensity: 0.35, flatShading: true }));
+  const g = new THREE.Group();
+  g.add(gem, shadow(s * 0.16));
+  g.userData.gem = gem;
+  return g;
+}
+
+// an object at a point of the unit sphere, standing on it (its y the sphere's normal), facing face (its z)
+const basis = new THREE.Matrix4();
+function stand(obj, p, face, lift = 0) {
+  const n = p.clone().normalize(), z = face.clone().addScaledVector(n, -face.dot(n)).normalize(), x = n.clone().cross(z);
+  obj.quaternion.setFromRotationMatrix(basis.makeBasis(x, n, z));
+  obj.position.copy(n).multiplyScalar(R + lift);
+}
+
+// ── a game ───────────────────────────────────────────────────
+let game, world, s, crates, items, bombs, flames, buddies, view;
+function newGame(seed) {
+  history.replaceState(null, '', `?f=${F}&seed=${seed}`);
+  if (world) scene.remove(world);
+  game = makeGame(F, seed, PEOPLE);
+  const { cells, wall } = game;
+  s = R * cells[0].center.distanceTo(cells[cells[0].nb[0]].center);   // a step, center to center
+  world = new THREE.Group();
+  scene.add(world);
+  const ground = { pos: [], col: [] }, pillars = { pos: [], col: [] };
+  for (const c of cells) {
+    const tint = 0.03 * ((c.id * 7919) % 5);
+    prism(ground, c, R - s, R, new THREE.Color(0x8fd16a).offsetHSL(0, 0, tint));
+    if (wall[c.id] === 'pillar') prism(pillars, c, R, R + s * 0.85, c.pent ? 0xc79ad9 : 0xa9b4cc, 0.9);
+  }
+  world.add(meshOf(ground, SOLID), meshOf(pillars, SOLID));
+  crates = new Map();
+  for (const c of cells) {
+    if (wall[c.id] !== 'crate') continue;
+    const out = { pos: [], col: [] };
+    prism(out, c, R, R + s * 0.62, 0xe0a060, 0.82);
+    crates.set(c.id, meshOf(out, SOLID));
+    world.add(crates.get(c.id));
+  }
+  items = new Map(); bombs = new Map(); flames = new Map();
+  buddies = game.players.map((p) => {
+    const g = buddy(p.color, s), nb = cells[cells[p.cell].nb[0]].center;
+    world.add(g);
+    return { g, face: nb.clone().sub(cells[p.cell].center), gone: 0 };
+  });
+  // the camera's forward, a tangent at your place: along one of your cell's lines, to a free cell
+  const mine = cells[game.players[0].cell], to = mine.nb.find((n) => !wall[n]);
+  view = { fwd: cells[to].center.clone().sub(mine.center).normalize(), line: null, zoom: 1 };
+  banner.hidden = true;
+}
+
+// ── the keys: the arrows walk the line they point to on screen ──
+const KEYS = { ArrowUp: [0, 1], KeyW: [0, 1], ArrowDown: [0, -1], KeyS: [0, -1], ArrowLeft: [-1, 0], KeyA: [-1, 0], ArrowRight: [1, 0], KeyD: [1, 0] };
+const held = new Set();
+addEventListener('keydown', (e) => {
+  if (KEYS[e.code]) held.add(e.code);
+  else if (e.code === 'Space') game.dropBomb(game.players[0]);
+  else if (e.code === 'KeyR') newGame(Math.floor(Math.random() * 1e6));
+  else return;
+  e.preventDefault();
+});
+addEventListener('keyup', (e) => held.delete(e.code));
+addEventListener('blur', () => held.clear());
+addEventListener('wheel', (e) => { view.zoom = THREE.MathUtils.clamp(view.zoom * Math.exp(e.deltaY * 0.001), 0.5, 3); }, { passive: true });
+
+// you, standing still: the keys held give a way on screen; you keep to the great circle it starts while they stay the
+// same, each step to the neighbour nearest that circle among those ahead (within 45°), so that a way between two lines
+// zigzags along them
+function think(p) {
+  let x = 0, y = 0;
+  for (const k of held) { x += KEYS[k][0]; y += KEYS[k][1]; }
+  if (!x && !y) { view.line = null; return; }
+  const { cells } = game, here = cells[p.cell].center, right = view.fwd.clone().cross(here).normalize();
+  const way = view.fwd.clone().multiplyScalar(y).addScaledVector(right, x).normalize();
+  if (view.line?.key !== `${x},${y}`) view.line = { key: `${x},${y}`, axis: here.clone().cross(way).normalize() };
+  let best = -1, off = Infinity;
+  for (const n of cells[p.cell].nb) {
+    const c = cells[n].center, along = c.clone().sub(here).normalize().dot(way), o = Math.abs(c.dot(view.line.axis)) - along * 1e-3;
+    if (along > 0.7 && game.canEnter(n) && o < off) { best = n; off = o; }
+  }
+  if (best >= 0) game.move(p, best);
+}
+
+// ── the HUD ──────────────────────────────────────────────────
+const hud = document.getElementById('hud'), banner = document.getElementById('banner');
+button(document.getElementById('bar'), 'New game', 'Another board, from another seed (R)', () => newGame(Math.floor(Math.random() * 1e6)));
+const hex = (c) => '#' + c.toString(16).padStart(6, '0');
+let hudText = '';
+function showHud() {
+  const text = game.players.map((p) => `<div class="row${p.alive ? '' : ' out'}"><i style="background:${hex(p.color)}"></i>${p.name}`
+    + `<span>💣${p.bombs} 🔥${p.fire} ⚡${p.speed}</span></div>`).join('');
+  if (text !== hudText) hud.innerHTML = hudText = text;
+  const alive = game.players.filter((p) => p.alive);
+  if (banner.hidden && (!game.players[0].alive || alive.length <= 1)) {
+    banner.textContent = game.players[0].alive ? 'You win!' : alive.length === 1 ? `${alive[0].name} wins` : 'Boom: you are out';
+    banner.hidden = false;
+  }
+}
+
+// ── each frame: the game, then what it keeps drawn ───────────
+const pos = new THREE.Vector3(), clock = new THREE.Clock();
+function frame() {
+  const dt = Math.min(clock.getDelta(), 0.05), t = clock.elapsedTime, { cells, wall } = game;
+  game.update(dt, think);
+  for (const [id, m] of crates) if (wall[id] !== 'crate') { world.remove(m); crates.delete(id); }
+  // items, bombs, flames: added and removed as the game's own change
+  game.item.forEach((kind, c) => {
+    if (kind && !items.has(c)) { items.set(c, itemMesh(kind, s)); world.add(items.get(c)); stand(items.get(c), cells[c].center, cells[cells[c].nb[0]].center); }
+  });
+  for (const [c, m] of items) {
+    if (!game.item[c]) { world.remove(m); items.delete(c); continue; }
+    m.userData.gem.position.y = s * (0.38 + 0.06 * Math.sin(t * 3 + c));
+    m.userData.gem.rotation.y = t * 1.6;
+  }
+  for (const b of game.bombs) {
+    if (!bombs.has(b)) { bombs.set(b, bombMesh(s)); world.add(bombs.get(b)); stand(bombs.get(b), cells[b.cell].center, cells[cells[b.cell].nb[0]].center); }
+  }
+  for (const [b, m] of bombs) {
+    if (!game.bombs.includes(b)) { world.remove(m); bombs.delete(b); continue; }
+    const beat = 1 + 0.08 * Math.sin(t * (6 + (FUSE - b.t) * 8));
+    m.scale.setScalar(beat);
+    m.userData.spark.scale.setScalar(0.7 + Math.random() * 0.6);
+  }
+  for (const [c, left] of game.flames) {
+    if (!flames.has(c)) {
+      const out = { pos: [], col: [] };
+      prism(out, cells[c], R + 0.2, R + s * 0.3, 0xff9a3a, 0.95);
+      flames.set(c, meshOf(out, FIRE));
+      world.add(flames.get(c));
+    }
+    flames.get(c).scale.setScalar(1 + 0.004 * Math.sin(t * 40 + c) + 0.01 * left);
+  }
+  for (const [c, m] of flames) if (!game.flames.has(c)) { world.remove(m); flames.delete(c); }
+  // the buddies: between the cells of their step, facing their way; one blown spins and shrinks away
+  game.players.forEach((p, i) => {
+    const b = buddies[i];
+    if (p.to >= 0) b.face.copy(cells[p.to].center).sub(cells[p.cell].center);
+    pos.copy(cells[p.cell].center);
+    if (p.to >= 0) pos.lerp(cells[p.to].center, p.t);
+    const hop = p.to >= 0 ? Math.abs(Math.sin(p.t * Math.PI)) * s * 0.12 : 0;
+    stand(b.g, pos, b.face, hop);
+    if (!p.alive) {
+      b.gone = Math.min(1, b.gone + dt * 1.5);
+      b.g.scale.setScalar(Math.max(0.001, 1 - b.gone));
+      b.g.rotateY(b.gone * 12);
+    }
+  });
+  // the camera: behind and above you, its forward carried along the sphere (kept a tangent where you stand)
+  const me = buddies[0].g.position.clone().normalize();
+  view.fwd.addScaledVector(me, -view.fwd.dot(me)).normalize();
+  const goal = me.clone().multiplyScalar(R + s * 6.5 * view.zoom).addScaledVector(view.fwd, -s * 4.5 * view.zoom);
+  camera.position.lerp(goal, 1 - Math.exp(-dt * 8));
+  camera.up.copy(me);
+  camera.lookAt(me.clone().multiplyScalar(R).addScaledVector(view.fwd, s * 1.2));
+  showHud();
+  renderer.render(scene, camera);
+  requestAnimationFrame(frame);
+}
+
+function layout() {
+  renderer.setSize(innerWidth, innerHeight);
+  camera.aspect = innerWidth / innerHeight;
+  camera.updateProjectionMatrix();
+}
+addEventListener('resize', layout);
+layout();
+newGame(Number(query.get('seed')) || Math.floor(Math.random() * 1e6));
+camera.position.copy(buddies[0].g.position.clone().normalize().multiplyScalar(R * 3));
+frame();

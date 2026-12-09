@@ -1,0 +1,11 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "sphere-bomb",
+      "runtimeExecutable": "python3",
+      "runtimeArgs": ["-m", "http.server", "8360", "--directory", "/Users/VincentBounce/Downloads/_Code/Sphere Bomberman"],
+      "port": 8360
+    }
+  ]
+}
