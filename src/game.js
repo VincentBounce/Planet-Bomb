@@ -5,7 +5,6 @@ import { hexSphere } from './hexsphere.js';
 export const FUSE = 2.4;      // a bomb's seconds before it blows
 export const FLAME = 0.6;     // a blast's seconds, deadly all along
 const STEP = 0.2;             // a step's seconds at speed 1
-const BODY = 0.3;             // a walker's radius, in steps (center to center); a wall's: half a step, round (walkers slide round its corners)
 const CRATES = 0.6;           // the share of free cells under a crate
 const LOOT = 0.3;             // the share of crates hiding an item
 export const ITEMS = ['bomb', 'fire', 'speed'];
@@ -51,10 +50,7 @@ export function makeGame(f, seed, people) {
   }
 
   // (a person may start with more: { bombs: 2 })
-  // (a human walks freely: its point pos, on the unit sphere; the bomb cells it stands in, that it may leave)
-  const players = people.map((p, id) => ({ bombs: 1, fire: 2, speed: 1, ...p, id, cell: spawns[id], to: -1, t: 0, alive: true, wait: 0,
-    ...(p.bot ? {} : { pos: cells[spawns[id]].center.clone(), inside: new Set() }) }));
-  const step = cells[0].center.angleTo(cells[cells[0].nb[0]].center);   // a step's angle
+  const players = people.map((p, id) => ({ bombs: 1, fire: 2, speed: 1, ...p, id, cell: spawns[id], to: -1, t: 0, alive: true, wait: 0 }));
   // the cell a player stands on: the one it leaves, past the step's middle the one it enters
   const at = (p) => (p.to >= 0 && p.t >= 0.5 ? p.to : p.cell);
   const bombAt = (c) => bombs.find((b) => b.cell === c);
@@ -91,25 +87,7 @@ export function makeGame(f, seed, people) {
   }
   function dropBomb(p) {
     const c = at(p);
-    if (!p.alive || bombAt(c) || bombs.filter((b) => b.owner === p.id).length >= p.bombs) return;
-    bombs.push({ cell: c, t: FUSE, fire: p.fire, owner: p.id });
-    p.inside?.add(c);
-  }
-  // a human's walk for dt along way (a tangent at its point, length 1 at most), pushed out of the walls round it (a
-  // bomb it stands in apart, until it is out); its cell: the one whose middle is nearest, found from the last one
-  function walk(p, way, dt) {
-    p.pos.addScaledVector(way, (step * p.speed * dt) / STEP).normalize();
-    const reach = (0.5 + BODY) * step;
-    for (let k = 0; k < 3; k++) {
-      for (const c of [p.cell, ...cells[p.cell].nb]) {
-        const o = cells[c].center, d = p.pos.angleTo(o);
-        if (p.inside.has(c)) { if (d >= reach) p.inside.delete(c); continue; }
-        if (canEnter(c) || d >= reach) continue;
-        const out = p.pos.clone().addScaledVector(o, -p.pos.dot(o)).normalize();   // (away from its middle, along the sphere)
-        p.pos.copy(o).multiplyScalar(Math.cos(reach)).addScaledVector(out, Math.sin(reach));
-      }
-    }
-    for (let n; (n = cells[p.cell].nb.find((c) => cells[c].center.dot(p.pos) > cells[p.cell].center.dot(p.pos))) !== undefined; ) { p.cell = n; pickUp(p); }
+    if (p.alive && !bombAt(c) && bombs.filter((b) => b.owner === p.id).length < p.bombs) bombs.push({ cell: c, t: FUSE, fire: p.fire, owner: p.id });
   }
   function pickUp(p) {
     const it = item[p.cell];
@@ -173,7 +151,7 @@ export function makeGame(f, seed, people) {
     if (safe.length) go(safe[Math.floor(rand() * safe.length)]);
   }
 
-  // think(p, dt): a human's, called each update (bots: botThink, while they stand still)
+  // think(p, dt): a human's, called while it stands still (bots: botThink)
   function update(dt, think) {
     for (const b of bombs) b.t -= dt;
     for (let b; (b = bombs.find((x) => x.t <= 0)); ) explode(b);
@@ -183,10 +161,9 @@ export function makeGame(f, seed, people) {
       if (!p.alive) continue;
       if (p.to >= 0 && (p.t += (dt * p.speed) / STEP) >= 1) { p.cell = p.to; p.to = -1; p.t = 0; pickUp(p); }
       if (flames.has(at(p))) { p.alive = false; continue; }
-      if (!p.bot) think(p, dt);
-      else if (p.to < 0) botThink(p, dt);
+      if (p.to < 0) (p.bot ? botThink : think)(p, dt);
     }
   }
 
-  return { cells, wall, item, bombs, flames, blasts, players, at, dropBomb, walk, update };
+  return { cells, wall, item, bombs, flames, blasts, players, at, canEnter, move, dropBomb, update };
 }

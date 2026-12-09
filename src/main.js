@@ -1,5 +1,5 @@
-// Planet Bomb: a bomb game on a hex sphere. The camera follows you from behind and above; the arrows walk you where
-// they point, Space drops a bomb. The rules in game.js; here the drawing, the camera and the keys.
+// Planet Bomb: a bomb game on a hex sphere. The camera follows you from behind and above; the arrows walk along the
+// grid's lines, Space drops a bomb. The rules in game.js; here the drawing, the camera and the keys.
 import * as THREE from 'three';
 import { FLAME, FUSE, makeGame } from './game.js';
 import { tangentFrame } from './hexsphere.js';
@@ -312,11 +312,11 @@ function newGame(seed) {
   });
   // the camera's forward, a tangent at your place: along one of your cell's lines, to a free cell
   const mine = cells[game.players[0].cell], to = mine.nb.find((n) => !wall[n]);
-  view = { fwd: cells[to].center.clone().sub(mine.center).normalize(), walking: false, zoom: 1, shake: 0 };
+  view = { fwd: cells[to].center.clone().sub(mine.center).normalize(), line: null, zoom: 1, shake: 0 };
   banner.hidden = true;
 }
 
-// ── the keys: the arrows walk the way they point to on screen ──
+// ── the keys: the arrows walk the line they point to on screen ──
 const KEYS = { ArrowUp: [0, 1], KeyW: [0, 1], ArrowDown: [0, -1], KeyS: [0, -1], ArrowLeft: [-1, 0], KeyA: [-1, 0], ArrowRight: [1, 0], KeyD: [1, 0] };
 const held = new Set();
 addEventListener('keydown', (e) => {
@@ -330,15 +330,22 @@ addEventListener('keyup', (e) => held.delete(e.code));
 addEventListener('blur', () => held.clear());
 addEventListener('wheel', (e) => { view.zoom = THREE.MathUtils.clamp(view.zoom * Math.exp(e.deltaY * 0.001), 0.5, 3); }, { passive: true });
 
-// you: the keys held give a way on screen, walked along the sphere (game.js keeps you off the walls)
-function think(p, dt) {
+// you, standing still: the keys held give a way on screen; you keep to the great circle it starts while they stay the
+// same, each step to the neighbour nearest that circle among those ahead (within 45°), so that a way between two lines
+// zigzags along them
+function think(p) {
   let x = 0, y = 0;
   for (const k of held) { x += KEYS[k][0]; y += KEYS[k][1]; }
-  view.walking = x || y;
-  if (!view.walking) return;
-  const right = view.fwd.clone().cross(p.pos).normalize();
-  view.way = view.fwd.clone().multiplyScalar(y).addScaledVector(right, x).normalize();
-  game.walk(p, view.way, dt);
+  if (!x && !y) { view.line = null; return; }
+  const { cells } = game, here = cells[p.cell].center, right = view.fwd.clone().cross(here).normalize();
+  const way = view.fwd.clone().multiplyScalar(y).addScaledVector(right, x).normalize();
+  if (view.line?.key !== `${x},${y}`) view.line = { key: `${x},${y}`, axis: here.clone().cross(way).normalize() };
+  let best = -1, off = Infinity;
+  for (const n of cells[p.cell].nb) {
+    const c = cells[n].center, along = c.clone().sub(here).normalize().dot(way), o = Math.abs(c.dot(view.line.axis)) - along * 1e-3;
+    if (along > 0.7 && game.canEnter(n) && o < off) { best = n; off = o; }
+  }
+  if (best >= 0) game.move(p, best);
 }
 
 // ── the HUD ──────────────────────────────────────────────────
@@ -393,19 +400,14 @@ function frame() {
   fall(dt);
   fade(dt);
   flash.intensity *= Math.exp(-dt * 7);
-  // the buddies: you where you walk, a bot between the cells of its step; each facing its way; one blown spins and
-  // shrinks away
+  // the buddies: between the cells of their step, facing their way; one blown spins and shrinks away
   game.players.forEach((p, i) => {
     const b = buddies[i];
-    if (p.pos) {
-      if (view.walking && p.alive) b.face.copy(view.way);
-      pos.copy(p.pos);
-    } else {
-      if (p.to >= 0) b.face.copy(cells[p.to].center).sub(cells[p.cell].center);
-      pos.copy(cells[p.cell].center);
-      if (p.to >= 0) pos.lerp(cells[p.to].center, p.t);
-    }
-    if (b.face.lengthSq() > 1e-12) stand(b.g, pos, b.face);
+    if (p.to >= 0) b.face.copy(cells[p.to].center).sub(cells[p.cell].center);
+    pos.copy(cells[p.cell].center);
+    if (p.to >= 0) pos.lerp(cells[p.to].center, p.t);
+    const hop = p.to >= 0 ? Math.abs(Math.sin(p.t * Math.PI)) * s * 0.12 : 0;
+    stand(b.g, pos, b.face, hop);
     if (!p.alive) {
       b.gone = Math.min(1, b.gone + dt * 1.5);
       b.g.scale.setScalar(Math.max(0.001, 1 - b.gone));
