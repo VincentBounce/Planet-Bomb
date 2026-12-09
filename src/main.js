@@ -54,49 +54,44 @@ function meshOf(out, material) {
   g.computeVertexNormals();
   return new THREE.Mesh(g, material);
 }
-// a texture drawn on a canvas: draw(ctx, size)
-function drawn(draw, size = 256) {
+// a pixel-art texture (COMPOUND's look): n × n pixels, px(x, y) each one's colour; shown sharp, never smoothed
+function pixels(n, px) {
   const c = document.createElement('canvas');
-  c.width = c.height = size;
-  draw(c.getContext('2d'), size);
+  c.width = c.height = n;
+  const g = c.getContext('2d');
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) { g.fillStyle = px(x, y); g.fillRect(x, y, 1, 1); }
   const t = new THREE.CanvasTexture(c);
-  t.colorSpace = THREE.SRGBColorSpace;
-  t.anisotropy = 4;
+  Object.assign(t, { colorSpace: THREE.SRGBColorSpace, magFilter: THREE.NearestFilter, minFilter: THREE.NearestFilter, generateMipmaps: false });
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
   return t;
 }
-// grey bricks: 4 rows of 2, every other row shifted by half a brick, in a darker mortar
-const BRICKS = drawn((g, n) => {
-  g.fillStyle = '#5d6272'; g.fillRect(0, 0, n, n);
-  const h = n / 4, w = n / 2, gap = n / 64;
-  for (let r = 0; r < 4; r++) {
-    for (let b = -1; b < 2; b++) {
-      g.fillStyle = ['#a9b4cc', '#9da8c0', '#b3bdd3', '#a3adc5'][(r * 3 + b + 4) % 4];
-      g.fillRect(b * w + (r % 2) * (w / 2) + gap, r * h + gap, w - 2 * gap, h - 2 * gap);
-    }
-  }
+// a pixel's noise in [0, 1), the same each time (k: another draw)
+const grain = (x, y, k = 0) => {
+  const v = Math.sin(x * 127.1 + y * 311.7 + k * 74.7) * 43758.5453;
+  return v - Math.floor(v);
+};
+// a colour lit or darkened by f (1: itself), as CSS
+const tone = (color, f) => new THREE.Color(color).multiplyScalar(f).getStyle();
+// grey bricks: rows of 4 pixels, every other one shifted by half a brick, each brick's top row lit, in a dark mortar
+const BRICKS = pixels(16, (x, y) => {
+  const row = y >> 2, sx = x + (row % 2) * 4;
+  if (y % 4 === 3 || sx % 8 === 7) return '#4b505e';
+  return tone(0x9aa5bd, 1 + (y % 4 === 0 ? 0.12 : 0) + ((row * 3 + (sx >> 3)) % 3) * 0.04 + grain(x, y) * 0.08);
 });
-// a wooden crate: 4 planks, their grain, a darker frame
-const WOOD = drawn((g, n) => {
-  const p = n / 4;
-  for (let i = 0; i < 4; i++) {
-    g.fillStyle = ['#d49a5a', '#c98d4f', '#d9a265', '#c48a4c'][i]; g.fillRect(0, i * p, n, p);
-    g.strokeStyle = '#a8703a'; g.lineWidth = 1.5;
-    for (let l = 0; l < 3; l++) {
-      g.beginPath();
-      for (let x = 0; x <= n; x += 8) g.lineTo(x, i * p + p * (0.25 + l * 0.25) + Math.sin(x / 23 + i * 2 + l) * 3);
-      g.stroke();
-    }
-    g.fillStyle = '#7d4f25'; g.fillRect(0, i * p, n, 3);
-  }
-  g.strokeStyle = '#7d4f25'; g.lineWidth = n / 12; g.strokeRect(0, 0, n, n);
+// a wooden crate: a dark frame, three planks, their grain
+const WOOD = pixels(16, (x, y) => {
+  if (x === 0 || y === 0 || x === 15 || y === 15) return '#6b4320';
+  if (y % 5 === 0) return '#8a5a2b';
+  return tone(0xc88a4e, 1 + ((y / 5) | 0) * 0.04 + Math.floor(grain(x >> 1, y, 2) * 3) * 0.05 - (grain(x, y, 3) > 0.85 ? 0.15 : 0));
 });
+// grass: light and dark blades
+const GRASS = pixels(16, (x, y) => tone(0x8fd16a, 0.92 + Math.floor(grain(x, y, 4) * 3) * 0.06 - (grain(x, y, 5) > 0.9 ? 0.12 : 0)));
 const textured = (map) => new THREE.MeshStandardMaterial({ map, vertexColors: true, flatShading: true, roughness: 0.9 });
-const BRICK = textured(BRICKS), CRATE = textured(WOOD);
-const SOLID = new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.8 });
+const BRICK = textured(BRICKS), CRATE = textured(WOOD), TURF = textured(GRASS);
 const mat = (color, more) => new THREE.MeshStandardMaterial({ color, roughness: 0.55, ...more });
-const ball = (r, material, x = 0, y = 0, z = 0) => {
-  const m = new THREE.Mesh(new THREE.SphereGeometry(r, 20, 14), material);
-  m.position.set(x, y, z);
+const box = (w, h, d, material, x = 0, y = 0, z = 0) => {
+  const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), material);
+  m.position.set(x, y + h / 2, z);
   return m;
 };
 const SHADOW = new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.22, depthWrite: false });
@@ -105,31 +100,30 @@ const shadow = (r) => {
   m.rotation.x = -Math.PI / 2; m.position.y = 0.15;
   return m;
 };
-// a buddy, round and cute, facing +z: a body of its color, two eyes, two feet, a sprout
+// a buddy, a block of its colour facing +z: its face in pixels (two eyes lit at their top, cheeks, a mouth), two feet,
+// a sprout
 function buddy(color, s) {
-  const g = new THREE.Group(), body = ball(s * 0.34, mat(color), 0, s * 0.38, 0);
-  body.scale.set(1, 0.92, 1);
-  const ink = mat(0x1d1b2e, { roughness: 0.2 }), white = mat(0xffffff);
-  for (const x of [-1, 1]) {
-    g.add(ball(s * 0.06, ink, x * s * 0.11, s * 0.44, s * 0.29), ball(s * 0.022, white, x * s * 0.1 + s * 0.02, s * 0.47, s * 0.34));
-    g.add(ball(s * 0.05, mat(0xff9fb5), x * s * 0.2, s * 0.35, s * 0.26));   // (a cheek)
-    const foot = ball(s * 0.1, mat(new THREE.Color(color).multiplyScalar(0.7)), x * s * 0.14, s * 0.06, s * 0.04);
-    foot.scale.set(1, 0.6, 1.3);
-    g.add(foot);
-  }
-  const stem = new THREE.Mesh(new THREE.CylinderGeometry(s * 0.015, s * 0.015, s * 0.14), mat(0x3f8a3a));
-  stem.position.y = s * 0.74;
-  const leaf = ball(s * 0.06, mat(0x6cc04a), s * 0.04, s * 0.8, 0);
-  leaf.scale.set(1.4, 0.5, 0.8);
-  g.add(body, stem, leaf, shadow(s * 0.32));
+  const skin = (face) => new THREE.MeshStandardMaterial({ roughness: 0.8, map: pixels(16, (x, y) => {
+    const eye = (x >> 1 === 2 || x >> 1 === 5) && y >= 5 && y <= 8;
+    if (face && eye) return (x === 5 || x === 11) && y === 5 ? '#ffffff' : '#1d1b2e';
+    if (face && y === 10 && [2, 3, 12, 13].includes(x)) return '#ff8fab';
+    if (face && y === 11 && (x === 7 || x === 8)) return tone(color, 0.5);
+    return tone(color, (y < 2 ? 1.12 : y > 13 ? 0.85 : 1) + grain(x, y, 6) * 0.06);
+  }) });
+  const side = skin(false), body = box(s * 0.6, s * 0.56, s * 0.56, [side, side, side, side, skin(true), side], 0, s * 0.1);
+  const g = new THREE.Group(), foot = mat(new THREE.Color(color).multiplyScalar(0.65));
+  for (const x of [-1, 1]) g.add(box(s * 0.18, s * 0.1, s * 0.26, foot, x * s * 0.15, 0, s * 0.03));
+  g.add(body, box(s * 0.05, s * 0.14, s * 0.05, mat(0x3f8a3a), 0, s * 0.66), box(s * 0.18, s * 0.05, s * 0.09, mat(0x6cc04a), s * 0.07, s * 0.78));
+  g.add(shadow(s * 0.36));
   return g;
 }
+// a bomb: a faceted ball, dark with lit pixels, its fuse and its spark
+const BOMB = new THREE.MeshStandardMaterial({ flatShading: true, roughness: 0.4, map: pixels(16, (x, y) => tone(0x2a2740, 1 + (grain(x, y, 7) > 0.8 ? 0.6 : 0))) });
 function bombMesh(s) {
-  const g = new THREE.Group(), body = ball(s * 0.27, mat(0x262338, { roughness: 0.25, metalness: 0.2 }), 0, s * 0.3, 0);
-  const fuse = new THREE.Mesh(new THREE.CylinderGeometry(s * 0.03, s * 0.03, s * 0.12), mat(0xb08a5a));
-  fuse.position.y = s * 0.6;
-  const spark = ball(s * 0.06, new THREE.MeshBasicMaterial({ color: 0xffd23a }), 0, s * 0.68, 0);
-  g.add(body, fuse, spark, shadow(s * 0.26));
+  const g = new THREE.Group(), body = new THREE.Mesh(new THREE.IcosahedronGeometry(s * 0.27, 1), BOMB);
+  body.position.y = s * 0.3;
+  const spark = box(s * 0.1, s * 0.1, s * 0.1, new THREE.MeshBasicMaterial({ color: 0xffd23a }), 0, s * 0.63);
+  g.add(body, box(s * 0.06, s * 0.1, s * 0.06, mat(0xb08a5a), 0, s * 0.54), spark, shadow(s * 0.26));
   g.userData.spark = spark;
   return g;
 }
@@ -153,12 +147,15 @@ function stand(obj, p, face, lift = 0) {
 const BALL = new THREE.IcosahedronGeometry(1, 1), PUFF = new THREE.DodecahedronGeometry(1, 0);
 const HOT = new THREE.Color(0xfff3b0), WARM = new THREE.Color(0xff8a1c), COLD = new THREE.Color(0xb8321c);
 const SMOKE = 1.3;   // a puff's seconds
+// fire and smoke in pixels: their colour given by the material (the fire's cooling), the pixels its lights and darks
+const FLAMES = pixels(16, (x, y) => tone(0xffffff, 0.55 + Math.floor(grain(x, y, 8) * 4) * 0.15));
+const SMOKES = pixels(16, (x, y) => tone(0x8d8894, 0.85 + Math.floor(grain(x, y, 9) * 3) * 0.1));
 const flash = new THREE.PointLight(0xffb060, 0, 1, 0);   // (no fall with distance: a soft edge at its distance)
 scene.add(flash);
 // a blast's cell: three faceted balls of fire round its middle
 function fireball() {
   const g = new THREE.Group();
-  const fire = new THREE.MeshStandardMaterial({ color: HOT, emissive: HOT, emissiveIntensity: 0.45, flatShading: true, transparent: true });
+  const fire = new THREE.MeshStandardMaterial({ color: HOT, emissive: HOT, emissiveIntensity: 0.6, map: FLAMES, emissiveMap: FLAMES, flatShading: true, transparent: true });
   for (let i = 0; i < 3; i++) {
     const b = new THREE.Mesh(BALL, fire);
     b.position.set((Math.random() - 0.5) * s * 0.35, s * (0.3 + Math.random() * 0.25), (Math.random() - 0.5) * s * 0.35);
@@ -182,7 +179,7 @@ function burn(g, age, t) {
 // a puff of smoke rising from a blast's cell, growing and fading
 const smokes = [];
 function puff(cell) {
-  const m = new THREE.Mesh(PUFF, new THREE.MeshStandardMaterial({ color: 0x8d8894, flatShading: true, transparent: true, depthWrite: false }));
+  const m = new THREE.Mesh(PUFF, new THREE.MeshStandardMaterial({ map: SMOKES, flatShading: true, transparent: true, depthWrite: false }));
   m.rotation.set(Math.random() * 3, Math.random() * 3, 0);
   world.add(m);
   smokes.push({ m, cell, age: 0 });
@@ -217,10 +214,10 @@ function newGame(seed) {
   const ground = bag(), pillars = bag();
   for (const c of cells) {
     const tint = 0.03 * ((c.id * 7919) % 5);
-    prism(ground, c, R - s, R, new THREE.Color(0x8fd16a).offsetHSL(0, 0, tint));
+    prism(ground, c, R - s, R, new THREE.Color().setScalar(1 - tint));
     if (wall[c.id] === 'pillar') prism(pillars, c, R, R + s * 0.85, c.pent ? 0xe0c4ff : 0xffffff, 0.9);
   }
-  world.add(meshOf(ground, SOLID), meshOf(pillars, BRICK));
+  world.add(meshOf(ground, TURF), meshOf(pillars, BRICK));
   crates = new Map();
   for (const c of cells) {
     if (wall[c.id] !== 'crate') continue;
@@ -327,6 +324,7 @@ function frame() {
     burn(flames.get(c), 1 - left / FLAME, t);
   }
   rise(dt);
+  FLAMES.offset.set(0, -t * 1.5);   // (the fire's pixels running up)
   flash.intensity *= Math.exp(-dt * 7);
   for (const [c, m] of flames) if (!game.flames.has(c)) { world.remove(m); flames.delete(c); }
   // the buddies: between the cells of their step, facing their way; one blown spins and shrinks away
