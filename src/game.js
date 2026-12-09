@@ -151,7 +151,7 @@ export function makeGame(f, seed, people) {
     if (safe.length) go(safe[Math.floor(rand() * safe.length)]);
   }
 
-  // think(p, dt): a human's, called while it stands still (bots: botThink)
+  // think(p, dt): a human's, called each update (bots: botThink, while they stand still)
   function update(dt, think) {
     for (const b of bombs) b.t -= dt;
     for (let b; (b = bombs.find((x) => x.t <= 0)); ) explode(b);
@@ -159,9 +159,12 @@ export function makeGame(f, seed, people) {
     for (const b of [...blasts]) if ((b.t -= dt) <= 0) blasts.splice(blasts.indexOf(b), 1);
     for (const p of players) {
       if (!p.alive) continue;
-      if (p.to >= 0 && (p.t += (dt * p.speed) / STEP) >= 1) { p.cell = p.to; p.to = -1; p.t = 0; pickUp(p); }
+      if (!p.bot) think(p, dt);
+      // a step goes on (go 1), stops (0) or turns back to its cell (−1): a human's as its keys say, a bot's always on
+      if (p.to >= 0 && (p.t += ((p.bot ? 1 : p.go) * dt * p.speed) / STEP) >= 1) { p.cell = p.to; p.to = -1; p.t = 0; pickUp(p); }
+      else if (p.to >= 0 && p.t <= 0) { p.to = -1; p.t = 0; }
       if (flames.has(at(p))) { p.alive = false; continue; }
-      if (p.to < 0) (p.bot ? botThink : think)(p, dt);
+      if (p.bot && p.to < 0) botThink(p, dt);
     }
   }
 

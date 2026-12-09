@@ -330,22 +330,28 @@ addEventListener('keyup', (e) => held.delete(e.code));
 addEventListener('blur', () => held.clear());
 addEventListener('wheel', (e) => { view.zoom = THREE.MathUtils.clamp(view.zoom * Math.exp(e.deltaY * 0.001), 0.5, 3); }, { passive: true });
 
-// you, standing still: the keys held give a way on screen; you keep to the great circle it starts while they stay the
-// same, each step to the neighbour nearest that circle among those ahead (within 45°), so that a way between two lines
-// zigzags along them
+// you: the keys held give a way on screen. Between two cells, as on a 2D grid: on along the step when the way leads
+// ahead, back when behind, else on to the nearer end; no key, you stop there. On a cell: you keep to the great circle the
+// way starts while the keys stay the same, each step to the neighbour nearest that circle among those ahead (within
+// 45°), so that a way between two lines zigzags along them
 function think(p) {
   let x = 0, y = 0;
   for (const k of held) { x += KEYS[k][0]; y += KEYS[k][1]; }
-  if (!x && !y) { view.line = null; return; }
   const { cells } = game, here = cells[p.cell].center, right = view.fwd.clone().cross(here).normalize();
   const way = view.fwd.clone().multiplyScalar(y).addScaledVector(right, x).normalize();
+  if (p.to >= 0) {
+    const along = cells[p.to].center.clone().sub(here).normalize().dot(way);
+    p.go = !x && !y ? 0 : along > 0.3 ? 1 : along < -0.3 ? -1 : p.t >= 0.5 ? 1 : -1;
+    return;
+  }
+  if (!x && !y) { view.line = null; return; }
   if (view.line?.key !== `${x},${y}`) view.line = { key: `${x},${y}`, axis: here.clone().cross(way).normalize() };
   let best = -1, off = Infinity;
   for (const n of cells[p.cell].nb) {
     const c = cells[n].center, along = c.clone().sub(here).normalize().dot(way), o = Math.abs(c.dot(view.line.axis)) - along * 1e-3;
     if (along > 0.7 && game.canEnter(n) && o < off) { best = n; off = o; }
   }
-  if (best >= 0) game.move(p, best);
+  if (best >= 0) { game.move(p, best); p.go = 1; }
 }
 
 // ── the HUD ──────────────────────────────────────────────────
@@ -400,14 +406,13 @@ function frame() {
   fall(dt);
   fade(dt);
   flash.intensity *= Math.exp(-dt * 7);
-  // the buddies: between the cells of their step, facing their way; one blown spins and shrinks away
+  // the buddies: between the cells of their step, facing it; one blown spins and shrinks away
   game.players.forEach((p, i) => {
     const b = buddies[i];
     if (p.to >= 0) b.face.copy(cells[p.to].center).sub(cells[p.cell].center);
     pos.copy(cells[p.cell].center);
     if (p.to >= 0) pos.lerp(cells[p.to].center, p.t);
-    const hop = p.to >= 0 ? Math.abs(Math.sin(p.t * Math.PI)) * s * 0.12 : 0;
-    stand(b.g, pos, b.face, hop);
+    stand(b.g, pos, b.face);
     if (!p.alive) {
       b.gone = Math.min(1, b.gone + dt * 1.5);
       b.g.scale.setScalar(Math.max(0.001, 1 - b.gone));
