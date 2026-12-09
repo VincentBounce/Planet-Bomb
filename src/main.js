@@ -429,8 +429,10 @@ function frame() {
   }
   for (const [b, m] of bombs) {
     if (!game.bombs.includes(b)) { world.remove(m); bombs.delete(b); continue; }
-    const beat = 1 + 0.08 * Math.sin(t * (6 + (FUSE - b.t) * 8));
-    m.scale.setScalar(beat);
+    // (its beat: faint and slow when dropped, strong and fast as it nears its end; its phase carried on, never jumping)
+    const due = 1 - b.t / FUSE;
+    m.userData.phase = (m.userData.phase ?? 0) + dt * 2 * Math.PI * (2 + 14 * due * due);
+    m.scale.setScalar(1 + (0.02 + 0.12 * due * due) * Math.sin(m.userData.phase));
     if ((m.userData.tick = (m.userData.tick ?? 0) - dt) <= 0) { m.userData.tick = 0.05 + (0.25 * b.t) / FUSE; sound.fuse(nearness(cells[b.cell], 10)); }   // (its fuse crackling faster)
     m.userData.spark.scale.setScalar(0.7 + Math.random() * 0.6);
   }
