@@ -31,14 +31,22 @@ function tone(type, f0, f1, t, dur, vol) {
   o.connect(g).connect(master);
   o.start(t); o.stop(t + dur);
 }
-// a burst of white noise through a low-pass going from one frequency to another
-function noise(t, dur, vol, from, to) {
+// a burst of white noise through a low-pass going from one frequency to another; rise: its seconds to swell (0: a
+// hit), then a slow tail (a rumble) instead of a sharp fall
+function noise(t, dur, vol, from, to, rise = 0) {
   const n = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain();
   n.buffer = noiseBuffer;
+  n.loop = true;   // (a buffer of a second: longer bursts loop it)
   f.frequency.setValueAtTime(from, t);
   f.frequency.exponentialRampToValueAtTime(to, t + dur);
-  g.gain.setValueAtTime(vol, t);
-  g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+  if (rise) {
+    g.gain.setValueAtTime(0.001, t);
+    g.gain.exponentialRampToValueAtTime(vol, t + rise);
+    g.gain.setTargetAtTime(0, t + rise, dur / 4);
+  } else {
+    g.gain.setValueAtTime(vol, t);
+    g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+  }
   n.connect(f).connect(g).connect(master);
   n.start(t); n.stop(t + dur);
 }
@@ -49,8 +57,11 @@ export const sound = {
   fuse: (near) => live() && near > 0 && noise(ctx.currentTime, 0.04, 0.12 * near, 7000, 4000),
   boom(near) {
     if (!live() || near <= 0) return;
-    noise(ctx.currentTime, 0.9, 0.9 * near, 3000, 100);
-    tone('sine', 100, 30, ctx.currentTime, 0.5, 0.9 * near);
+    // (a short crack, a long muffled rumble swelling in, a sub-bass falling)
+    const t = ctx.currentTime;
+    noise(t, 0.3, 0.45 * near, 4000, 500);
+    noise(t, 2, 1.2 * near, 900, 50, 0.04);
+    tone('sine', 65, 25, t, 1.4, 0.9 * near);
   },
   crack(near) {
     if (!live() || near <= 0) return;
