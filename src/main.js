@@ -5,7 +5,7 @@ import { CURSES, FLAME, FUSE, ITEMS, RISE, SINK, TRAVEL, makeGame } from './game
 import { button, tabs } from './ui.js';
 import { setMusic, sound } from './sound.js';
 
-const VERSION = '0.1.93';   // (the only source: set by tools/ship.sh at each commit, never by hand)
+const VERSION = '0.1.94';   // (the only source: set by tools/ship.sh at each commit, never by hand)
 const R = 100;                       // the globe's radius
 const query = new URLSearchParams(location.search);
 let F = 2 * Math.max(2, Math.round((Number(query.get('f')) || 12) / 2));   // the icosahedron's faces cut into F × F (even: the pillars need it)
@@ -634,8 +634,9 @@ function think(p) {
   // (a cell clicked: on along the shortest way, step by step, till there or no way left)
   if (view.goal >= 0) {
     if (p.to >= 0) { p.go = 1; return; }
-    const next = game.wayTo(p, view.goal);
-    if (next < 0 || next === p.cell) { view.goal = -1; return; }
+    // (there: on it, or out of its twin when it is a pipe, the one opposite)
+    const next = game.wayTo(p, view.goal), { cells } = game, out = cells[view.goal].pent && cells[p.cell].center.dot(cells[view.goal].center) < -0.99;
+    if (next < 0 || next === p.cell || out) { view.goal = -1; return; }
     game.move(p, next);
     p.go = 1;
     return;
