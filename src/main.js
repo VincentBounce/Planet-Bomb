@@ -1,11 +1,11 @@
 // Planet Bomb: a bomb game on a hex sphere. The camera follows you from behind and above; the arrows walk along the
 // grid's lines, Space drops a bomb. The rules in game.js; here the drawing, the camera and the keys.
 import * as THREE from 'three';
-import { FLAME, FUSE, ITEMS, RISE, SINK, TRAVEL, makeGame } from './game.js';
+import { CURSES, FLAME, FUSE, ITEMS, RISE, SINK, TRAVEL, makeGame } from './game.js';
 import { button, tabs } from './ui.js';
 import { setMusic, sound } from './sound.js';
 
-const VERSION = '0.1.65';   // (the only source: set by tools/ship.sh at each commit, never by hand)
+const VERSION = '0.1.66';   // (the only source: set by tools/ship.sh at each commit, never by hand)
 const R = 100;                       // the globe's radius
 const query = new URLSearchParams(location.search);
 let F = 2 * Math.max(2, Math.round((Number(query.get('f')) || 12) / 2));   // the icosahedron's faces cut into F × F (even: the pillars need it)
@@ -16,7 +16,7 @@ const PEOPLE = [
   { name: 'Yellow', color: 0xffc94a, bot: true },
 ];
 // the items' bubbles: the bonuses bright, the curses dark red
-const ITEM_COLOR = { bomb: 0x6a5cff, fire: 0xff7a2a, speed: 0x2ad4e8, climb: 0x5cc95a, slow: 0x6a2238, spew: 0x6a2238 };
+const ITEM_COLOR = { bomb: 0x6a5cff, fire: 0xff7a2a, speed: 0x2ad4e8, climb: 0x5cc95a, slow: 0x6a2238, spew: 0x6a2238, short: 0x6a2238 };
 
 // ── renderer, scene, camera, light ───────────────────────────
 const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
@@ -189,6 +189,24 @@ function teardrop(r, material) {
   return new THREE.Mesh(new THREE.LatheGeometry(profile, 24), material);
 }
 const glow = (color, more) => mat(color, { emissive: color, emissiveIntensity: 0.5, roughness: 0.4, ...more });
+// a token gone sick, a curse: green as vomit sweeping up over it in bands, again and again (on the screen, the same
+// on every part of it)
+const SICK = { value: 0 };   // (the time, for the sweep)
+function sick(token) {
+  token.traverse((m) => {
+    if (!m.isMesh) return;
+    m.material = m.material.clone();
+    m.material.onBeforeCompile = (shader) => {
+      shader.uniforms.sickTime = SICK;
+      shader.fragmentShader = 'uniform float sickTime;\n' + shader.fragmentShader.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+        float sickBand = smoothstep(0.2, 0.9, 0.5 + 0.5 * sin(gl_FragCoord.y * 0.06 + sickTime * 6.0));
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.45, 0.62, 0.12), sickBand * 0.85);
+        totalEmissiveRadiance = mix(totalEmissiveRadiance, vec3(0.3, 0.45, 0.05), sickBand);`);
+    };
+    m.material.customProgramCacheKey = () => 'sick';
+  });
+  return token;
+}
 // a horizontal rod from a to b (x, y, z in steps), its radius r
 function rod(s, a, b, r, material) {
   const from = new THREE.Vector3(...a).multiplyScalar(s), to = new THREE.Vector3(...b).multiplyScalar(s);
@@ -198,8 +216,8 @@ function rod(s, a, b, r, material) {
   return m;
 }
 // each item's token, about a third of a step high, its middle at 0, as the HUD shows it: a little bomb 💣 (one more),
-// a flame 🔥 (a longer blast), a sneaker 👟 (faster), a ladder 🪜 (crates climbed); the curses: a snail 🐌 (slower), a
-// grimacing bomb dripping green 💩 (bombs dropped on their own)
+// a flame 🔥 (a longer blast), a sneaker 👟 (faster), a ladder 🪜 (crates climbed); the curses: a snail 🐌 (slower), the
+// bomb sick 💩 (bombs dropped on their own), the flame sick 🤏 (blasts of one cell)
 const TOKEN = {
   bomb(s) {
     const g = new THREE.Group();
@@ -251,21 +269,8 @@ const TOKEN = {
     for (const z of [-0.03, 0.03]) g.add(rod(s, [0.14, -0.05, z], [0.18, 0.08, z * 1.6], 0.01, skin), ball(s * 0.022, mat(0x1d1b2e), s * 0.18, s * 0.09, s * z * 1.6));
     return g;
   },
-  // (a bomb with frowning brows and a downturned mouth, green drops falling round it)
-  spew(s) {
-    const g = TOKEN.bomb(s), green = glow(0x7ccf3a);
-    for (const x of [-1, 1]) g.add(rod(s, [x * 0.1, 0.06, 0.12], [x * 0.03, 0.03, 0.14], 0.012, mat(0xffffff)));
-    const mouth = new THREE.Mesh(new THREE.TorusGeometry(s * 0.05, s * 0.012, 6, 16, Math.PI), mat(0xffffff));
-    mouth.position.set(0, -s * 0.09, s * 0.135);
-    g.add(mouth);
-    for (let k = 0; k < 4; k++) {
-      const drop = teardrop(s * 0.03, green), q = (k / 4) * 2 * Math.PI;
-      drop.rotation.z = Math.PI;   // (pointing up: falling)
-      drop.position.set(Math.cos(q) * s * 0.21, -s * (0.05 + 0.05 * (k % 2)), Math.sin(q) * s * 0.21);
-      g.add(drop);
-    }
-    return g;
-  },
+  spew: (s) => sick(TOKEN.bomb(s)),
+  short: (s) => sick(TOKEN.fire(s)),
 };
 // an item: its token in a bubble of its colour as big as a bomb (userData.gem: the two, floating and turning)
 function itemMesh(kind, s) {
@@ -562,11 +567,12 @@ tabs(document.getElementById('bar'), SIZES.map(([label, f]) => ({ value: String(
 tabs(document.getElementById('bar'), [{ value: 'off', label: '🔇', title: 'No music' }, { value: 'on', label: '🎵', title: 'An original chiptune loop' }], 'off',
   (v) => setMusic(v === 'on'));
 button(document.getElementById('bar'), 'New game', 'Another board, from another seed (R)', () => newGame(Math.floor(Math.random() * 1e6)));
+const CURSE_ICON = { slow: '🐌', spew: '💩', short: '🤏' };
 const hex = (c) => '#' + c.toString(16).padStart(6, '0');
 let hudText = '';
 function showHud() {
   const text = game.players.map((p) => `<div class="row${p.alive ? '' : ' out'}"><i style="background:${hex(p.color)}"></i>${p.name}`
-    + `<span>💣${p.bombs} 🔥${p.fire} 👟${p.speed}${p.climb ? ' 🪜' : ''}${p.curse ? ` ${p.curse.kind === 'slow' ? '🐌' : '💩'}${Math.ceil(p.curse.t)}` : ''}</span></div>`).join('');
+    + `<span>💣${p.bombs} 🔥${p.fire} 👟${p.speed}${p.climb ? ' 🪜' : ''}${p.curse ? ` ${CURSE_ICON[p.curse.kind]}${Math.ceil(p.curse.t)}` : ''}</span></div>`).join('');
   if (text !== hudText) hud.innerHTML = hudText = text;
   const zoom = `×${(1 / view.zoom).toFixed(1)}`;   // (closer: more)
   if (zoomText.textContent !== zoom) zoomText.textContent = zoom;
@@ -582,6 +588,7 @@ const pos = new THREE.Vector3(), clock = new THREE.Clock();
 function frame() {
   const dt = Math.min(clock.getDelta(), 0.05), t = clock.elapsedTime, { cells, wall } = game;
   game.update(dt, think);
+  SICK.value = t;
   for (const [id, m] of crates) if (wall[id] !== 'crate') { world.remove(m); crates.delete(id); splinter(cells[id]); sound.crack(nearness(cells[id], 14)); }
   // items, bombs: added and removed as the game's own change
   game.item.forEach((kind, c) => {
@@ -675,7 +682,7 @@ function frame() {
   view.shake *= Math.exp(-dt * 7);
   camera.lookAt(me.clone().multiplyScalar(R).addScaledVector(view.fwd, s * 1.2).add(shake));
   const you0 = game.players[0];   // (an item you picked up: a sound, sour for a curse)
-  if (you0.picked) { sound[you0.picked === 'slow' || you0.picked === 'spew' ? 'curse' : 'pickup'](); you0.picked = null; }
+  if (you0.picked) { sound[CURSES.includes(you0.picked) ? 'curse' : 'pickup'](); you0.picked = null; }
   showHud();
   renderer.render(scene, camera);
   requestAnimationFrame(frame);

@@ -9,8 +9,9 @@ const STEP = 0.2;             // a step's seconds at speed 1
 const CRATES = 0.6;           // the share of free cells under a crate
 const LOOT = 0.3;             // the share of crates hiding an item
 // the items: bonuses (one more bomb, a longer blast, faster, crates climbed) and curses (slower, bombs dropped on their
-// own), each as likely
-export const ITEMS = ['bomb', 'fire', 'speed', 'climb', 'slow', 'spew'];
+// own, blasts of one cell), each as likely
+export const CURSES = ['slow', 'spew', 'short'];
+export const ITEMS = ['bomb', 'fire', 'speed', 'climb', ...CURSES];
 export const CURSE = 12;      // a curse's seconds
 const CHAIN = 0.1;            // a bomb's seconds once a blast reaches it
 const TETRA = [[1, 1, 1], [1, -1, -1], [-1, 1, -1], [-1, -1, 1]];   // the spawns: a tetrahedron's corners, far apart
@@ -99,7 +100,7 @@ export function makeGame(f, seed, people) {
   }
   function dropBomb(p) {
     const c = at(p);
-    if (p.alive && !wall[c] && !bombAt(c) && bombs.filter((b) => b.owner === p.id).length < p.bombs) bombs.push({ cell: c, t: FUSE, fire: p.fire, owner: p.id });   // (none on a crate)
+    if (p.alive && !wall[c] && !bombAt(c) && bombs.filter((b) => b.owner === p.id).length < p.bombs) bombs.push({ cell: c, t: FUSE, fire: p.curse?.kind === 'short' ? 1 : p.fire, owner: p.id });   // (none on a crate)
   }
   function pickUp(p) {
     const it = item[p.cell];
@@ -110,7 +111,7 @@ export function makeGame(f, seed, people) {
     else if (it === 'fire') p.fire++;
     else if (it === 'speed') p.speed = Math.min(p.speed + 0.25, 2);
     else if (it === 'climb') p.climb = true;
-    else p.curse = { kind: it, t: CURSE };   // (a curse replaces the one before)
+    else p.curse = { kind: it, t: CURSE };   // (a curse: it replaces the one before)
   }
 
   // the bots ──────────────────────────────────────────────────
