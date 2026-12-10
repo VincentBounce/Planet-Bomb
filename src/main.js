@@ -6,7 +6,7 @@ import { button, tabs } from './ui.js';
 import { setMusic, sound } from './sound.js';
 import { NICKNAME, ROOM, join, mine, newRoom, order, rooms, send, show } from './online.js';
 
-const VERSION = '0.1.167';   // (the only source: set by tools/ship.sh at each commit, never by hand)
+const VERSION = '0.1.168';   // (the only source: set by tools/ship.sh at each commit, never by hand)
 const R = 100;                       // the globe's radius
 export const query = new URLSearchParams(location.search);   // (the link as opened: newGame rewrites it; debug.js reads it)
 let F = 2 * Math.max(2, Math.round((Number(query.get('f')) || 12) / 2));   // the icosahedron's faces cut into F × F (even: the pillars need it)
@@ -789,7 +789,7 @@ function play(dt) {
 document.getElementById('version').textContent = `v${VERSION}`;
 const hud = document.getElementById('hud'), banner = document.getElementById('banner'), zoomText = document.getElementById('zoom');
 // the sphere's size: its faces cut into f × f, 10 f² + 2 cells
-const SIZES = [['Tiny', 4], ['Small', 6], ['Medium', 8], ['Large', 12], ['Huge', 18]];
+const SIZES = [['Tiny', 4], ['Small', 6], ['Medium', 8], ['Large', 12], ['Huge', 16]];
 tabs(document.getElementById('bar'), SIZES.map(([label, f]) => ({ value: String(f), label, title: `${10 * f * f + 2} cells` })), String(F),
   (v) => { F = Number(v); another(); });
 // the music (the sound effects always on)

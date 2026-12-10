@@ -25,9 +25,8 @@ export const SEATS = [
   { name: 'LimeBot', color: 0xb8e04a }, { name: 'TealBot', color: 0x2a9d8f }, { name: 'BrownBot', color: 0xa0703c }, { name: 'OliveBot', color: 0x8a8f2a },
   { name: 'MagentaBot', color: 0xe05ad8 }, { name: 'NavyBot', color: 0x3554c8 }, { name: 'GoldBot', color: 0xd8b440 }, { name: 'GreyBot', color: 0x8a8f9c },
 ];
-// a planet of f's seats: a player for 28 free cells, as the classic boards' 113 for 4; its free cells the three quarters
-// not pillars, the 12 pipes apart; 16 at most
-export const seatsOf = (f) => Math.min(SEATS.length, Math.round(((10 * f * f + 2) * 0.75 - 12) / 28));
+// a planet of f's seats: f of them (Tiny 4 … Huge 16), 16 at most
+export const seatsOf = (f) => Math.min(SEATS.length, f);
 const GOLDEN = Math.PI * (3 - Math.sqrt(5));   // (the spawns' spiral: a turn's golden share each)
 
 // a seeded random in [0, 1) (mulberry32)
