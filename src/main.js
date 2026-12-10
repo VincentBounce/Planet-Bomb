@@ -5,7 +5,7 @@ import { CURSES, FLAME, FUSE, ITEMS, RISE, SINK, TRAVEL, makeGame } from './game
 import { button, tabs } from './ui.js';
 import { setMusic, sound } from './sound.js';
 
-const VERSION = '0.1.99';   // (the only source: set by tools/ship.sh at each commit, never by hand)
+const VERSION = '0.1.100';   // (the only source: set by tools/ship.sh at each commit, never by hand)
 const R = 100;                       // the globe's radius
 const query = new URLSearchParams(location.search);
 let F = 2 * Math.max(2, Math.round((Number(query.get('f')) || 12) / 2));   // the icosahedron's faces cut into F × F (even: the pillars need it)
@@ -255,7 +255,8 @@ function flame(s) {
     turn.rotation.y = (k * 2 * Math.PI) / 3;
     g.add(turn.add(tongue));
   }
-  g.userData.body = body.material;   // (its colour, a bonus flame's to twinkle)
+  g.userData.body = body.material;   // (its colours, body and tongues, a bonus flame's to twinkle)
+  g.userData.tongue = red;
   return g;
 }
 // a horizontal rod from a to b (x, y, z in steps), its radius r
@@ -268,7 +269,7 @@ function rod(s, a, b, r, material) {
 }
 // each item's token, about a third of a step high, its middle at 0, as the HUD shows it: a little bomb 💣 (one more),
 // a flame 🔥 (a longer blast), a rabbit 🐇 (faster), a ladder 🪜 (crates climbed), a glove 🥊 (bombs pushed); the curses: a snail 🐌 (slower), the
-// bomb sick 💩 (bombs dropped on their own), the flame sick 🤏 (blasts of one cell)
+// bomb sick 💩 (bombs dropped on their own), a candle 🕯️ (blasts of one cell)
 const TOKEN = {
   // (a dark ball 0.15 high round its middle, a short collar on its top, the fuse out of it, bending over to the side;
   // userData: the fuse's curve and its mesh, a bomb's to burn down)
@@ -326,10 +327,24 @@ const TOKEN = {
     return g;
   },
   spew: (s) => sweep(TOKEN.bomb(s), SICK),
-  short: (s) => sweep(flame(s), SICK),
+  // (a short candle melting, drips down its side, its wick, a tiny flame)
+  short(s) {
+    const g = new THREE.Group(), wax = mat(0xf3ead2, { roughness: 0.6 }), candle = new THREE.Mesh(new THREE.CylinderGeometry(s * 0.08, s * 0.085, s * 0.2, 20), wax);
+    candle.position.y = -s * 0.08;
+    g.add(candle, rod(s, [0, 0.02, 0], [0, 0.06, 0], 0.008, mat(0x2a2320)));
+    for (const [q, l] of [[0.3, 0.09], [2.1, 0.06], [4.2, 0.11]]) {
+      const drip = ball(s * 0.022, wax, Math.cos(q) * s * 0.083, s * (0.02 - l / 2), Math.sin(q) * s * 0.083);
+      drip.scale.y = (l / 0.022) * 0.5;
+      g.add(drip);
+    }
+    const tiny = teardrop(s * 0.025, glow(0xffb020));
+    tiny.position.y = s * 0.09;
+    tiny.scale.y = 1.5;
+    return g.add(tiny);
+  },
 };
 // the tokens grown in their bubble: the flames, the ladder
-const GROWN = { fire: [1.2, 1, 1.2], short: [1.2, 1, 1.2], climb: [1.6, 1.6, 1.6] };
+const GROWN = { fire: [1.2, 1, 1.2], short: [1.6, 1.6, 1.6], climb: [1.6, 1.6, 1.6] };
 // an item: its token in a bubble of its colour as big as a bomb (userData.gem: the two, floating and turning)
 function itemMesh(kind, s) {
   const gem = new THREE.Group(), g = new THREE.Group();
@@ -687,7 +702,7 @@ tabs(document.getElementById('bar'), SIZES.map(([label, f]) => ({ value: String(
 tabs(document.getElementById('bar'), [{ value: 'off', label: '🔇', title: 'No music' }, { value: 'on', label: '🎵', title: 'An original chiptune loop' }], 'off',
   (v) => setMusic(v === 'on'));
 button(document.getElementById('bar'), 'New game', 'Another board, from another seed (R)', () => newGame(Math.floor(Math.random() * 1e6)));
-const CURSE_ICON = { slow: '🐌', spew: '💩', short: '🤏' };
+const CURSE_ICON = { slow: '🐌', spew: '💩', short: '🕯️' };
 const hex = (c) => '#' + c.toString(16).padStart(6, '0');
 let hudText = '';
 function showHud() {
@@ -718,11 +733,13 @@ function frame() {
     if (!game.item[c]) { world.remove(m); items.delete(c); continue; }
     m.userData.gem.position.y = s * (BALL + 0.15 + 0.08 * Math.sin(t * 3 + c));
     m.userData.gem.rotation.y = t * 1.6;
-    // (a bonus flame twinkling: its body to its tongues' orange and back)
+    // (a bonus flame twinkling: its body to its tongues' orange and back, its tongues the other way)
     if (game.item[c] === 'fire') {
-      const body = m.userData.token.userData.body;
-      body.color.lerpColors(FLAME_BODY, FLAME_TONGUE, 0.5 + 0.5 * Math.sin(t * 6 + c));
+      const { body, tongue } = m.userData.token.userData, k = 0.5 + 0.5 * Math.sin(t * 6 + c);
+      body.color.lerpColors(FLAME_BODY, FLAME_TONGUE, k);
+      tongue.color.lerpColors(FLAME_BODY, FLAME_TONGUE, 1 - k);   // (the tongues the other way)
       body.emissive.copy(body.color);
+      tongue.emissive.copy(tongue.color);
     }
   }
   for (const b of game.bombs) {
