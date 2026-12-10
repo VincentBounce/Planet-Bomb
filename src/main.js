@@ -5,7 +5,7 @@ import { CURSES, FLAME, FUSE, ITEMS, RISE, SINK, TRAVEL, makeGame } from './game
 import { button, tabs } from './ui.js';
 import { setMusic, sound } from './sound.js';
 
-const VERSION = '0.1.83';   // (the only source: set by tools/ship.sh at each commit, never by hand)
+const VERSION = '0.1.84';   // (the only source: set by tools/ship.sh at each commit, never by hand)
 const R = 100;                       // the globe's radius
 const query = new URLSearchParams(location.search);
 let F = 2 * Math.max(2, Math.round((Number(query.get('f')) || 12) / 2));   // the icosahedron's faces cut into F × F (even: the pillars need it)
@@ -511,7 +511,7 @@ function fall(dt) {
 }
 
 // ── a game ───────────────────────────────────────────────────
-let game, world, s, crates, items, bombs, buddies, view;
+let game, world, s, crates, items, bombs, buddies, view, solids;   // (solids: the ground, the walls, the pipes, for the mouse)
 function newGame(seed) {
   history.replaceState(null, '', `?f=${F}&seed=${seed}${query.has('items') ? '&items' : ''}`);
   if (world) scene.remove(world);
@@ -529,8 +529,9 @@ function newGame(seed) {
     prism(pillars, c, R, R + s * WALL, 0xffffff);
     rimmed(caps, c, R + s * WALL, s * 0.04, 0x4b505e, 0xc9d0de);   // (a stone cap)
   }
-  world.add(meshOf(ground, SOLID), meshOf(pillars, BRICK), meshOf(caps, CAP));
-  for (const c of cells) if (c.pent) { const m = pipeMesh(s); world.add(m); stand(m, c.center, c.corners[0]); }
+  solids = [meshOf(ground, SOLID), meshOf(pillars, BRICK)];
+  world.add(...solids, meshOf(caps, CAP));
+  for (const c of cells) if (c.pent) { const m = pipeMesh(s); world.add(m); stand(m, c.center, c.corners[0]); solids.push(m); }
   crates = new Map();
   for (const c of cells) {
     if (wall[c.id] !== 'crate') continue;
@@ -572,11 +573,13 @@ addEventListener('keyup', (e) => held.delete(e.code));
 // the mouse: a click on a cell, you walk there by the shortest way (if there is one; a key takes over); a right click
 // drops a bomb
 const pointer = new THREE.Raycaster(), hit = new THREE.Vector3();
-// the cell under the mouse, -1 off the planet
+// the cell under the mouse, -1 off the planet: the first ground, wall, crate or pipe it points at (a point just past it
+// along the ray: inside it, nearest its own cell's middle, not a neighbour's, on a side)
 function under(e) {
   pointer.setFromCamera(new THREE.Vector2((e.clientX / innerWidth) * 2 - 1, 1 - (e.clientY / innerHeight) * 2), camera);
-  if (!pointer.ray.intersectSphere(new THREE.Sphere(new THREE.Vector3(), R), hit)) return -1;
-  hit.normalize();
+  const [first] = pointer.intersectObjects([...solids, ...crates.values()], true);
+  if (!first) return -1;
+  hit.copy(first.point).addScaledVector(pointer.ray.direction, 0.01).normalize();
   return game.cells.reduce((a, b) => (b.center.dot(hit) > a.center.dot(hit) ? b : a)).id;
 }
 renderer.domElement.addEventListener('pointerdown', (e) => {
