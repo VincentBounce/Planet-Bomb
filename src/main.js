@@ -5,7 +5,7 @@ import { CURSES, FLAME, FUSE, ITEMS, RISE, SINK, TRAVEL, makeGame } from './game
 import { button, tabs } from './ui.js';
 import { setMusic, sound } from './sound.js';
 
-const VERSION = '0.1.71';   // (the only source: set by tools/ship.sh at each commit, never by hand)
+const VERSION = '0.1.72';   // (the only source: set by tools/ship.sh at each commit, never by hand)
 const R = 100;                       // the globe's radius
 const query = new URLSearchParams(location.search);
 let F = 2 * Math.max(2, Math.round((Number(query.get('f')) || 12) / 2));   // the icosahedron's faces cut into F × F (even: the pillars need it)
@@ -190,11 +190,9 @@ function teardrop(r, material) {
 }
 const glow = (color, more) => mat(color, { emissive: color, emissiveIntensity: 0.5, roughness: 0.4, ...more });
 // rings of a colour running over a token, again and again, their height the distance from the planet's centre (the
-// way up where it lies), a ring 0.4 step from the next: a curse's vomit green running down (sick), a flame's hot
-// yellow licking up (burning)
+// way up where it lies), a ring 0.4 step from the next: a curse's vomit green running down (sick)
 const SWEEP = { value: 0 }, SWEEP_STEP = { value: 1 };   // (the time; a step's length, set with each board)
 const SICK = { name: 'sick', color: '0.35, 0.55, 0.08', light: '0.12, 0.3, 0.02', speed: 6, part: 1 };
-const BURNING = { name: 'burning', color: '1.0, 0.95, 0.45', light: '1.0, 0.85, 0.3', speed: -9, part: 0.6 };
 function sweep(token, look) {
   token.traverse((m) => {
     if (!m.isMesh) return;
@@ -223,7 +221,14 @@ function flame(s) {
     turn.rotation.y = (k * 2 * Math.PI) / 3;
     g.add(turn.add(tongue));
   }
+  for (const part of g.children) part.userData.tall = part.scale.y;   // (its own height, flicker's start)
   return g;
+}
+// a flame flickering at time t (k: its own offset): each part stretched and squashed on its own, two rhythms mixed
+// (never seen to loop), the whole leaning a little one way then the other
+function flicker(g, t, k) {
+  g.children.forEach((part, i) => { part.scale.y = part.userData.tall * (1 + 0.1 * Math.sin(t * (7 + i) + k) + 0.06 * Math.sin(t * (12.3 + 2 * i) + 2 * k)); });
+  g.rotation.z = 0.08 * Math.sin(t * 2.9 + k) + 0.04 * Math.sin(t * 6.1 + k);
 }
 // a horizontal rod from a to b (x, y, z in steps), its radius r
 function rod(s, a, b, r, material) {
@@ -244,7 +249,7 @@ const TOKEN = {
     const bend = new THREE.QuadraticBezierCurve3(...[[0, 0.15, 0], [0, 0.24, 0], [0.09, 0.25, 0]].map(([x, y, z]) => new THREE.Vector3(x, y, z).multiplyScalar(s)));
     return g.add(ball(s * 0.15, dark, 0, -s * 0.03, 0), collar, new THREE.Mesh(new THREE.TubeGeometry(bend, 12, s * 0.018, 8), mat(0xb08a5a)));
   },
-  fire: (s) => sweep(flame(s), BURNING),
+  fire: flame,
   // (a white sole, a blue upper and toe, white laces, three speed lines behind)
   speed(s) {
     const g = new THREE.Group(), blue = mat(0x2f6fe0), white = mat(0xffffff);
@@ -284,7 +289,7 @@ function itemMesh(kind, s) {
   gem.add(new THREE.Mesh(new THREE.SphereGeometry(s * BALL, 32, 20), mat(ITEM_COLOR[kind], { emissive: ITEM_COLOR[kind], emissiveIntensity: 0.3, roughness: 0.1, transparent: true, opacity: 0.35, depthWrite: false })));
   gem.add(token);
   g.add(gem, shadow(s * (BALL - 0.02)));
-  g.userData.gem = gem;
+  g.userData = { gem, token };
   return g;
 }
 
@@ -605,6 +610,7 @@ function frame() {
     if (!game.item[c]) { world.remove(m); items.delete(c); continue; }
     m.userData.gem.position.y = s * (BALL + 0.15 + 0.08 * Math.sin(t * 3 + c));
     m.userData.gem.rotation.y = t * 1.6;
+    if (game.item[c] === 'fire') flicker(m.userData.token, t, c);
   }
   for (const b of game.bombs) {
     if (bombs.has(b)) continue;
