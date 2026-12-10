@@ -21,7 +21,7 @@ if (ROOM) {
     if (timing.ping) pings.splice(0, pings.push(timing.ping) - 10);
     send({ ping: Date.now() });
     const middle = [...pings].sort((a, b) => a - b)[pings.length >> 1] ?? 0;
-    shown.textContent = `ping ${middle} ms (max ${Math.max(0, ...pings)}) · put back ${timing.parted}`;
+    shown.innerText = `ping ${middle} ms (max ${Math.max(0, ...pings)}) · put back ${timing.parted}${timing.last && `\nlast: ${timing.last}`}`;
   }, 1000);
 }
 

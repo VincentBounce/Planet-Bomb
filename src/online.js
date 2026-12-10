@@ -27,7 +27,7 @@ const way = [];   // (the cells your page went by lately, the last one its own)
 const WAY = 6;
 const WHERE = ['cell', 'to', 't', 'warp', 'go', 'next'];
 // (to watch it, debug.js: the way to the room and back, in ms, and the times your walker was put back where the room has it)
-export const timing = { ping: 0, parted: 0 };
+export const timing = { ping: 0, parted: 0, last: '' };   // (last: the last put back, your page's way and the room's step)
 
 // in the room of size f: board(m) for each game it starts (its f, seed, people, walls, items and your seat), gone()
 // when the server is out of reach; current(): the page's game
@@ -42,6 +42,7 @@ export function join(f, current, board, gone) {
       const p = current().players[mine], q = m.players[mine];
       if (p && way.at(-1) !== p.cell) way.splice(0, way.push(p.cell) - WAY);
       if (p && !p.warp && ![q.cell, q.to].some((c) => c >= 0 && (c === p.to || way.includes(c)))) {
+        timing.last = `page ${way.join('›')}→${p.to} t${p.t.toFixed(2)} go${p.go}, room ${q.cell}→${q.to} t${q.t.toFixed(2)} go${q.go} next${q.next}`;
         for (const k of WHERE) p[k] = structuredClone(q[k]);   // (parted)
         timing.parted++;
       }
