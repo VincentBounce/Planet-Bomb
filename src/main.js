@@ -5,7 +5,7 @@ import { CURSES, FLAME, FUSE, ITEMS, RISE, SINK, TRAVEL, makeGame } from './game
 import { button, tabs } from './ui.js';
 import { setMusic, sound } from './sound.js';
 
-const VERSION = '0.1.106';   // (the only source: set by tools/ship.sh at each commit, never by hand)
+const VERSION = '0.1.107';   // (the only source: set by tools/ship.sh at each commit, never by hand)
 const R = 100;                       // the globe's radius
 const query = new URLSearchParams(location.search);
 let F = 2 * Math.max(2, Math.round((Number(query.get('f')) || 12) / 2));   // the icosahedron's faces cut into F × F (even: the pillars need it)
@@ -330,12 +330,17 @@ const TOKEN = {
 };
 // the tokens grown in their bubble: the flames, the ladder
 const GROWN = { fire: [1.2, 1, 1.2], short: [1.6, 1.6, 1.6], climb: [1.6, 1.6, 1.6] };
-// an item: its token in a bubble of its colour as big as a bomb (userData.gem: the two, floating and turning)
+// an item: its token in a bubble of its colour as big as a bomb, a diamond for a bonus (userData.gem: the two,
+// floating and turning)
 function itemMesh(kind, s) {
   const gem = new THREE.Group(), g = new THREE.Group();
   const token = TOKEN[kind]((s * BALL) / 0.3);   // (the tokens drawn for a bubble of 0.3 step)
   token.scale.set(...(GROWN[kind] ?? [1, 1, 1]));   // (some grown to fill their bubble)
-  const bubble = new THREE.Mesh(new THREE.SphereGeometry(s * BALL, 32, 20), mat(ITEM_COLOR[kind], { emissive: ITEM_COLOR[kind], emissiveIntensity: 0.3, roughness: 0.1, transparent: true, opacity: 0.35, depthWrite: false }));
+  // (a bonus's: a cut diamond, 8 faces round, its profile from the point below to the girdle, the crown, the table
+  // flat on top; a curse's a round bubble)
+  const cut = [[0, -1.05], [1, -0.15], [1, 0], [0.62, 0.45], [0, 0.45]].map(([x, y]) => new THREE.Vector2(x, y).multiplyScalar(s * BALL));
+  const shape = CURSES.includes(kind) ? new THREE.SphereGeometry(s * BALL, 32, 20) : new THREE.LatheGeometry(cut, 8).translate(0, s * BALL * 0.2, 0);
+  const bubble = new THREE.Mesh(shape, mat(ITEM_COLOR[kind], { emissive: ITEM_COLOR[kind], emissiveIntensity: 0.3, roughness: 0.1, transparent: true, opacity: 0.35, depthWrite: false, flatShading: true }));
   gem.add(bubble, token);
   // (a curse's bubble bristling with thorns spread evenly over it, a sunflower's spiral; of the bubble's own stuff,
   // those behind seen through it, dimmer still)
