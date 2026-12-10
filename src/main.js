@@ -5,7 +5,7 @@ import { CURSES, FLAME, FUSE, ITEMS, RISE, SINK, TRAVEL, makeGame } from './game
 import { button, tabs } from './ui.js';
 import { setMusic, sound } from './sound.js';
 
-const VERSION = '0.1.92';   // (the only source: set by tools/ship.sh at each commit, never by hand)
+const VERSION = '0.1.93';   // (the only source: set by tools/ship.sh at each commit, never by hand)
 const R = 100;                       // the globe's radius
 const query = new URLSearchParams(location.search);
 let F = 2 * Math.max(2, Math.round((Number(query.get('f')) || 12) / 2));   // the icosahedron's faces cut into F × F (even: the pillars need it)
@@ -643,11 +643,8 @@ function think(p) {
   const { cells } = game, here = cells[p.cell].center, right = view.fwd.clone().cross(here).normalize();
   const way = view.fwd.clone().multiplyScalar(y).addScaledVector(right, x).normalize();
   if (p.to >= 0) {
-    // (past the step's middle, a way that is not straight back and leads on from the cell entered: the step finished,
-    // then on that way)
-    const along = cells[p.to].center.clone().sub(here).normalize().dot(way), to = cells[p.to];
-    const on = (x || y) && p.t >= 0.5 && along > -0.9 && to.nb.some((n) => game.canStep(p, n) && cells[n].center.clone().sub(to.center).normalize().dot(way) > 0.45);
-    p.go = !x && !y ? 0 : on || along > 0.3 ? 1 : along < -0.3 ? -1 : p.t >= 0.5 ? 1 : -1;
+    const along = cells[p.to].center.clone().sub(here).normalize().dot(way);
+    p.go = !x && !y ? 0 : along > 0.3 ? 1 : along < -0.3 ? -1 : p.t >= 0.5 ? 1 : -1;
     return;
   }
   if (!x && !y) { view.line = null; return; }
@@ -743,7 +740,13 @@ function frame() {
   game.players.forEach((p, i) => {
     const b = buddies[i], w = p.warp?.t;
     if (p.warp && !b.warping) sound.warp(i ? nearness(cells[p.cell], 14) : 1, SINK + TRAVEL);
-    b.warping = !!p.warp;
+    // (across: turned as the planet turns under the camera, half round the axis square to its way in: out of the far
+    // pipe facing on the way it went in)
+    if (p.warp && w >= SINK && b.warping !== 'across') {
+      const from = cells[p.warp.from].center;
+      b.face.applyAxisAngle(from.clone().cross(from.clone().sub(cells[p.warp.by].center)).normalize(), Math.PI);
+    }
+    b.warping = p.warp ? (w >= SINK ? 'across' : 'down') : null;
     b.g.visible = !p.warp || w < SINK || w > SINK + TRAVEL;
     let lift = height(p.cell), tall = 1;
     if (p.warp && w < SINK) {
