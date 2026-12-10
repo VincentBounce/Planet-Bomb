@@ -95,6 +95,7 @@ export class Room {
     g.update(dt, () => {});   // (the people's steps: as their pages said)
     const changed = (was, is) => is.flatMap((v, c) => (v !== was[c] ? [[c, (was[c] = v)]] : []));
     const state = {
+      at: now,   // (the page plays the states by it, a moment behind: evenly, however the network brings them)
       players: g.players.map((p) => Object.fromEntries(SHOWN.map((k) => [k, p[k] ?? null]))),
       bombs: g.bombs, flames: [...g.flames], blasts: g.blasts,
       wall: changed(this.wall, g.wall), item: changed(this.item, g.item),

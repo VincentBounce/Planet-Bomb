@@ -4,9 +4,9 @@ import * as THREE from 'three';
 import { CURSES, FLAME, FUSE, ITEMS, RISE, SINK, TRAVEL, makeGame } from './game.js';
 import { button, tabs } from './ui.js';
 import { setMusic, sound } from './sound.js';
-import { NICKNAME, ROOM, apply, join, newRoom, send } from './online.js';
+import { NICKNAME, ROOM, join, newRoom, send, show } from './online.js';
 
-const VERSION = '0.1.126';   // (the only source: set by tools/ship.sh at each commit, never by hand)
+const VERSION = '0.1.127';   // (the only source: set by tools/ship.sh at each commit, never by hand)
 const R = 100;                       // the globe's radius
 const query = new URLSearchParams(location.search);
 let F = 2 * Math.max(2, Math.round((Number(query.get('f')) || 12) / 2));   // the icosahedron's faces cut into F × F (even: the pillars need it)
@@ -720,6 +720,7 @@ function roomGame(m) {
   game.dropBomb = () => send({ bomb: 1 });
 }
 function play(dt) {
+  show(game);
   const p = game.players[seat];
   if (asked.cell === p.cell && p.to < 0 && (asked.t -= dt) > 0) return;
   const was = p.go;
@@ -912,6 +913,6 @@ function layout() {
 addEventListener('resize', layout);
 layout();
 newGame(Number(query.get('seed')) || Math.floor(Math.random() * 1e6));
-if (ROOM) join(F, roomGame, (m) => apply(game, m), () => { banner.textContent = 'The room is out of reach: reload the page'; banner.hidden = false; });
+if (ROOM) join(F, roomGame, () => { banner.textContent = 'The room is out of reach: reload the page'; banner.hidden = false; });
 camera.position.copy(buddies[seat].g.position.clone().normalize().multiplyScalar(R * 3));
 frame();

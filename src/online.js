@@ -14,23 +14,54 @@ localStorage.setItem('planetbomb.name', NICKNAME);
 export const newRoom = () => Math.random().toString(36).slice(2, 8);
 
 let socket;
-// in the room of size f: board(m) for each game it starts (its f, seed, people, walls, items and your seat), state(m)
-// 60 times a second, gone() when the server is out of reach
-export function join(f, board, state, gone) {
+// the states come 60 times a second, but unevenly (two at once, then none for a while): kept in a queue, played DELAY
+// behind the server's time, each walker's step and each bomb's fuse and slide blended between the two around it
+const DELAY = 60;            // (ms)
+const queue = [];
+let shown = null, behind = Infinity;   // (behind: the least a state has taken to come, the server's clock apart)
+
+// in the room of size f: board(m) for each game it starts (its f, seed, people, walls, items and your seat), gone()
+// when the server is out of reach
+export function join(f, board, gone) {
   socket = new WebSocket(`${SERVER}/room/${ROOM}?f=${f}&name=${encodeURIComponent(NICKNAME)}`);
   socket.onmessage = (e) => {
     const m = JSON.parse(e.data);
-    if (m.seed !== undefined) board(m);
-    else state(m);
+    if (m.seed === undefined) {
+      queue.push(m);
+      behind = Math.min(behind, Date.now() - m.at);
+      return;
+    }
+    queue.length = 0;
+    shown = null;
+    board(m);
   };
   socket.onclose = gone;
 }
 export const send = (m) => socket?.readyState === WebSocket.OPEN && socket.send(JSON.stringify(m));
 
-// the game as the server sent it, laid into the page's: each bomb and blast its object kept by its id (main.js draws
-// them by it)
-export function apply(game, m) {
-  m.players.forEach((q, i) => Object.assign(game.players[i], q));
+// the game as it was DELAY ago: the states due laid into the page's, then the walkers and bombs blended toward the next
+export function show(game) {
+  const now = Date.now() - behind - DELAY;
+  while (queue.length && queue[0].at <= now) apply(game, (shown = queue.shift()));
+  const next = queue[0];
+  if (!shown || !next) return;
+  const k = (now - shown.at) / (next.at - shown.at), mix = (a, b) => a + (b - a) * k;
+  shown.players.forEach((a, i) => {
+    const b = next.players[i], p = game.players[i];
+    if (a.cell === b.cell && a.to === b.to) p.t = mix(a.t, b.t);   // (the same step)
+    if (a.warp && b.warp) p.warp.t = mix(a.warp.t, b.warp.t);
+  });
+  for (const a of shown.bombs) {
+    const b = next.bombs.find((x) => x.id === a.id), bomb = game.bombs.find((x) => x.id === a.id);
+    if (!b) continue;
+    bomb.t = mix(a.t, b.t);
+    if (a.slide && b.slide && a.cell === b.cell) bomb.slide.u = mix(a.slide.u, b.slide.u);
+  }
+}
+
+// a state laid into the page's game: each bomb and blast its object kept by its id (main.js draws them by it)
+function apply(game, m) {
+  m.players.forEach((q, i) => Object.assign(game.players[i], q, { warp: q.warp && { ...q.warp } }));   // (its own: blended)
   merge(game.bombs, m.bombs);
   merge(game.blasts, m.blasts);
   game.flames.clear();
@@ -41,5 +72,5 @@ export function apply(game, m) {
 function merge(list, now) {
   const kept = new Map(list.map((x) => [x.id, x]));
   list.length = 0;
-  for (const x of now) list.push(Object.assign(kept.get(x.id) ?? {}, x));
+  for (const x of now) list.push(Object.assign(kept.get(x.id) ?? {}, x, x.slide && { slide: { ...x.slide } }));   // (its own: blended)
 }
