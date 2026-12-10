@@ -5,7 +5,7 @@ import { CURSES, FLAME, FUSE, ITEMS, RISE, SINK, TRAVEL, makeGame } from './game
 import { button, tabs } from './ui.js';
 import { setMusic, sound } from './sound.js';
 
-const VERSION = '0.1.120';   // (the only source: set by tools/ship.sh at each commit, never by hand)
+const VERSION = '0.1.121';   // (the only source: set by tools/ship.sh at each commit, never by hand)
 const R = 100;                       // the globe's radius
 const query = new URLSearchParams(location.search);
 let F = 2 * Math.max(2, Math.round((Number(query.get('f')) || 12) / 2));   // the icosahedron's faces cut into F × F (even: the pillars need it)
@@ -168,7 +168,7 @@ function buddy(color, s) {
   return g;
 }
 // a pipe, on a pentagon: a green tube, its wider rim, its dark mouth at PIPE steps high (a buddy stands on it)
-const PIPE = 0.65, LID = 0.62, WALL = 0.85;   // (LID: a crate's top, WALL: a pillar's, in steps)
+const PIPE = 0.65, WALL = 0.85, LID = WALL * 0.75;   // (WALL: a pillar's top, in steps, 4 rows of bricks; LID: a crate's, 3 of them: no sliver of a row above it)
 const LIP = 0x4ccf62;   // (a pipe's rim's green)
 function pipeMesh(s) {
   const g = new THREE.Group(), green = mat(0x34b04a, { roughness: 0.35 }), tube = (r, h, y, m) => {
