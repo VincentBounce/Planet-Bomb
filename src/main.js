@@ -1,21 +1,17 @@
 // Planet Bomb: a bomb game on a hex sphere. The camera follows you from behind and above; the arrows walk along the
 // grid's lines, Space drops a bomb. The rules in game.js; here the drawing, the camera and the keys.
 import * as THREE from 'three';
-import { CURSES, FLAME, FUSE, ITEMS, RISE, SINK, TRAVEL, makeGame } from './game.js';
+import { CURSES, FLAME, FUSE, ITEMS, RISE, SEATS, SINK, TRAVEL, makeGame, seatsOf } from './game.js';
 import { button, tabs } from './ui.js';
 import { setMusic, sound } from './sound.js';
 import { NICKNAME, ROOM, join, mine, newRoom, order, rooms, send, show } from './online.js';
 
-const VERSION = '0.1.166';   // (the only source: set by tools/ship.sh at each commit, never by hand)
+const VERSION = '0.1.167';   // (the only source: set by tools/ship.sh at each commit, never by hand)
 const R = 100;                       // the globe's radius
 export const query = new URLSearchParams(location.search);   // (the link as opened: newGame rewrites it; debug.js reads it)
 let F = 2 * Math.max(2, Math.round((Number(query.get('f')) || 12) / 2));   // the icosahedron's faces cut into F × F (even: the pillars need it)
-const PEOPLE = [
-  { name: 'You', color: 0xff6f91, bot: false },
-  { name: 'BlueBot', color: 0x4fb3ff, bot: true },
-  { name: 'GreenBot', color: 0x7ccf6a, bot: true },
-  { name: 'YellowBot', color: 0xffc94a, bot: true },
-];
+// a planet of f's people, solo: you in the first seat, bots in the others
+const peopleOf = (f) => SEATS.slice(0, seatsOf(f)).map((p, i) => (i ? { ...p, bot: true } : { name: 'You', color: p.color, bot: false }));
 // the items' bubbles: the bonuses bright, the curses dark red
 const VOMIT = 0x8aa41e, CURSED = 0.5;   // (a curse's bubble glitching; its opacity, more than a bonus's)
 const ITEM_COLOR = { bomb: 0x6a5cff, fire: 0xff7a2a, speed: 0x2ad4e8, climb: 0x5cc95a, punch: 0xff6b6b, shield: 0x7ab8ff, cure: 0xdff6ff, slow: 0x6a2238, spew: 0x6a2238, short: 0x6a2238 };
@@ -597,7 +593,7 @@ export let seat = 0;   // (yours among the players: online, the room's seat you 
 export let view;      // (the camera's way, the cell clicked: debug.js's autoplay clicks)
 let world, s, crates, items, bombs, buddies, solids, pipes;   // (solids: the ground, the walls, the pipes, for the mouse)
 // a game from its seed; online, the room's people and its walls and items as they are (a game going on)
-export function newGame(seed, people = PEOPLE, board) {   // (debug.js: a board bared)
+export function newGame(seed, people = peopleOf(F), board) {   // (debug.js: a board bared)
   history.replaceState(null, '', ROOM ? `?room=${ROOM}&f=${F}` : `?f=${F}&seed=${seed}${showcase ? '&items' : ''}`);
   game = makeGame(F, seed, people);
   if (board) { Object.assign(game.wall, board.wall); Object.assign(game.item, board.item); }

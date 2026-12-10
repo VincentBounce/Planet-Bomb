@@ -1,16 +1,11 @@
 // Planet Bomb's rooms online: a room (a Durable Object, one per link's ?room=) runs a game by the page's own rules
 // (../src/game.js, the same file), 60 times a second, and sends each of its players the game as it is; a player sends
-// back its steps and bombs. Four seats: the people in the room take the bots' seats, given back to bots as they leave.
+// back its steps and bombs. Its seats as many as its planet holds (game.js's seatsOf): the people in the room take the
+// bots' seats, given back to bots as they leave.
 // The lobby (one Durable Object) keeps the rooms with people in them, as the rooms tell it: GET /rooms, the pages' list.
 // Deployed by tools/ship.sh (wrangler deploy) when it or the rules change.
-import { makeGame } from '../src/game.js';
+import { SEATS, makeGame, seatsOf } from '../src/game.js';
 
-const SEATS = [
-  { name: 'PinkBot', color: 0xff6f91 },
-  { name: 'BlueBot', color: 0x4fb3ff },
-  { name: 'GreenBot', color: 0x7ccf6a },
-  { name: 'YellowBot', color: 0xffc94a },
-];
 const TICK = 1000 / 60;   // (ms)
 const AGAIN = 4;          // a game over: the next one in so many seconds
 // (a player's own, sent each tick; the rest of it known by the page from the start)
@@ -61,12 +56,17 @@ export class Room {
     return new Response(null, { status: 101, webSocket: page });
   }
 
-  // a new game of f, the people in the room in their seats, the others bots
+  // a new game of f, the people in the room in its first seats (as many as it has: the others watch), the others bots
   start(f) {
     this.f = f;
     this.seed = Math.floor(Math.random() * 1e6);
-    this.game = makeGame(f, this.seed, SEATS.map((p) => ({ ...p, bot: true })));
-    for (const { seat, name } of this.people.values()) this.seated(seat, name);
+    const seats = seatsOf(f);
+    this.game = makeGame(f, this.seed, SEATS.slice(0, seats).map((p) => ({ ...p, bot: true })));
+    let next = 0;
+    for (const person of this.people.values()) {
+      person.seat = next < seats ? next++ : -1;
+      this.seated(person.seat, person.name);
+    }
     this.wall = [...this.game.wall];
     this.item = [...this.game.item];
     this.over = 0;

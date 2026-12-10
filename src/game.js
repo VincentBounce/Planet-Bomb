@@ -18,7 +18,17 @@ const ODDS = { bomb: 4, fire: 4, speed: 1, punch: 1, climb: 1, shield: 1 };
 const LASTS = 12;             // a curse's seconds, or a power's (climb, shield)
 const SLIDE = 0.08;           // a pushed bomb's seconds a cell
 const CHAIN = 0.1;            // a bomb's seconds once a blast reaches it
-const TETRA = [[1, 1, 1], [1, -1, -1], [-1, 1, -1], [-1, -1, 1]];   // the spawns: a tetrahedron's corners, far apart
+// the seats: their colours, a bot's name from its colour (main.js's people and the server's, both from here)
+export const SEATS = [
+  { name: 'PinkBot', color: 0xff6f91 }, { name: 'BlueBot', color: 0x4fb3ff }, { name: 'GreenBot', color: 0x7ccf6a }, { name: 'YellowBot', color: 0xffc94a },
+  { name: 'PurpleBot', color: 0xa07cff }, { name: 'OrangeBot', color: 0xff9a3c }, { name: 'CyanBot', color: 0x3fd9d0 }, { name: 'RedBot', color: 0xe8443a },
+  { name: 'LimeBot', color: 0xb8e04a }, { name: 'TealBot', color: 0x2a9d8f }, { name: 'BrownBot', color: 0xa0703c }, { name: 'OliveBot', color: 0x8a8f2a },
+  { name: 'MagentaBot', color: 0xe05ad8 }, { name: 'NavyBot', color: 0x3554c8 }, { name: 'GoldBot', color: 0xd8b440 }, { name: 'GreyBot', color: 0x8a8f9c },
+];
+// a planet of f's seats: a player for 28 free cells, as the classic boards' 113 for 4; its free cells the three quarters
+// not pillars, the 12 pipes apart; 16 at most
+export const seatsOf = (f) => Math.min(SEATS.length, Math.round(((10 * f * f + 2) * 0.75 - 12) / 28));
+const GOLDEN = Math.PI * (3 - Math.sqrt(5));   // (the spawns' spiral: a turn's golden share each)
 
 // a seeded random in [0, 1) (mulberry32)
 function rng(seed) {
@@ -55,8 +65,11 @@ export function makeGame(f, seed, people) {
     }
     return seen;
   }
-  const spawns = TETRA.map(([x, y, z]) => cells.filter((c) => !wall[c.id])
-    .reduce((a, b) => (b.center.x * x + b.center.y * y + b.center.z * z > a.center.x * x + a.center.y * y + a.center.z * z ? b : a)).id);
+  // the spawns: as many points spread evenly on the sphere as people (a Fibonacci spiral's), each the free cell nearest
+  const spawns = people.map((_, i) => {
+    const y = 1 - (2 * i + 1) / people.length, r = Math.sqrt(1 - y * y), x = Math.cos(i * GOLDEN) * r, z = Math.sin(i * GOLDEN) * r;
+    return cells.filter((c) => !wall[c.id] && !c.pent).reduce((a, b) => (b.center.x * x + b.center.y * y + b.center.z * z > a.center.x * x + a.center.y * y + a.center.z * z ? b : a)).id;
+  });
   const room = new Set(spawns.flatMap((s) => [...within(s, 2)]));
   for (const c of cells) {
     if (wall[c.id] || c.pent || room.has(c.id) || rand() >= CRATES) continue;
