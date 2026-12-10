@@ -6,7 +6,7 @@ import { tangentFrame } from './hexsphere.js';
 import { button, tabs } from './ui.js';
 import { setMusic, sound } from './sound.js';
 
-const VERSION = '0.1.30';   // (the only source: set by tools/ship.sh at each commit, never by hand)
+const VERSION = '0.1.31';   // (the only source: set by tools/ship.sh at each commit, never by hand)
 const R = 100;                       // the globe's radius
 const query = new URLSearchParams(location.search);
 let F = 2 * Math.max(2, Math.round((Number(query.get('f')) || 12) / 2));   // the icosahedron's faces cut into F × F (even: the pillars need it)
@@ -464,8 +464,10 @@ function frame() {
   const height = (c) => (cells[c].pent ? s * PIPE : 0);
   game.players.forEach((p, i) => {
     const b = buddies[i], w = p.warp?.t;
-    if (p.warp && !b.warping) sound.warp(i ? nearness(cells[p.cell], 14) : 1, SINK + TRAVEL);
-    b.warping = !!p.warp;
+    const phase = !p.warp ? null : w < SINK ? 'down' : 'across';
+    if (phase && !b.phase) sound.warp(i ? nearness(cells[p.cell], 14) : 1, SINK + TRAVEL);
+    if (phase === 'across' && b.phase !== 'across') b.face.negate();   // (out of the far pipe facing on, the way the camera flies on)
+    b.phase = phase;
     b.g.visible = !p.warp || w < SINK || w > SINK + TRAVEL;
     let lift = height(p.cell), tall = 1;
     if (p.warp && w < SINK) {
@@ -496,15 +498,19 @@ function frame() {
     }
   });
   // the camera: behind and above you, its forward carried along the sphere (kept a tangent where you stand); while you
-  // warp across, flown over the planet on the great circle ahead of you, from your pipe to the other, higher midway
+  // warp across, flown over the planet on the great circle you went in by, from your pipe to the other, higher midway,
+  // turning on the way to arrive behind you as you come out (facing on)
   const you = game.players[0], across = you.warp && you.warp.t >= SINK ? Math.min(1, (you.warp.t - SINK) / TRAVEL) : -1;
-  if (you.warp && !view.warp) view.warp = { from: cells[you.warp.from].center.clone(), fwd: view.fwd.clone() };
+  if (you.warp && !view.warp) {
+    const from = cells[you.warp.from].center.clone(), face = buddies[0].face.clone();
+    view.warp = { from, fwd: face.addScaledVector(from, -face.dot(from)).normalize() };
+  }
   if (!you.warp) view.warp = null;
   let me = buddies[0].g.position.clone().normalize();
   if (across >= 0) {
     const a = Math.PI * (0.5 - 0.5 * Math.cos(Math.PI * across)), { from, fwd } = view.warp;
     me = from.clone().multiplyScalar(Math.cos(a)).addScaledVector(fwd, Math.sin(a));
-    view.fwd.copy(fwd).multiplyScalar(Math.cos(a)).addScaledVector(from, -Math.sin(a));
+    view.fwd.lerp(fwd.clone().multiplyScalar(Math.cos(a)).addScaledVector(from, -Math.sin(a)), 1 - Math.exp(-dt * 12));
   }
   view.fwd.addScaledVector(me, -view.fwd.dot(me)).normalize();
   const up = across >= 0 ? s * 12 * Math.sin(Math.PI * across) : 0;
