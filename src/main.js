@@ -5,7 +5,7 @@ import { CURSES, FLAME, FUSE, ITEMS, RISE, SINK, TRAVEL, makeGame } from './game
 import { button, tabs } from './ui.js';
 import { setMusic, sound } from './sound.js';
 
-const VERSION = '0.1.86';   // (the only source: set by tools/ship.sh at each commit, never by hand)
+const VERSION = '0.1.87';   // (the only source: set by tools/ship.sh at each commit, never by hand)
 const R = 100;                       // the globe's radius
 const query = new URLSearchParams(location.search);
 let F = 2 * Math.max(2, Math.round((Number(query.get('f')) || 12) / 2));   // the icosahedron's faces cut into F × F (even: the pillars need it)
@@ -595,7 +595,7 @@ renderer.domElement.addEventListener('pointerdown', (e) => {
 // (laid on the top, over its rim, as wide; drawn over it by a deeper depth offset than CAP's: raised, it slid off the edge)
 // (a pipe: its own rim turned white or red)
 const hover = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.9, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
-hover.renderOrder = 4;
+hover.renderOrder = -1;   // (before the see-through things over it: the bubbles show on top)
 scene.add(hover);
 const lipOf = (c) => pipes.get(c)?.userData.lip.material.color;
 function unhover() {
