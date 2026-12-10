@@ -5,7 +5,7 @@ import { CURSES, FLAME, FUSE, ITEMS, RISE, SINK, TRAVEL, makeGame } from './game
 import { button, tabs } from './ui.js';
 import { setMusic, sound } from './sound.js';
 
-const VERSION = '0.1.123';   // (the only source: set by tools/ship.sh at each commit, never by hand)
+const VERSION = '0.1.124';   // (the only source: set by tools/ship.sh at each commit, never by hand)
 const R = 100;                       // the globe's radius
 const query = new URLSearchParams(location.search);
 let F = 2 * Math.max(2, Math.round((Number(query.get('f')) || 12) / 2));   // the icosahedron's faces cut into F × F (even: the pillars need it)
@@ -165,6 +165,9 @@ function buddy(color, s) {
   top.position.y = s * (LEG - 0.02);
   g.add(top, shadow(s * 0.4));
   g.userData.legs = legs;
+  // (its materials, its own: see-through when you walk by it)
+  g.userData.solid = [];
+  g.traverse((m) => { if (m.isMesh && !g.userData.solid.includes(m.material)) { m.material = m.material.clone(); g.userData.solid.push(m.material); } });
 
   return g;
 }
@@ -828,14 +831,16 @@ function frame() {
       b.g.rotateY(b.gone * 12);
     }
   });
-  // (another walker near you: stepping aside, square to the line from you, the nearer the more)
-  const near = s * 0.9;
+  // (another walker near you: seen through, the nearer the more; see-through only while fading, its program then made
+  // again: an opaque one keeps its alpha at 1)
   buddies.forEach((b, i) => {
     if (!i) return;
-    const n = b.g.position.clone().normalize(), off = b.g.position.clone().sub(buddies[0].g.position);
-    off.addScaledVector(n, -off.dot(n));
-    const close = Math.max(0, 1 - off.length() / near);
-    if (close > 0) b.g.position.addScaledVector(n.clone().cross(off).normalize(), s * 0.35 * close);
+    const close = Math.max(0, 1 - b.g.position.distanceTo(buddies[0].g.position) / (s * 0.9));
+    for (const m of b.g.userData.solid) {
+      m.opacity = 1 - 0.6 * Math.min(1, close * 1.6);
+      // (fading, pushed back a little in depth: where its body and yours meet, yours drawn in front, not in stripes)
+      if (m.transparent !== m.opacity < 1) Object.assign(m, { transparent: m.opacity < 1, polygonOffset: m.opacity < 1, polygonOffsetFactor: 4, polygonOffsetUnits: 4, needsUpdate: true });
+    }
   });
   // the camera: behind and above you, its forward carried along the sphere (kept a tangent where you stand); while you
   // warp across, the planet turned half round under it, about the axis square to your way in (from the cell you came by
