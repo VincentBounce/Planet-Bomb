@@ -6,15 +6,15 @@ import { button, tabs } from './ui.js';
 import { setMusic, sound } from './sound.js';
 import { NICKNAME, ROOM, join, mine, newRoom, order, rooms, send, show } from './online.js';
 
-const VERSION = '0.1.157';   // (the only source: set by tools/ship.sh at each commit, never by hand)
+const VERSION = '0.1.158';   // (the only source: set by tools/ship.sh at each commit, never by hand)
 const R = 100;                       // the globe's radius
 export const query = new URLSearchParams(location.search);   // (the link as opened: newGame rewrites it; debug.js reads it)
 let F = 2 * Math.max(2, Math.round((Number(query.get('f')) || 12) / 2));   // the icosahedron's faces cut into F × F (even: the pillars need it)
 const PEOPLE = [
   { name: 'You', color: 0xff6f91, bot: false },
-  { name: 'Blue', color: 0x4fb3ff, bot: true },
-  { name: 'Green', color: 0x7ccf6a, bot: true },
-  { name: 'Yellow', color: 0xffc94a, bot: true },
+  { name: 'BlueBot', color: 0x4fb3ff, bot: true },
+  { name: 'GreenBot', color: 0x7ccf6a, bot: true },
+  { name: 'YellowBot', color: 0xffc94a, bot: true },
 ];
 // the items' bubbles: the bonuses bright, the curses dark red
 const VOMIT = 0x8aa41e, CURSED = 0.5;   // (a curse's bubble glitching; its opacity, more than a bonus's)

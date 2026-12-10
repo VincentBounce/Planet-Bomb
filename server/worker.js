@@ -6,10 +6,10 @@
 import { makeGame } from '../src/game.js';
 
 const SEATS = [
-  { name: 'Pink', color: 0xff6f91 },
-  { name: 'Blue', color: 0x4fb3ff },
-  { name: 'Green', color: 0x7ccf6a },
-  { name: 'Yellow', color: 0xffc94a },
+  { name: 'PinkBot', color: 0xff6f91 },
+  { name: 'BlueBot', color: 0x4fb3ff },
+  { name: 'GreenBot', color: 0x7ccf6a },
+  { name: 'YellowBot', color: 0xffc94a },
 ];
 const TICK = 1000 / 60;   // (ms)
 const AGAIN = 4;          // a game over: the next one in so many seconds
