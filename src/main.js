@@ -5,7 +5,7 @@ import { CURSES, FLAME, FUSE, ITEMS, RISE, SINK, TRAVEL, makeGame } from './game
 import { button, tabs } from './ui.js';
 import { setMusic, sound } from './sound.js';
 
-const VERSION = '0.1.67';   // (the only source: set by tools/ship.sh at each commit, never by hand)
+const VERSION = '0.1.68';   // (the only source: set by tools/ship.sh at each commit, never by hand)
 const R = 100;                       // the globe's radius
 const query = new URLSearchParams(location.search);
 let F = 2 * Math.max(2, Math.round((Number(query.get('f')) || 12) / 2));   // the icosahedron's faces cut into F × F (even: the pillars need it)
@@ -16,7 +16,7 @@ const PEOPLE = [
   { name: 'Yellow', color: 0xffc94a, bot: true },
 ];
 // the items' bubbles: the bonuses bright, the curses dark red
-const ITEM_COLOR = { bomb: 0x6a5cff, fire: 0xff7a2a, speed: 0x2ad4e8, climb: 0x5cc95a, slow: 0x6a2238, spew: 0x6a2238, short: 0x6a2238 };
+const ITEM_COLOR = { bomb: 0x6a5cff, speed: 0x2ad4e8, climb: 0x5cc95a, slow: 0x6a2238, spew: 0x6a2238 };   // (the flames: none)
 
 // ── renderer, scene, camera, light ───────────────────────────
 const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
@@ -189,25 +189,41 @@ function teardrop(r, material) {
   return new THREE.Mesh(new THREE.LatheGeometry(profile, 24), material);
 }
 const glow = (color, more) => mat(color, { emissive: color, emissiveIntensity: 0.5, roughness: 0.4, ...more });
-// a token gone sick, a curse: rings of vomit green running down over it, again and again (their height: the distance
-// from the planet's centre, the way up where it lies; a ring 0.4 step apart from the next)
-const SICK = { value: 0 }, SICK_STEP = { value: 1 };   // (the time; a step's length, set with each board)
-function sick(token) {
+// rings of a colour running over a token, again and again, their height the distance from the planet's centre (the
+// way up where it lies), a ring 0.4 step from the next: a curse's vomit green running down (sick), a flame's hot
+// yellow licking up (burning)
+const SWEEP = { value: 0 }, SWEEP_STEP = { value: 1 };   // (the time; a step's length, set with each board)
+const SICK = { name: 'sick', color: '0.35, 0.55, 0.08', light: '0.12, 0.3, 0.02', speed: 6, part: 1 };
+const BURNING = { name: 'burning', color: '1.0, 0.95, 0.45', light: '1.0, 0.85, 0.3', speed: -9, part: 0.6 };
+function sweep(token, look) {
   token.traverse((m) => {
     if (!m.isMesh) return;
     m.material = m.material.clone();
     m.material.onBeforeCompile = (shader) => {
-      Object.assign(shader.uniforms, { sickTime: SICK, sickStep: SICK_STEP });
-      shader.vertexShader = 'varying float vSickUp;\n' + shader.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>
-        vSickUp = length((modelMatrix * vec4(transformed, 1.0)).xyz);`);
-      shader.fragmentShader = 'uniform float sickTime, sickStep;\nvarying float vSickUp;\n' + shader.fragmentShader.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-        float sickBand = smoothstep(0.2, 0.9, 0.5 + 0.5 * sin(vSickUp / sickStep * 15.7 + sickTime * 6.0));
-        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.45, 0.62, 0.12), sickBand * 0.85);
-        totalEmissiveRadiance = mix(totalEmissiveRadiance, vec3(0.3, 0.45, 0.05), sickBand);`);
+      Object.assign(shader.uniforms, { sweepTime: SWEEP, sweepStep: SWEEP_STEP });
+      shader.vertexShader = 'varying float vSweepUp;\n' + shader.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>
+        vSweepUp = length((modelMatrix * vec4(transformed, 1.0)).xyz);`);
+      shader.fragmentShader = 'uniform float sweepTime, sweepStep;\nvarying float vSweepUp;\n' + shader.fragmentShader.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+        float sweepBand = smoothstep(0.2, 0.9, 0.5 + 0.5 * sin(vSweepUp / sweepStep * 15.7 + sweepTime * ${look.speed.toFixed(1)}));
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(${look.color}), sweepBand * ${look.part.toFixed(2)});
+        totalEmissiveRadiance = mix(totalEmissiveRadiance, vec3(${look.light}), sweepBand * ${look.part.toFixed(2)});`);
     };
-    m.material.customProgramCacheKey = () => 'sick';
+    m.material.customProgramCacheKey = () => look.name;
   });
   return token;
+}
+// a flame: tall, three tongues leaning out round it, a yellow heart, a white core (a flame from above too)
+function flame(s) {
+  const g = new THREE.Group(), red = glow(0xff4a1c), parts = [[teardrop(s * 0.12, glow(0xff7a1c)), 0, 0], [teardrop(s * 0.075, glow(0xffd23a)), -0.02, 0.05], [teardrop(s * 0.035, glow(0xffffff)), -0.04, 0.09]];
+  for (const [m, y, z] of parts) { m.position.set(0, s * (y - 0.08), s * z); m.scale.y = 1.4; g.add(m); }
+  for (let k = 0; k < 3; k++) {
+    const tongue = teardrop(s * 0.06, red), turn = new THREE.Group();
+    tongue.position.set(0, -s * 0.06, s * 0.1);
+    tongue.rotation.x = 0.6;
+    turn.rotation.y = (k * 2 * Math.PI) / 3;
+    g.add(turn.add(tongue));
+  }
+  return g;
 }
 // a horizontal rod from a to b (x, y, z in steps), its radius r
 function rod(s, a, b, r, material) {
@@ -230,19 +246,7 @@ const TOKEN = {
     spark.position.y = s * 0.21;
     return g.add(fuse, spark);
   },
-  // (a tall flame, three tongues leaning out round it, a yellow heart, a white core: a flame from above too)
-  fire(s) {
-    const g = new THREE.Group(), red = glow(0xff4a1c), parts = [[teardrop(s * 0.12, glow(0xff7a1c)), 0, 0], [teardrop(s * 0.075, glow(0xffd23a)), -0.02, 0.05], [teardrop(s * 0.035, glow(0xffffff)), -0.04, 0.09]];
-    for (const [m, y, z] of parts) { m.position.set(0, s * (y - 0.08), s * z); m.scale.y = 1.4; g.add(m); }
-    for (let k = 0; k < 3; k++) {
-      const tongue = teardrop(s * 0.06, red), turn = new THREE.Group();
-      tongue.position.set(0, -s * 0.06, s * 0.1);
-      tongue.rotation.x = 0.6;
-      turn.rotation.y = (k * 2 * Math.PI) / 3;
-      g.add(turn.add(tongue));
-    }
-    return g;
-  },
+  fire: (s) => sweep(flame(s), BURNING),
   // (a white sole, a blue upper and toe, white laces, three speed lines behind)
   speed(s) {
     const g = new THREE.Group(), blue = mat(0x2f6fe0), white = mat(0xffffff);
@@ -271,14 +275,16 @@ const TOKEN = {
     for (const z of [-0.03, 0.03]) g.add(rod(s, [0.14, -0.05, z], [0.18, 0.08, z * 1.6], 0.01, skin), ball(s * 0.022, mat(0x1d1b2e), s * 0.18, s * 0.09, s * z * 1.6));
     return g;
   },
-  spew: (s) => sick(TOKEN.bomb(s)),
-  short: (s) => sick(TOKEN.fire(s)),
+  spew: (s) => sweep(TOKEN.bomb(s), SICK),
+  short: (s) => sweep(flame(s), SICK),
 };
-// an item: its token in a bubble of its colour as big as a bomb (userData.gem: the two, floating and turning)
+// an item: its token in a bubble of its colour as big as a bomb, a flame bare (userData.gem: floating and turning)
 function itemMesh(kind, s) {
   const gem = new THREE.Group(), g = new THREE.Group();
-  const bubble = new THREE.Mesh(new THREE.SphereGeometry(s * BALL, 32, 20), mat(ITEM_COLOR[kind], { emissive: ITEM_COLOR[kind], emissiveIntensity: 0.3, roughness: 0.1, transparent: true, opacity: 0.35, depthWrite: false }));
-  gem.add(TOKEN[kind]((s * BALL) / 0.3), bubble);   // (the tokens drawn for a bubble of 0.3 step)
+  const token = TOKEN[kind]((s * BALL) / 0.3);   // (the tokens drawn for a bubble of 0.3 step)
+  if (!ITEM_COLOR[kind]) token.scale.set(2.5, 1.5, 2.5);   // (a flame: as wide as a bomb)
+  else gem.add(new THREE.Mesh(new THREE.SphereGeometry(s * BALL, 32, 20), mat(ITEM_COLOR[kind], { emissive: ITEM_COLOR[kind], emissiveIntensity: 0.3, roughness: 0.1, transparent: true, opacity: 0.35, depthWrite: false })));
+  gem.add(token);
   g.add(gem, shadow(s * (BALL - 0.02)));
   g.userData.gem = gem;
   return g;
@@ -470,7 +476,7 @@ function newGame(seed) {
   game = makeGame(F, seed, PEOPLE);
   const { cells, wall } = game;
   s = R * cells[0].center.distanceTo(cells[cells[0].nb[0]].center);   // a step, center to center
-  SICK_STEP.value = s;
+  SWEEP_STEP.value = s;
   world = new THREE.Group();
   scene.add(world);
   const ground = bag(), pillars = bag(), caps = bag();
@@ -591,7 +597,7 @@ const pos = new THREE.Vector3(), clock = new THREE.Clock();
 function frame() {
   const dt = Math.min(clock.getDelta(), 0.05), t = clock.elapsedTime, { cells, wall } = game;
   game.update(dt, think);
-  SICK.value = t;
+  SWEEP.value = t;
   for (const [id, m] of crates) if (wall[id] !== 'crate') { world.remove(m); crates.delete(id); splinter(cells[id]); sound.crack(nearness(cells[id], 14)); }
   // items, bombs: added and removed as the game's own change
   game.item.forEach((kind, c) => {
