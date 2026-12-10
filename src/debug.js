@@ -13,12 +13,15 @@ button(document.getElementById('bar'), 'Debug', 'One of each item round you, and
   addBuddy(game.addPlayer({ name: 'Dummy', color: 0xb8b8c8, bot: true, idle: true }, spot.id));
 });
 
-// online: the way to the room and back (ms), and the times your walker was put back where the room has it
+// online: the way to the room and back (ms), its middle and its most over the last 10 s, and the times your walker was
+// put back where the room has it
 if (ROOM) {
-  const shown = document.getElementById('hint').appendChild(document.createElement('div'));   // (under the keys, in their frame)
+  const shown = document.getElementById('hint').appendChild(document.createElement('div')), pings = [];   // (under the keys, in their frame)
   setInterval(() => {
+    if (timing.ping) pings.splice(0, pings.push(timing.ping) - 10);
     send({ ping: Date.now() });
-    shown.textContent = `ping ${timing.ping} ms · put back ${timing.parted}`;
+    const middle = [...pings].sort((a, b) => a - b)[pings.length >> 1] ?? 0;
+    shown.textContent = `ping ${middle} ms (max ${Math.max(0, ...pings)}) · put back ${timing.parted}`;
   }, 1000);
 }
 
