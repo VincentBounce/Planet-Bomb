@@ -5,7 +5,7 @@ import { CURSES, FLAME, FUSE, ITEMS, RISE, SINK, TRAVEL, makeGame } from './game
 import { button, tabs } from './ui.js';
 import { setMusic, sound } from './sound.js';
 
-const VERSION = '0.1.109';   // (the only source: set by tools/ship.sh at each commit, never by hand)
+const VERSION = '0.1.110';   // (the only source: set by tools/ship.sh at each commit, never by hand)
 const R = 100;                       // the globe's radius
 const query = new URLSearchParams(location.search);
 let F = 2 * Math.max(2, Math.round((Number(query.get('f')) || 12) / 2));   // the icosahedron's faces cut into F × F (even: the pillars need it)
@@ -338,18 +338,6 @@ function itemMesh(kind, s) {
   token.scale.set(...(GROWN[kind] ?? [1, 1, 1]));   // (some grown to fill their bubble)
   const bubble = new THREE.Mesh(new THREE.SphereGeometry(s * BALL, 32, 20), mat(ITEM_COLOR[kind], { emissive: ITEM_COLOR[kind], emissiveIntensity: 0.3, roughness: 0.1, transparent: true, opacity: 0.35, depthWrite: false }));
   gem.add(bubble, token);
-  // (a curse's bubble bristling with thorns spread evenly over it, a sunflower's spiral; of the bubble's own stuff,
-  // those behind seen through it, dimmer still)
-  if (CURSES.includes(kind)) {
-    const thorn = bubble.material;
-    for (let k = 0; k < 14; k++) {
-      const y = 1 - (2 * (k + 0.5)) / 14, r = Math.sqrt(1 - y * y), q = k * 2.39996, out = new THREE.Vector3(r * Math.cos(q), y, r * Math.sin(q));
-      const spike = new THREE.Mesh(new THREE.ConeGeometry(s * 0.05, s * 0.16, 8), thorn);
-      spike.position.copy(out).multiplyScalar(s * (BALL + 0.05));
-      spike.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), out);
-      gem.add(spike);
-    }
-  }
   g.add(gem, shadow(s * (BALL - 0.02)));
   g.userData = { gem, token, bubble, kind };
   return g;
@@ -729,7 +717,7 @@ function frame() {
     if (!game.item[c]) { world.remove(m); items.delete(c); continue; }
     m.userData.gem.position.y = s * (BALL + 0.15 + 0.08 * Math.sin(t * 3 + c));
     m.userData.gem.rotation.y = t * 1.6;
-    // (a curse's bubble glitching as a picture on an old TV: now and then, for a few frames, opaque vomit green and
+    // (a curse's bubble glitching as a picture on an old TV: now and then, for a few frames, nearly opaque vomit green and
     // jolted sideways, then back)
     const { bubble, kind } = m.userData;
     if (CURSES.includes(kind)) {
@@ -738,7 +726,7 @@ function frame() {
       if (m.userData.next < -0.04 - Math.random() * 0.1) m.userData.next = 0.4 + Math.random() * 2;
       bubble.material.color.set(on ? VOMIT : ITEM_COLOR[kind]);
       bubble.material.emissive.set(on ? VOMIT : ITEM_COLOR[kind]);
-      bubble.material.opacity = on ? 1 : 0.35;
+      bubble.material.opacity = on ? 0.75 : 0.35;
       m.userData.gem.position.x = on ? (Math.random() - 0.5) * s * 0.25 : 0;
     }
     // (a bonus flame twinkling: its body to its tongues' orange and back, its tongues the other way)
