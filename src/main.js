@@ -5,7 +5,7 @@ import { FLAME, FUSE, RISE, SINK, TRAVEL, makeGame } from './game.js';
 import { button, tabs } from './ui.js';
 import { setMusic, sound } from './sound.js';
 
-const VERSION = '0.1.46';   // (the only source: set by tools/ship.sh at each commit, never by hand)
+const VERSION = '0.1.47';   // (the only source: set by tools/ship.sh at each commit, never by hand)
 const R = 100;                       // the globe's radius
 const query = new URLSearchParams(location.search);
 let F = 2 * Math.max(2, Math.round((Number(query.get('f')) || 12) / 2));   // the icosahedron's faces cut into F × F (even: the pillars need it)
@@ -306,9 +306,9 @@ function boom(b) {
 }
 const flash = new THREE.PointLight(0xffb060, 0, 1, 0);   // (no fall with distance: a soft edge at its distance)
 scene.add(flash);
-// a crate blown: its planks, a piece of four side by side off each side at a height drawn, flung up, spinning, falling
-// back onto its cell to lie there flat, then fading
-const PLANK = new THREE.MeshStandardMaterial({ map: WOOD, roughness: 0.9 }), CHIP = 1.8;   // (CHIP: a piece's seconds)
+// a crate blown: its planks, a piece of four side by side off each side at a height drawn, blown straight up, spinning,
+// fading away
+const PLANK = new THREE.MeshStandardMaterial({ map: WOOD, roughness: 0.9 }), CHIP = 0.8;   // (CHIP: a piece's seconds)
 const chips = [];
 function splinter(cell) {
   cell.corners.forEach((v, i) => {
@@ -320,21 +320,17 @@ function splinter(cell) {
     }
     stand(m, side, w.clone().sub(v), s * (0.1 + Math.random() * 0.45));
     world.add(m);
-    const out = side.clone().sub(cell.center).normalize();   // (a little out: landing on the cell)
-    chips.push({ m, v: out.multiplyScalar(s * (0.2 + Math.random() * 0.5)).addScaledVector(cell.center, s * (4 + Math.random() * 2)), spin: jitter(10), age: 0, rest: s * (0.03 + i * 0.012) });
+    const out = side.clone().sub(cell.center).normalize();
+    chips.push({ m, v: out.multiplyScalar(s * (0.3 + Math.random() * 0.4)).addScaledVector(cell.center, s * (8 + Math.random() * 3)), spin: jitter(10), age: 0 });
   });
 }
 function fall(dt) {
   for (const c of [...chips]) {
     if ((c.age += dt) > CHIP) { world.remove(c.m); chips.splice(chips.indexOf(c), 1); continue; }
-    c.m.scale.setScalar(Math.min(1, (CHIP - c.age) / 0.3));   // (fading the last 0.3 s)
-    if (!c.v) continue;   // (lying)
-    const n = c.m.position.clone().normalize();
-    c.v.addScaledVector(n, -s * 14 * dt);
+    c.v.addScaledVector(c.m.position.clone().normalize(), -s * 14 * dt);
     c.m.position.addScaledVector(c.v, dt);
     c.m.rotation.x += c.spin.x * dt; c.m.rotation.y += c.spin.y * dt; c.m.rotation.z += c.spin.z * dt;
-    // (back on the ground: flat, each a little above the one before, none sunk in another)
-    if (c.m.position.length() < R + c.rest && c.v.dot(n) < 0) { stand(c.m, n, jitter(1), c.rest); c.v = null; }
+    c.m.scale.setScalar(Math.min(1, (CHIP - c.age) / 0.5));   // (fading the last 0.5 s)
   }
 }
 
