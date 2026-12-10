@@ -6,7 +6,7 @@ import { button, tabs } from './ui.js';
 import { setMusic, sound } from './sound.js';
 import { NICKNAME, ROOM, join, mine, newRoom, order, send, show } from './online.js';
 
-const VERSION = '0.1.146';   // (the only source: set by tools/ship.sh at each commit, never by hand)
+const VERSION = '0.1.147';   // (the only source: set by tools/ship.sh at each commit, never by hand)
 const R = 100;                       // the globe's radius
 export const query = new URLSearchParams(location.search);   // (the link as opened: newGame rewrites it; debug.js reads it)
 let F = 2 * Math.max(2, Math.round((Number(query.get('f')) || 12) / 2));   // the icosahedron's faces cut into F × F (even: the pillars need it)
@@ -835,7 +835,7 @@ function frame() {
   fade(dt);
   flash.intensity *= Math.exp(-dt * 7);
   // the buddies: between the cells of their step, facing it, up on a pipe's mouth where there is one; through a pipe,
-  // squashed sinking into it, hidden across, stretched springing out of the other; one blown spins and shrinks away
+  // squeezed sinking into it, hidden across, stretched springing out of the other; one blown spins and shrinks away
   const height = (c) => (cells[c].pent ? s * PIPE : wall[c] === 'crate' ? s * LID : 0);   // (a pipe's mouth, a crate's top: stood on)
   game.players.forEach((p, i) => {
     const b = buddies[i], w = p.warp?.t;
@@ -854,7 +854,6 @@ function frame() {
       const k = w / SINK;
       pos.copy(cells[p.warp.from].center);
       lift = s * PIPE - k * k * s * 1.4;
-      tall = 1 - 0.35 * k;
       wide = 1 + (SLIM - 1) * THREE.MathUtils.smoothstep(k, 0, 0.4);
     } else if (p.warp) {
       const k = Math.max(0, (w - SINK - TRAVEL) / RISE), back = 1 + 2.7 * (k - 1) ** 3 + 1.7 * (k - 1) ** 2;   // (an ease out, past its end and back)
