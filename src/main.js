@@ -5,7 +5,7 @@ import { CURSES, FLAME, FUSE, ITEMS, RISE, SINK, TRAVEL, makeGame } from './game
 import { button, tabs } from './ui.js';
 import { setMusic, sound } from './sound.js';
 
-const VERSION = '0.1.122';   // (the only source: set by tools/ship.sh at each commit, never by hand)
+const VERSION = '0.1.123';   // (the only source: set by tools/ship.sh at each commit, never by hand)
 const R = 100;                       // the globe's radius
 const query = new URLSearchParams(location.search);
 let F = 2 * Math.max(2, Math.round((Number(query.get('f')) || 12) / 2));   // the icosahedron's faces cut into F × F (even: the pillars need it)
@@ -165,9 +165,7 @@ function buddy(color, s) {
   top.position.y = s * (LEG - 0.02);
   g.add(top, shadow(s * 0.4));
   g.userData.legs = legs;
-  // (its materials, see-through when needed: when you walk by it)
-  g.userData.solid = [];
-  g.traverse((m) => { if (m.isMesh && !g.userData.solid.includes(m.material)) { m.material = m.material.clone(); g.userData.solid.push(m.material); } });
+
   return g;
 }
 // a pipe, on a pentagon: a green tube, its wider rim, its dark mouth at PIPE steps high (a buddy stands on it)
@@ -830,7 +828,7 @@ function frame() {
       b.g.rotateY(b.gone * 12);
     }
   });
-  // (another walker near you: stepping aside, square to the line from you, and seen through, the nearer the more)
+  // (another walker near you: stepping aside, square to the line from you, the nearer the more)
   const near = s * 0.9;
   buddies.forEach((b, i) => {
     if (!i) return;
@@ -838,10 +836,6 @@ function frame() {
     off.addScaledVector(n, -off.dot(n));
     const close = Math.max(0, 1 - off.length() / near);
     if (close > 0) b.g.position.addScaledVector(n.clone().cross(off).normalize(), s * 0.35 * close);
-    for (const m of b.g.userData.solid) {
-      m.opacity = 1 - 0.6 * Math.min(1, close * 1.6);
-      m.transparent = m.opacity < 1;   // (see-through only while fading: a solid body otherwise, its faces drawn in order)
-    }
   });
   // the camera: behind and above you, its forward carried along the sphere (kept a tangent where you stand); while you
   // warp across, the planet turned half round under it, about the axis square to your way in (from the cell you came by
