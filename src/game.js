@@ -68,7 +68,7 @@ export function makeGame(f, seed, people) {
     const line = [];
     for (let a = s, b = first; line.length < fire && b >= 0 && wall[b] !== 'pillar'; [a, b] = [b, ahead(a, b)]) {
       line.push(b);
-      if (wall[b] === 'crate' || bombAt(b)) break;
+      if (wall[b] || bombAt(b)) break;   // (a crate, or one burning)
     }
     return line;
   });
@@ -81,7 +81,9 @@ export function makeGame(f, seed, people) {
       flames.set(c, FLAME);
       const other = bombAt(c);
       if (other) other.t = 0;   // (blown in the same update: a chain)
-      if (wall[c] === 'crate') { wall[c] = null; item[c] = hidden[c]; } else item[c] = null;
+      // (a crate blown burns, still a wall, till its flame is out: none walks into a blast through it)
+      if (wall[c] === 'crate') wall[c] = 'burning';
+      else if (!wall[c]) item[c] = null;
     }
   }
 
@@ -158,7 +160,11 @@ export function makeGame(f, seed, people) {
   function update(dt, think) {
     for (const b of bombs) b.t -= dt;
     for (let b; (b = bombs.find((x) => x.t <= 0)); ) explode(b);
-    for (const [c, t] of flames) t > dt ? flames.set(c, t - dt) : flames.delete(c);
+    for (const [c, t] of flames) {
+      if (t > dt) { flames.set(c, t - dt); continue; }
+      flames.delete(c);
+      if (wall[c] === 'burning') { wall[c] = null; item[c] = hidden[c]; }   // (burnt out: free, its item shown)
+    }
     for (const b of [...blasts]) if ((b.t -= dt) <= 0) blasts.splice(blasts.indexOf(b), 1);
     for (const p of players) {
       if (!p.alive) continue;
