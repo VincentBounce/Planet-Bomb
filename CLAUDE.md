@@ -12,9 +12,18 @@ user comes with its link: http://localhost:8360/?f=8&seed=7
 
 ## Online
 `?room=<name>`: a room's game, run by Cloudflare (`server/worker.js`, a Durable Object per room, the same `src/game.js`)
-at https://planet-bomb.tessera-server.workers.dev (Tessera's account); the page (`src/online.js`) draws it and sends your
-steps, under a nickname kept by the browser. `tools/ship.sh` deploys the server when `server/`, `game.js` or
-`hexsphere.js` changed.
+at https://planet-bomb.tessera-server.workers.dev (Tessera's account); the page (`src/online.js`) draws the others 60 ms
+behind (states blended) and plays you ahead: each frame a numbered command (`game.js`'s `command`), walked at once,
+walked again by the room in order, the page replaying over each state what the room has not walked yet (the pros' way:
+no put back at 400 ms). A room per deployment (`room@deployment id`); a lobby (Durable Object) lists the rooms with
+people (`GET /rooms`, the Rooms menu); a dropped page comes back by itself. `tools/ship.sh` deploys the server when
+`server/`, `game.js` or `hexsphere.js` changed: reload the pages after.
+
+## Debug
+`src/debug.js`, never published (Pages and bundles leave it out): its frame right of the keys': Items (one of each,
+and a dummy), Empty | Walls only | Walls + Pipes | Half crates (solo), You | AI (your seat played by the bots' mind;
+`&autoplay`), and online the ping, put backs and drops, Copy. `&lag=200`: a far player's way, simulated. A far player
+for real: `Planet Bomb resources/_AI player in Brave[↵ demo].command` (Brave through NordVPN).
 
 ## Local server
 `tools/serve.py` on port 8360 (no cache: a reload gets every module as it is), run by the macOS agent
