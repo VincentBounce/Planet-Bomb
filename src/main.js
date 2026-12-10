@@ -5,7 +5,7 @@ import { FLAME, FUSE, ITEMS, RISE, SINK, TRAVEL, makeGame } from './game.js';
 import { button, tabs } from './ui.js';
 import { setMusic, sound } from './sound.js';
 
-const VERSION = '0.1.55';   // (the only source: set by tools/ship.sh at each commit, never by hand)
+const VERSION = '0.1.56';   // (the only source: set by tools/ship.sh at each commit, never by hand)
 const R = 100;                       // the globe's radius
 const query = new URLSearchParams(location.search);
 let F = 2 * Math.max(2, Math.round((Number(query.get('f')) || 12) / 2));   // the icosahedron's faces cut into F × F (even: the pillars need it)
@@ -222,12 +222,12 @@ const TOKEN = {
     return g;
   },
 };
-// an item: its token in a bubble of its colour (userData.gem: the two, floating and turning)
+// an item: its token in a bubble of its colour as big as a bomb (userData.gem: the two, floating and turning)
 function itemMesh(kind, s) {
   const gem = new THREE.Group(), g = new THREE.Group();
-  const bubble = new THREE.Mesh(new THREE.SphereGeometry(s * 0.3, 32, 20), mat(ITEM_COLOR[kind], { emissive: ITEM_COLOR[kind], emissiveIntensity: 0.3, roughness: 0.1, transparent: true, opacity: 0.35, depthWrite: false }));
-  gem.add(TOKEN[kind](s), bubble);
-  g.add(gem, shadow(s * 0.28));
+  const bubble = new THREE.Mesh(new THREE.SphereGeometry(s * 0.4, 32, 20), mat(ITEM_COLOR[kind], { emissive: ITEM_COLOR[kind], emissiveIntensity: 0.3, roughness: 0.1, transparent: true, opacity: 0.35, depthWrite: false }));
+  gem.add(TOKEN[kind]((s * 0.4) / 0.3), bubble);   // (the tokens drawn for a bubble of 0.3 step)
+  g.add(gem, shadow(s * 0.38));
   g.userData.gem = gem;
   return g;
 }
