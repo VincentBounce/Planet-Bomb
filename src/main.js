@@ -6,7 +6,7 @@ import { tangentFrame } from './hexsphere.js';
 import { button, tabs } from './ui.js';
 import { setMusic, sound } from './sound.js';
 
-const VERSION = '0.1.31';   // (the only source: set by tools/ship.sh at each commit, never by hand)
+const VERSION = '0.1.32';   // (the only source: set by tools/ship.sh at each commit, never by hand)
 const R = 100;                       // the globe's radius
 const query = new URLSearchParams(location.search);
 let F = 2 * Math.max(2, Math.round((Number(query.get('f')) || 12) / 2));   // the icosahedron's faces cut into F × F (even: the pillars need it)
@@ -466,7 +466,8 @@ function frame() {
     const b = buddies[i], w = p.warp?.t;
     const phase = !p.warp ? null : w < SINK ? 'down' : 'across';
     if (phase && !b.phase) sound.warp(i ? nearness(cells[p.cell], 14) : 1, SINK + TRAVEL);
-    if (phase === 'across' && b.phase !== 'across') b.face.negate();   // (out of the far pipe facing on, the way the camera flies on)
+    // (out of the far pipe facing on: the way in, from the cell it came by, carried over the planet)
+    if (phase === 'across' && b.phase !== 'across') b.face.copy(cells[p.warp.by].center).sub(cells[p.warp.from].center);
     b.phase = phase;
     b.g.visible = !p.warp || w < SINK || w > SINK + TRAVEL;
     let lift = height(p.cell), tall = 1;
@@ -502,8 +503,8 @@ function frame() {
   // turning on the way to arrive behind you as you come out (facing on)
   const you = game.players[0], across = you.warp && you.warp.t >= SINK ? Math.min(1, (you.warp.t - SINK) / TRAVEL) : -1;
   if (you.warp && !view.warp) {
-    const from = cells[you.warp.from].center.clone(), face = buddies[0].face.clone();
-    view.warp = { from, fwd: face.addScaledVector(from, -face.dot(from)).normalize() };
+    const from = cells[you.warp.from].center.clone(), way = from.clone().sub(cells[you.warp.by].center);
+    view.warp = { from, fwd: way.addScaledVector(from, -way.dot(from)).normalize() };
   }
   if (!you.warp) view.warp = null;
   let me = buddies[0].g.position.clone().normalize();
