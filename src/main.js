@@ -5,7 +5,7 @@ import { FLAME, FUSE, ITEMS, RISE, SINK, TRAVEL, makeGame } from './game.js';
 import { button, tabs } from './ui.js';
 import { setMusic, sound } from './sound.js';
 
-const VERSION = '0.1.60';   // (the only source: set by tools/ship.sh at each commit, never by hand)
+const VERSION = '0.1.61';   // (the only source: set by tools/ship.sh at each commit, never by hand)
 const R = 100;                       // the globe's radius
 const query = new URLSearchParams(location.search);
 let F = 2 * Math.max(2, Math.round((Number(query.get('f')) || 12) / 2));   // the icosahedron's faces cut into F × F (even: the pillars need it)
@@ -128,6 +128,7 @@ const shadow = (r) => {
 // a buddy, round and cute, facing +z: a body of its color, two eyes, cheeks, a sprout, on two legs (each from its hip,
 // a foot at its end, swung as it walks: userData.legs)
 const LEG = 0.3;   // a leg's length, in steps
+const BUDDY = 1.15;   // a buddy's size, as drawn below at 1: 0.85 step wide, 1.28 high (sprout's tip)
 function buddy(color, s) {
   const g = new THREE.Group(), top = new THREE.Group(), body = ball(s * 0.34, mat(color), 0, s * 0.38, 0);
   body.scale.set(1, 0.92, 1);
@@ -442,7 +443,7 @@ function newGame(seed) {
   }
   items = new Map(); bombs = new Map(); emitters.clear(); chips.length = scorches.length = fire.list.length = smoke.list.length = 0;
   buddies = game.players.map((p) => {
-    const g = buddy(p.color, s), nb = cells[cells[p.cell].nb[0]].center;
+    const g = buddy(p.color, s * BUDDY), nb = cells[cells[p.cell].nb[0]].center;
     world.add(g);
     return { g, face: nb.clone().sub(cells[p.cell].center), gone: 0, stride: 0 };
   });
