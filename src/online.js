@@ -12,6 +12,8 @@ localStorage.setItem('planetbomb.name', NICKNAME);
 
 // a new room's name, for a link
 export const newRoom = () => Math.random().toString(36).slice(2, 8);
+// the rooms with people in them, from the server's lobby: [{ room, f, people (their names) }]
+export const rooms = () => fetch(`${SERVER.replace('wss', 'https')}/rooms`).then((r) => r.json());
 
 let socket;
 // the states come 60 times a second, but unevenly (two at once, then none for a while): kept in a queue, played DELAY

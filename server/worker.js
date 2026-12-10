@@ -1,6 +1,7 @@
 // Planet Bomb's rooms online: a room (a Durable Object, one per link's ?room=) runs a game by the page's own rules
 // (../src/game.js, the same file), 60 times a second, and sends each of its players the game as it is; a player sends
 // back its steps and bombs. Four seats: the people in the room take the bots' seats, given back to bots as they leave.
+// The lobby (one Durable Object) keeps the rooms with people in them, as the rooms tell it: GET /rooms, the pages' list.
 // Deployed by tools/ship.sh (wrangler deploy) when it or the rules change.
 import { makeGame } from '../src/game.js';
 
@@ -18,18 +19,27 @@ const shown = (p) => Object.fromEntries(SHOWN.map((k) => [k, p[k] ?? null]));
 // the pages allowed: the published game, the developer's
 const allowed = (origin) => origin === 'https://vincentbounce.github.io' || /^http:\/\/localhost:\d+$/.test(origin ?? '');
 
+// (this deployment's lobby: its rooms only, the older ones running another code)
+const lobbyOf = (env) => env.LOBBY.get(env.LOBBY.idFromName(`lobby@${env.BUILD.id}`));
+
 export default {
   fetch(request, env) {
-    const room = new URL(request.url).pathname.match(/^\/room\/([a-z0-9]{1,16})$/)?.[1];
+    const origin = request.headers.get('Origin'), path = new URL(request.url).pathname;
+    if (path === '/rooms') {
+      if (!allowed(origin)) return new Response('Not an allowed page', { status: 403 });
+      return lobbyOf(env).fetch('https://lobby/').then((r) => new Response(r.body, { headers: { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': origin } }));
+    }
+    const room = path.match(/^\/room\/([a-z0-9]{1,16})$/)?.[1];
     if (!room || request.headers.get('Upgrade') !== 'websocket') return new Response('Planet Bomb: a room is /room/<name>, by a WebSocket', { status: 404 });
-    if (!allowed(request.headers.get('Origin'))) return new Response('Not an allowed page', { status: 403 });
+    if (!allowed(origin)) return new Response('Not an allowed page', { status: 403 });
     // (a room of this deployment: one still running an older code, its pages kept on it, is another, its own)
     return env.ROOMS.get(env.ROOMS.idFromName(`${room}@${env.BUILD.id}`)).fetch(request);
   },
 };
 
 export class Room {
-  constructor() {
+  constructor(ctx, env) {
+    this.env = env;
     this.people = new Map();   // socket → { seat, name } (seat −1: a room full, watching)
   }
 
@@ -38,11 +48,13 @@ export class Room {
     const url = new URL(request.url), [page, socket] = Object.values(new WebSocketPair());
     socket.accept();
     const name = (url.searchParams.get('name') || 'Guest').slice(0, 24);
+    this.room = url.pathname.split('/').pop();
     if (!this.game) this.start(Number(url.searchParams.get('f')) || 12);
     const seat = this.game.players.findIndex((p) => p.bot);
     this.people.set(socket, { seat, name });
     this.seated(seat, name);
     this.send(socket, { ...this.board(), seat });
+    this.tell();
     socket.addEventListener('message', (e) => this.heard(socket, JSON.parse(e.data)));
     socket.addEventListener('close', () => this.left(socket));
     socket.addEventListener('error', () => this.left(socket));
@@ -62,6 +74,13 @@ export class Room {
     clearInterval(this.ticking);
     this.ticking = setInterval(() => this.tick(), TICK);
     for (const [socket, { seat }] of this.people) this.send(socket, { ...this.board(), seat });
+    this.tell();
+  }
+  // the lobby told who is here (none: the room out of its list), each telling after the one before (else an older one,
+  // come last, would undo a newer)
+  tell() {
+    const body = JSON.stringify({ room: this.room, f: this.f, people: [...this.people.values()].map((p) => p.name) });
+    this.telling = (this.telling ?? Promise.resolve()).then(() => lobbyOf(this.env).fetch('https://lobby/', { method: 'POST', body })).catch(() => {});
   }
   // (a seat a person's, or back to a bot's: name null)
   seated(seat, name) {
@@ -95,6 +114,7 @@ export class Room {
     const { seat } = this.people.get(socket) ?? {};
     if (!this.people.delete(socket)) return;
     if (this.game) this.seated(seat, null);
+    this.tell();
     if (!this.people.size) { clearInterval(this.ticking); this.game = null; }   // (an empty room: nothing runs)
   }
 
@@ -122,5 +142,19 @@ export class Room {
 
   send(socket, m) {
     try { socket.send(typeof m === 'string' ? m : JSON.stringify(m)); } catch { this.left(socket); }
+  }
+}
+
+// the lobby: the rooms with people in them, { f, people (their names) } by room's name, kept by its storage
+export class Lobby {
+  constructor(ctx) {
+    this.storage = ctx.storage;
+  }
+  async fetch(request) {
+    if (request.method !== 'POST') return Response.json([...(await this.storage.list())].map(([room, r]) => ({ room, ...r })));
+    const { room, f, people } = await request.json();
+    if (people.length) await this.storage.put(room, { f, people });
+    else await this.storage.delete(room);
+    return new Response(null, { status: 204 });
   }
 }

@@ -4,9 +4,9 @@ import * as THREE from 'three';
 import { CURSES, FLAME, FUSE, ITEMS, RISE, SINK, TRAVEL, makeGame } from './game.js';
 import { button, tabs } from './ui.js';
 import { setMusic, sound } from './sound.js';
-import { NICKNAME, ROOM, join, mine, newRoom, order, send, show } from './online.js';
+import { NICKNAME, ROOM, join, mine, newRoom, order, rooms, send, show } from './online.js';
 
-const VERSION = '0.1.147';   // (the only source: set by tools/ship.sh at each commit, never by hand)
+const VERSION = '0.1.148';   // (the only source: set by tools/ship.sh at each commit, never by hand)
 const R = 100;                       // the globe's radius
 export const query = new URLSearchParams(location.search);   // (the link as opened: newGame rewrites it; debug.js reads it)
 let F = 2 * Math.max(2, Math.round((Number(query.get('f')) || 12) / 2));   // the icosahedron's faces cut into F × F (even: the pillars need it)
@@ -757,6 +757,27 @@ button(document.getElementById('bar'), 'New game', 'Another board, from another 
 // solo or online: a room of four seats others join by its link, the seats nobody took played by bots
 tabs(document.getElementById('bar'), [{ value: 'solo', label: 'Solo', title: 'You and three bots' }, { value: 'online', label: 'Online', title: `A room others join by its link: send them this page's address. You: ${NICKNAME}` }],
   ROOM ? 'online' : 'solo', (v) => { location.search = v === 'online' ? `?room=${newRoom()}&f=${F}` : `?f=${F}`; });
+// the rooms: a list of those with people in them, by the server (refreshed while shown), one click to join one; Rooms
+// again or Close: the list away
+const roomList = Object.assign(document.createElement('div'), { className: 'panel', hidden: true });
+document.getElementById('panels').prepend(roomList);
+const sizeOf = (f) => SIZES.find(([, n]) => n === f)?.[0] ?? `f ${f}`;
+async function listRooms() {
+  const list = await rooms().catch(() => null);
+  if (roomList.hidden) return;
+  roomList.replaceChildren(Object.assign(document.createElement('div'), { textContent: list ? (list.length ? 'Rooms with people in them' : 'No room with people in it') : 'The server is out of reach' }));
+  for (const { room, f, people } of list ?? []) {
+    const join = button(roomList, `${room} · ${sizeOf(f)} · ${people.join(', ')}`, room === ROOM ? 'The room you are in' : 'Join it', () => { location.search = `?room=${room}&f=${f}`; });
+    join.style.cssText = 'display:block;margin-top:6px';
+    join.disabled = room === ROOM;
+  }
+  button(roomList, 'Close', 'The list away', () => { roomList.hidden = true; }).style.marginTop = '6px';
+}
+button(document.getElementById('bar'), 'Rooms', 'The rooms with people in them: one click to join one', () => {
+  roomList.hidden = !roomList.hidden;
+  listRooms();
+});
+setInterval(() => roomList.hidden || listRooms(), 2000);
 const CURSE_ICON = { slow: '🐌', spew: '💩', short: '🕯️' };
 const hex = (c) => '#' + c.toString(16).padStart(6, '0');
 let hudText = '';
