@@ -5,7 +5,7 @@ import { CURSES, FLAME, FUSE, ITEMS, RISE, SINK, TRAVEL, makeGame } from './game
 import { button, tabs } from './ui.js';
 import { setMusic, sound } from './sound.js';
 
-const VERSION = '0.1.114';   // (the only source: set by tools/ship.sh at each commit, never by hand)
+const VERSION = '0.1.115';   // (the only source: set by tools/ship.sh at each commit, never by hand)
 const R = 100;                       // the globe's radius
 const query = new URLSearchParams(location.search);
 let F = 2 * Math.max(2, Math.round((Number(query.get('f')) || 12) / 2));   // the icosahedron's faces cut into F × F (even: the pillars need it)
@@ -256,7 +256,7 @@ const TOKEN = {
   bomb(s) {
     const g = new THREE.Group(), dark = mat(0x262338, { roughness: 0.25, metalness: 0.2 }), collar = new THREE.Mesh(new THREE.CylinderGeometry(s * 0.055, s * 0.055, s * 0.05, 16), dark);
     collar.position.y = s * 0.16;
-    const bend = new THREE.QuadraticBezierCurve3(...[[0, 0.18, 0], [0, 0.27, 0], [0.09, 0.28, 0]].map(([x, y, z]) => new THREE.Vector3(x, y, z).multiplyScalar(s)));
+    const bend = new THREE.QuadraticBezierCurve3(...[[0, 0.18, 0], [0, 0.27, 0], [-0.09, 0.28, 0]].map(([x, y, z]) => new THREE.Vector3(x, y, z).multiplyScalar(s)));
     const fuse = new THREE.Mesh(new THREE.TubeGeometry(bend, FUSE_BITS, s * 0.018, 8), mat(0xb08a5a));
     g.add(ball(s * 0.15, dark), collar, fuse);
     g.userData = { bend, fuse };
