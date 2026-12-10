@@ -5,7 +5,7 @@ import { CURSES, FLAME, FUSE, ITEMS, RISE, SINK, TRAVEL, makeGame } from './game
 import { button, tabs } from './ui.js';
 import { setMusic, sound } from './sound.js';
 
-const VERSION = '0.1.81';   // (the only source: set by tools/ship.sh at each commit, never by hand)
+const VERSION = '0.1.82';   // (the only source: set by tools/ship.sh at each commit, never by hand)
 const R = 100;                       // the globe's radius
 const query = new URLSearchParams(location.search);
 let F = 2 * Math.max(2, Math.round((Number(query.get('f')) || 12) / 2));   // the icosahedron's faces cut into F × F (even: the pillars need it)
@@ -63,9 +63,16 @@ function band(out, cell, r, from, to, color) {
   });
 }
 // a wall's or a crate's top marked round its edges: a dark line at the rim, a lighter frame inside it
-function rimmed(out, cell, r, line, inside) {
-  band(out, cell, r + 0.02, 1, 0.94, line);
-  band(out, cell, r + 0.02, 0.94, 0.8, inside);
+// (laid on the top itself, drawn over it by CAP's depth offset; the dark line folded down the sides by drop, over the
+// sides' texture's last rows, which showed as a light line at the edge)
+function rimmed(out, cell, r, drop, line, inside) {
+  band(out, cell, r, 1, 0.94, line);
+  band(out, cell, r, 0.94, 0.8, inside);
+  const c = new THREE.Color(line), put = (v, h) => { out.pos.push(...v.clone().multiplyScalar(h).toArray()); out.col.push(c.r, c.g, c.b); out.uv.push(0, 0); };
+  cell.corners.forEach((v, i) => {
+    const w = cell.corners[(i + 1) % cell.corners.length];
+    put(v, r); put(v, r - drop); put(w, r); put(w, r); put(v, r - drop); put(w, r - drop);
+  });
 }
 function meshOf(out, material) {
   const g = new THREE.BufferGeometry();
@@ -114,6 +121,8 @@ const WOOD = drawn((g, n) => {
 const textured = (map) => new THREE.MeshStandardMaterial({ map, vertexColors: true, flatShading: true, roughness: 0.9 });
 const BRICK = textured(BRICKS), CRATE = textured(WOOD);
 const SOLID = new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.8 });
+const CAP = SOLID.clone();   // (a top's rim: drawn over the top it lies on)
+Object.assign(CAP, { polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
 const mat = (color, more) => new THREE.MeshStandardMaterial({ color, roughness: 0.55, ...more });
 const ball = (r, material, x = 0, y = 0, z = 0) => {
   const m = new THREE.Mesh(new THREE.SphereGeometry(r, 20, 14), material);
@@ -518,17 +527,17 @@ function newGame(seed) {
     prism(ground, c, R - s, R, new THREE.Color(0x8fd16a).offsetHSL(0, 0, tint));
     if (wall[c.id] !== 'pillar') continue;
     prism(pillars, c, R, R + s * WALL, 0xffffff);
-    rimmed(caps, c, R + s * WALL, 0x4b505e, 0xc9d0de);   // (a stone cap)
+    rimmed(caps, c, R + s * WALL, s * 0.04, 0x4b505e, 0xc9d0de);   // (a stone cap)
   }
-  world.add(meshOf(ground, SOLID), meshOf(pillars, BRICK), meshOf(caps, SOLID));
+  world.add(meshOf(ground, SOLID), meshOf(pillars, BRICK), meshOf(caps, CAP));
   for (const c of cells) if (c.pent) { const m = pipeMesh(s); world.add(m); stand(m, c.center, c.corners[0]); }
   crates = new Map();
   for (const c of cells) {
     if (wall[c.id] !== 'crate') continue;
     const out = bag(), cap = bag();
     prism(out, c, R, R + s * LID, 0xffffff);
-    rimmed(cap, c, R + s * LID, 0x5a3a1c, 0x8a5a2b);   // (a crate's darker rim)
-    crates.set(c.id, meshOf(out, CRATE).add(meshOf(cap, SOLID)));
+    rimmed(cap, c, R + s * LID, s * 0.04, 0x5a3a1c, 0x8a5a2b);   // (a crate's darker rim)
+    crates.set(c.id, meshOf(out, CRATE).add(meshOf(cap, CAP)));
     world.add(crates.get(c.id));
   }
   items = new Map(); bombs = new Map(); emitters.clear(); chips.length = scorches.length = fire.list.length = smoke.list.length = 0;
