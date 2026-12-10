@@ -5,7 +5,7 @@ import { CURSES, FLAME, FUSE, ITEMS, RISE, SINK, TRAVEL, makeGame } from './game
 import { button, tabs } from './ui.js';
 import { setMusic, sound } from './sound.js';
 
-const VERSION = '0.1.119';   // (the only source: set by tools/ship.sh at each commit, never by hand)
+const VERSION = '0.1.120';   // (the only source: set by tools/ship.sh at each commit, never by hand)
 const R = 100;                       // the globe's radius
 const query = new URLSearchParams(location.search);
 let F = 2 * Math.max(2, Math.round((Number(query.get('f')) || 12) / 2));   // the icosahedron's faces cut into F × F (even: the pillars need it)
@@ -548,9 +548,10 @@ export function layItems() {
 
 // ── a game ───────────────────────────────────────────────────
 export let game;   // (debug.js reads it)
+let showcase = query.has('items');   // (&items: one of each item round you, the link's game only)
 let world, s, crates, items, bombs, buddies, view, solids, pipes;   // (solids: the ground, the walls, the pipes, for the mouse)
 function newGame(seed) {
-  history.replaceState(null, '', `?f=${F}&seed=${seed}${query.has('items') ? '&items' : ''}`);
+  history.replaceState(null, '', `?f=${F}&seed=${seed}${showcase ? '&items' : ''}`);
   if (world) scene.remove(world);
   game = makeGame(F, seed, PEOPLE);
   const { cells, wall } = game;
@@ -586,7 +587,8 @@ function newGame(seed) {
   view = { fwd: cells[to].center.clone().sub(mine.center).normalize(), line: null, zoom: 1, shake: 0, goal: -1 };
   hover.visible = false; hover.userData.cell = -1;   // (another board: the hovered cell found anew)
   // (?items: one of each item laid round you on the free cells nearest, to look at them)
-  if (query.has('items')) layItems();
+  if (showcase) layItems();
+  showcase = false;   // (the link's first game only: a new game is a plain one)
   banner.hidden = true;
 }
 
