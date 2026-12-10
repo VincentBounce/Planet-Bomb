@@ -5,7 +5,7 @@ import { CURSES, FLAME, FUSE, ITEMS, RISE, SINK, TRAVEL, makeGame } from './game
 import { button, tabs } from './ui.js';
 import { setMusic, sound } from './sound.js';
 
-const VERSION = '0.1.66';   // (the only source: set by tools/ship.sh at each commit, never by hand)
+const VERSION = '0.1.67';   // (the only source: set by tools/ship.sh at each commit, never by hand)
 const R = 100;                       // the globe's radius
 const query = new URLSearchParams(location.search);
 let F = 2 * Math.max(2, Math.round((Number(query.get('f')) || 12) / 2));   // the icosahedron's faces cut into F × F (even: the pillars need it)
@@ -189,17 +189,19 @@ function teardrop(r, material) {
   return new THREE.Mesh(new THREE.LatheGeometry(profile, 24), material);
 }
 const glow = (color, more) => mat(color, { emissive: color, emissiveIntensity: 0.5, roughness: 0.4, ...more });
-// a token gone sick, a curse: green as vomit sweeping up over it in bands, again and again (on the screen, the same
-// on every part of it)
-const SICK = { value: 0 };   // (the time, for the sweep)
+// a token gone sick, a curse: rings of vomit green running down over it, again and again (their height: the distance
+// from the planet's centre, the way up where it lies; a ring 0.4 step apart from the next)
+const SICK = { value: 0 }, SICK_STEP = { value: 1 };   // (the time; a step's length, set with each board)
 function sick(token) {
   token.traverse((m) => {
     if (!m.isMesh) return;
     m.material = m.material.clone();
     m.material.onBeforeCompile = (shader) => {
-      shader.uniforms.sickTime = SICK;
-      shader.fragmentShader = 'uniform float sickTime;\n' + shader.fragmentShader.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-        float sickBand = smoothstep(0.2, 0.9, 0.5 + 0.5 * sin(gl_FragCoord.y * 0.06 + sickTime * 6.0));
+      Object.assign(shader.uniforms, { sickTime: SICK, sickStep: SICK_STEP });
+      shader.vertexShader = 'varying float vSickUp;\n' + shader.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>
+        vSickUp = length((modelMatrix * vec4(transformed, 1.0)).xyz);`);
+      shader.fragmentShader = 'uniform float sickTime, sickStep;\nvarying float vSickUp;\n' + shader.fragmentShader.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+        float sickBand = smoothstep(0.2, 0.9, 0.5 + 0.5 * sin(vSickUp / sickStep * 15.7 + sickTime * 6.0));
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.45, 0.62, 0.12), sickBand * 0.85);
         totalEmissiveRadiance = mix(totalEmissiveRadiance, vec3(0.3, 0.45, 0.05), sickBand);`);
     };
@@ -468,6 +470,7 @@ function newGame(seed) {
   game = makeGame(F, seed, PEOPLE);
   const { cells, wall } = game;
   s = R * cells[0].center.distanceTo(cells[cells[0].nb[0]].center);   // a step, center to center
+  SICK_STEP.value = s;
   world = new THREE.Group();
   scene.add(world);
   const ground = bag(), pillars = bag(), caps = bag();
