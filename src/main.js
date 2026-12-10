@@ -5,7 +5,7 @@ import { CURSES, FLAME, FUSE, ITEMS, RISE, SINK, TRAVEL, makeGame } from './game
 import { button, tabs } from './ui.js';
 import { setMusic, sound } from './sound.js';
 
-const VERSION = '0.1.124';   // (the only source: set by tools/ship.sh at each commit, never by hand)
+const VERSION = '0.1.125';   // (the only source: set by tools/ship.sh at each commit, never by hand)
 const R = 100;                       // the globe's radius
 const query = new URLSearchParams(location.search);
 let F = 2 * Math.max(2, Math.round((Number(query.get('f')) || 12) / 2));   // the icosahedron's faces cut into F × F (even: the pillars need it)
@@ -167,7 +167,7 @@ function buddy(color, s) {
   g.userData.legs = legs;
   // (its materials, its own: see-through when you walk by it)
   g.userData.solid = [];
-  g.traverse((m) => { if (m.isMesh && !g.userData.solid.includes(m.material)) { m.material = m.material.clone(); g.userData.solid.push(m.material); } });
+  g.traverse((m) => { if (m.isMesh && !m.material.transparent && !g.userData.solid.includes(m.material)) { m.material = m.material.clone(); g.userData.solid.push(m.material); } });   // (its shadow, see-through already, left as it is)
 
   return g;
 }
@@ -839,7 +839,7 @@ function frame() {
     for (const m of b.g.userData.solid) {
       m.opacity = 1 - 0.6 * Math.min(1, close * 1.6);
       // (fading, pushed back a little in depth: where its body and yours meet, yours drawn in front, not in stripes)
-      if (m.transparent !== m.opacity < 1) Object.assign(m, { transparent: m.opacity < 1, polygonOffset: m.opacity < 1, polygonOffsetFactor: 4, polygonOffsetUnits: 4, needsUpdate: true });
+      if (m.transparent !== m.opacity < 1) Object.assign(m, { transparent: m.opacity < 1, polygonOffset: m.opacity < 1, polygonOffsetFactor: 8, polygonOffsetUnits: 4000, needsUpdate: true });
     }
   });
   // the camera: behind and above you, its forward carried along the sphere (kept a tangent where you stand); while you
