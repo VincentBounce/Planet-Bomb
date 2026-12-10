@@ -21,8 +21,9 @@ if (ROOM) {
     if (timing.ping) pings.splice(0, pings.push(timing.ping) - 10);
     send({ ping: Date.now() });
     const middle = [...pings].sort((a, b) => a - b)[pings.length >> 1] ?? 0;
-    shown.innerText = `ping ${middle} ms (max ${Math.max(0, ...pings)}) · put back ${timing.parted}${timing.last && `\nlast: ${timing.last}`}`;
+    shown.innerText = `ping ${middle} ms (max ${Math.max(0, ...pings)}) · put back ${timing.parted}${timing.log.length ? `\nlast: ${timing.log.at(-1)}` : ''}`;
   }, 1000);
+  button(document.getElementById('bar'), 'Copy', 'The ping and the last 10 put backs, to paste', () => navigator.clipboard.writeText(`${shown.innerText}\n${timing.log.join('\n')}`));
 }
 
 // &autoplay: now and then a click on a free cell within a few steps that you can get to, now and then a bomb
