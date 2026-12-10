@@ -2,7 +2,7 @@
 // frame; an action button, one click does it.
 
 // a tab group: items { value, label, title } (label: a text or a picture, a canvas); onChange(value) on a click on
-// another tab
+// another tab; grey(reason): greyed, or not
 export function tabs(parent, items, value, onChange) {
   const el = document.createElement('div'); el.className = 'tabs';
   const set = (v) => { value = v; for (const b of el.children) b.classList.toggle('on', b.dataset.value === v); };
@@ -15,7 +15,9 @@ export function tabs(parent, items, value, onChange) {
   }
   set(value);
   parent.appendChild(el);
-  return { set, el };
+  // (greyed, all its tabs, its reason in their tooltips; null: back as they were)
+  const grey = (reason) => { for (const [k, b] of [...el.children].entries()) { b.disabled = !!reason; b.title = reason ?? items[k].title; } };
+  return { set, el, grey };
 }
 
 // an action button

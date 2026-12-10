@@ -2,6 +2,9 @@
 // draws the game it gets and sends your steps and bombs, under a nickname drawn once and kept by this browser.
 const SERVER = 'wss://planet-bomb.tessera-server.workers.dev';
 export const ROOM = new URLSearchParams(location.search).get('room');
+// the room as this page stands in it: watching or playing (&watch: watching from the start), the host or not, the size
+// its host set for the next round
+export const room = { watching: new URLSearchParams(location.search).has('watch'), host: false, size: null };
 
 // a nickname: an adjective and an animal joined, drawn at random
 const ADJECTIVES = ['Brave', 'Sneaky', 'Fuzzy', 'Lucky', 'Grumpy', 'Swift', 'Sleepy', 'Jolly', 'Clumsy', 'Mighty', 'Tiny', 'Wild', 'Shy', 'Bold', 'Dizzy', 'Fancy'];
@@ -37,7 +40,7 @@ export const net = { lag: 0 };
 // in the room of size f: board(m) for each game it starts (its f, seed, people, walls, items and your seat), gone()
 // when the server is out of reach; current(): the page's game
 export function join(f, current, board, gone) {
-  socket = new WebSocket(`${SERVER}/room/${ROOM}?f=${f}&name=${encodeURIComponent(NICKNAME)}`);
+  socket = new WebSocket(`${SERVER}/room/${ROOM}?f=${f}&name=${encodeURIComponent(NICKNAME)}${room.watching ? '&watch' : ''}`);
   socket.onclose = () => {   // (out of reach, a network's hiccup: gone() told, in again a second later, a seat taken anew)
     timing.drops++;
     gone();
@@ -47,6 +50,8 @@ export function join(f, current, board, gone) {
   function heard(e) {
     const m = JSON.parse(e.data);
     if (m.pong) return void (timing.ping = Date.now() - m.pong);
+    if (m.host) return void (room.host = true);   // (the host gone: this page the next)
+    if (m.size !== undefined && m.seed === undefined) return void (room.size = m.size);
     if (m.seed === undefined) {
       queue.push(m);
       world(current(), m);
@@ -66,6 +71,7 @@ export function join(f, current, board, gone) {
     queue.length = pending.length = 0;
     shown = null;
     mine = m.seat;
+    Object.assign(room, { watching: m.seat < 0, host: m.host, size: m.size });
     board(m);
   }
 }

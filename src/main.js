@@ -4,9 +4,9 @@ import * as THREE from 'three';
 import { CURSES, FLAME, FUSE, ITEMS, RISE, SEATS, SINK, TRAVEL, makeGame, seatsOf } from './game.js';
 import { button, tabs } from './ui.js';
 import { setMusic, sound } from './sound.js';
-import { NICKNAME, ROOM, join, mine, newRoom, order, rooms, send, show } from './online.js';
+import { NICKNAME, ROOM, join, mine, newRoom, order, room, rooms, send, show } from './online.js';
 
-const VERSION = '0.1.168';   // (the only source: set by tools/ship.sh at each commit, never by hand)
+const VERSION = '0.1.169';   // (the only source: set by tools/ship.sh at each commit, never by hand)
 const R = 100;                       // the globe's radius
 export const query = new URLSearchParams(location.search);   // (the link as opened: newGame rewrites it; debug.js reads it)
 let F = 2 * Math.max(2, Math.round((Number(query.get('f')) || 12) / 2));   // the icosahedron's faces cut into F × F (even: the pillars need it)
@@ -594,7 +594,7 @@ export let view;      // (the camera's way, the cell clicked: debug.js's autopla
 let world, s, crates, items, bombs, buddies, solids, pipes;   // (solids: the ground, the walls, the pipes, for the mouse)
 // a game from its seed; online, the room's people and its walls and items as they are (a game going on)
 export function newGame(seed, people = peopleOf(F), board) {   // (debug.js: a board bared)
-  history.replaceState(null, '', ROOM ? `?room=${ROOM}&f=${F}` : `?f=${F}&seed=${seed}${showcase ? '&items' : ''}`);
+  history.replaceState(null, '', ROOM ? `?room=${ROOM}&f=${F}${room.watching ? '&watch' : ''}` : `?f=${F}&seed=${seed}${showcase ? '&items' : ''}`);
   game = makeGame(F, seed, people);
   if (board) { Object.assign(game.wall, board.wall); Object.assign(game.item, board.item); }
   drawBoard();
@@ -758,15 +758,15 @@ function think(p) {
   p.go = 1;
 }
 
-// another game: online, the room's (for everyone in it)
-const another = () => (ROOM ? send({ new: F }) : newGame(Math.floor(Math.random() * 1e6)));
+// another game: online, the room's (its host's: for everyone in it)
+const another = () => (ROOM ? room.host && send({ new: 1 }) : newGame(Math.floor(Math.random() * 1e6)));
 
 // online: a game from the room (its server runs it), drawn a moment behind; yours ahead: each frame your step asked and
 // how it goes, and a bomb asked, a command (online.js's order), walked here at once and by the server as it comes
 let aim = { move: -1, bomb: false };
 function roomGame(m) {
   F = m.f;
-  seat = Math.max(0, m.seat);   // (a room full: you watch the first seat)
+  seat = Math.max(0, m.seat);   // (watching: the first seat followed, then the next alive)
   const first = hud.hidden;
   newGame(m.seed, m.people, m);
   m.players.forEach((q, i) => Object.assign(game.players[i], q));
@@ -778,6 +778,7 @@ function roomGame(m) {
 function play(dt) {
   show(game);
   const p = game.players[seat];
+  if (mine < 0 && !p.alive) seat = Math.max(0, game.players.findIndex((q) => q.alive));   // (watching: the next alive followed)
   if (mine < 0 || !p.alive) return;
   if (!p.warp) think(p);
   const k = { dt, move: aim.move, go: p.go ?? 0, bomb: aim.bomb };
@@ -790,15 +791,31 @@ document.getElementById('version').textContent = `v${VERSION}`;
 const hud = document.getElementById('hud'), banner = document.getElementById('banner'), zoomText = document.getElementById('zoom');
 // the sphere's size: its faces cut into f × f, 10 f² + 2 cells
 const SIZES = [['Tiny', 4], ['Small', 6], ['Medium', 8], ['Large', 12], ['Huge', 16]];
-tabs(document.getElementById('bar'), SIZES.map(([label, f]) => ({ value: String(f), label, title: `${10 * f * f + 2} cells` })), String(F),
-  (v) => { F = Number(v); another(); });
+// (online, its host's: the room's size for its next round)
+const sizes = tabs(document.getElementById('bar'), SIZES.map(([label, f]) => ({ value: String(f), label, title: `${10 * f * f + 2} cells` })), String(F),
+  (v) => { if (ROOM) send({ size: Number(v) }); else { F = Number(v); another(); } });
 // the music (the sound effects always on)
 tabs(document.getElementById('bar'), [{ value: 'off', label: '🔇', title: 'No music' }, { value: 'on', label: '🎵', title: 'An original chiptune loop' }], 'off',
   (v) => setMusic(v === 'on'));
-button(document.getElementById('bar'), 'New game', 'Another board, from another seed (R)', () => another());
-// solo or online: a room of four seats others join by its link, the seats nobody took played by bots
-tabs(document.getElementById('bar'), [{ value: 'solo', label: 'Solo', title: 'You and three bots' }, { value: 'online', label: 'Online', title: `A room others join by its link: send them this page's address. You: ${NICKNAME}` }],
-  ROOM ? 'online' : 'solo', (v) => { location.search = v === 'online' ? `?room=${newRoom()}&f=${F}` : `?f=${F}`; });
+const fresh = button(document.getElementById('bar'), 'New game', 'Another board, from another seed (R)', () => another());
+// solo or online: a room others join by its link (yours: its host), the seats nobody took played by bots
+tabs(document.getElementById('bar'), [{ value: 'solo', label: 'Solo', title: 'You and the bots' }, { value: 'online', label: 'Online', title: `A room of your own, its host: others join it by its link. You: ${NICKNAME}` }],
+  ROOM ? 'online' : 'solo', (v) => { location.search = v === 'online' ? `?room=${newRoom()}&f=${F}` : `?solo&f=${F}`; });
+// online: watching the room's game (a seat's walker followed) or playing in it (a bot's seat taken)
+const watchPlay = ROOM && tabs(document.getElementById('bar'), [{ value: 'watch', label: 'Watch', title: 'The game followed, a walker after another' }, { value: 'play', label: 'Play', title: 'A seat of a bot taken' }],
+  room.watching ? 'watch' : 'play', (v) => send({ [v]: 1 }));
+// (online: what the host alone sets, greyed for the others; the tabs on the room's size, the next round's if set)
+let hosting = null;
+function hostOnly() {
+  if (!ROOM) return;
+  watchPlay.set(room.watching ? 'watch' : 'play');
+  sizes.set(String(room.size ?? F));
+  if (hosting === room.host) return;
+  hosting = room.host;
+  sizes.grey(hosting ? null : 'The room’s size: its host’s to set');
+  fresh.disabled = !hosting;
+  fresh.title = hosting ? 'Another board for the room, now (R)' : 'A new game: the room’s host’s to start';
+}
 // the rooms: a list of those with people in them, by the server (refreshed while shown), one click to join one; Rooms
 // again or Close: the list away
 const roomList = Object.assign(document.createElement('div'), { className: 'panel', hidden: true });
@@ -829,9 +846,11 @@ function showHud() {
   if (text !== hudText) hud.innerHTML = hudText = text;
   const zoom = `×${(1 / view.zoom).toFixed(1)}`;   // (closer: more)
   if (zoomText.textContent !== zoom) zoomText.textContent = zoom;
-  const alive = game.players.filter((p) => p.alive);
-  if (banner.hidden && (!game.players[seat].alive || (alive.length <= 1 && game.players.length > 1))) {   // (alone: no winner)
-    banner.textContent = game.players[seat].alive ? 'You win!' : alive.length === 1 ? `${alive[0].name} wins` : 'Boom: you are out';
+  hostOnly();
+  // (the end told: yours, or, watching, the round's; alone: no winner)
+  const alive = game.players.filter((p) => p.alive), watching = ROOM && mine < 0, over = alive.length <= 1 && game.players.length > 1;
+  if (banner.hidden && (watching ? over : !game.players[seat].alive || over)) {
+    banner.textContent = !watching && game.players[seat].alive ? 'You win!' : alive.length === 1 ? `${alive[0].name} wins` : watching ? 'Nobody wins' : 'Boom: you are out';
     banner.hidden = false;
   }
 }
@@ -1011,5 +1030,17 @@ if (ROOM) {
   world.visible = false;
   hud.hidden = true;
   join(F, () => game, roomGame, () => { banner.textContent = 'Out of the room’s reach: coming back…'; banner.hidden = false; });   // (back: newGame hides it)
+}
+// (come with no room nor board, ?solo or ?seed: the busiest room watched, its people's then its watchers'; none: the
+// public one, main; the server out of reach: solo, here)
+else if (!query.has('solo') && !query.has('seed')) {
+  banner.textContent = 'Looking for a game…';
+  banner.hidden = false;
+  Promise.race([rooms(), new Promise((_, no) => setTimeout(no, 3000))])
+    .then((list) => {
+      const best = list.sort((a, b) => b.people.length - a.people.length || (b.watching ?? 0) - (a.watching ?? 0))[0];
+      location.replace(`?room=${best?.room ?? 'main'}&f=${best?.f ?? F}&watch`);
+    })
+    .catch(() => { banner.textContent = 'Offline: playing solo'; setTimeout(() => { banner.hidden = true; }, 3000); });
 }
 frame();
