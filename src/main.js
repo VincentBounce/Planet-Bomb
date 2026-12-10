@@ -2,11 +2,10 @@
 // grid's lines, Space drops a bomb. The rules in game.js; here the drawing, the camera and the keys.
 import * as THREE from 'three';
 import { FLAME, FUSE, RISE, SINK, TRAVEL, makeGame } from './game.js';
-import { tangentFrame } from './hexsphere.js';
 import { button, tabs } from './ui.js';
 import { setMusic, sound } from './sound.js';
 
-const VERSION = '0.1.38';   // (the only source: set by tools/ship.sh at each commit, never by hand)
+const VERSION = '0.1.39';   // (the only source: set by tools/ship.sh at each commit, never by hand)
 const R = 100;                       // the globe's radius
 const query = new URLSearchParams(location.search);
 let F = 2 * Math.max(2, Math.round((Number(query.get('f')) || 12) / 2));   // the icosahedron's faces cut into F × F (even: the pillars need it)
@@ -33,17 +32,20 @@ camera.add(sun);
 
 // ── shapes ───────────────────────────────────────────────────
 // a cell's prism from radius r0 to r1, its rim shrunk toward its center (1: the cell's own), pushed into out (bag());
-// its texture's coordinates: the top's laid flat round its center, each side's from its edge (u) and its height (v)
+// its texture's coordinates: each side's from its edge (u) and its height (v); the top's at the sides' scale (an edge
+// across, the height up), laid along one of its edges drawn by its id (walls and crates not all turned alike)
 const bag = () => ({ pos: [], col: [], uv: [] });
 function prism(out, cell, r0, r1, color, shrink = 1) {
   const k = cell.center, rim = cell.corners.map((v) => k.clone().lerp(v, shrink).normalize());
   const top = new THREE.Color(color), side = top.clone().multiplyScalar(0.72);
-  const { east, north } = tangentFrame(k), far = 2 * rim[0].distanceTo(k);
-  const flat = (v) => [0.5 + v.clone().sub(k).dot(east) / far, 0.5 + v.clone().sub(k).dot(north) / far];
+  const j = (cell.id * 7) % rim.length, along = rim[(j + 1) % rim.length].clone().sub(rim[j]), edge = along.length();
+  along.addScaledVector(k, -along.dot(k)).normalize();
+  const across = k.clone().cross(along), up = r1 / (r1 - r0);
+  const flat = (v) => [v.clone().sub(k).dot(along) / edge, v.clone().sub(k).dot(across) * up];
   const put = (v, r, c, uv) => { out.pos.push(v.x * r, v.y * r, v.z * r); out.col.push(c.r, c.g, c.b); out.uv.push(...uv); };
   rim.forEach((v, i) => {
     const w = rim[(i + 1) % rim.length];
-    put(k, r1, top, [0.5, 0.5]); put(v, r1, top, flat(v)); put(w, r1, top, flat(w));
+    put(k, r1, top, [0, 0]); put(v, r1, top, flat(v)); put(w, r1, top, flat(w));
     put(v, r1, side, [0, 1]); put(v, r0, side, [0, 0]); put(w, r1, side, [1, 1]);
     put(w, r1, side, [1, 1]); put(v, r0, side, [0, 0]); put(w, r0, side, [1, 0]);
   });
@@ -80,6 +82,7 @@ function drawn(draw, size = 256) {
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
   t.anisotropy = 4;
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;   // (a top wider than an edge: repeated)
   return t;
 }
 // grey bricks: 4 rows of 2, every other row shifted by half a brick, in a darker mortar
