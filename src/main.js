@@ -5,7 +5,7 @@ import { FLAME, FUSE, ITEMS, RISE, SINK, TRAVEL, makeGame } from './game.js';
 import { button, tabs } from './ui.js';
 import { setMusic, sound } from './sound.js';
 
-const VERSION = '0.1.57';   // (the only source: set by tools/ship.sh at each commit, never by hand)
+const VERSION = '0.1.58';   // (the only source: set by tools/ship.sh at each commit, never by hand)
 const R = 100;                       // the globe's radius
 const query = new URLSearchParams(location.search);
 let F = 2 * Math.max(2, Math.round((Number(query.get('f')) || 12) / 2));   // the icosahedron's faces cut into F × F (even: the pillars need it)
@@ -315,42 +315,39 @@ function emit(b, dt) {
     reach[i] = end;
   });
 }
-// a blast's scorch: dark streaks burnt on the ground along each of its lines (a band half a step wide, its streaks
-// along it, a step of them to a step of band), fading
+// a blast's scorch: on each of its cells, flat on the ground, dark scratches broken at random, laid the way the blast
+// went through it (its bomb's cell: three ways crossed, a star); fading
 const SCORCH = 8;   // its seconds
-const STREAKS = drawn((g, n) => {
-  for (let k = 0; k < 14; k++) {
-    const y = n * (0.5 + 0.38 * (Math.random() + Math.random() - 1));   // (more near the middle)
-    g.strokeStyle = `rgba(40, 26, 14, ${0.35 + Math.random() * 0.5})`;
-    g.lineWidth = 2 + Math.random() * 7;
-    g.beginPath();
-    for (let x = 0; x <= n; x += 16) g.lineTo(x, y + (Math.random() - 0.5) * 6);
-    g.stroke();
+const SCRATCHES = drawn((g, n) => {
+  g.strokeStyle = 'rgba(40, 26, 14, 0.8)';
+  g.lineCap = 'round';
+  for (let k = 0; k < 16; k++) {
+    const y = n * (0.5 + 0.4 * (Math.random() + Math.random() - 1));   // (more near the middle)
+    g.lineWidth = 2 + Math.random() * 5;
+    for (let x = Math.random() * 40; x < n; x += 20 + Math.random() * 60) {
+      const run = 10 + Math.random() * 50;
+      g.beginPath(); g.moveTo(x, y); g.lineTo(x + run, y + (Math.random() - 0.5) * 4); g.stroke();
+      x += run;
+    }
   }
 });
+const SCORCHED = new THREE.MeshBasicMaterial({ map: SCRATCHES, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 });
 const scorches = [];
-function scorch(lines) {
-  const pos = [], uv = [], index = [];
-  for (const line of lines) {
-    // (each step cut in four along the sphere: a straight band from middle to middle would dip under the ground)
-    const pts = line.flatMap((p, i) => (i ? [1, 2, 3, 4].map((k) => line[i - 1].clone().lerp(p, k / 4).normalize()) : [p]));
-    const first = pos.length / 3;
-    let u = 0;
-    pts.forEach((p, i) => {
-      if (i) u += (R * p.angleTo(pts[i - 1])) / s;
-      const way = pts[Math.min(i + 1, pts.length - 1)].clone().sub(pts[Math.max(i - 1, 0)]), side = p.clone().cross(way).normalize().multiplyScalar(s * 0.28);
-      const at = p.clone().multiplyScalar(R + s * 0.01);
-      pos.push(...at.clone().add(side).toArray(), ...at.sub(side).toArray());
-      uv.push(u, 1, u, 0);
-      const k = first + 2 * i;
-      if (i) index.push(k - 2, k - 1, k, k - 1, k + 1, k);
-    });
-  }
+function scorch(b) {
+  const { cells } = game, pos = [], uv = [];
+  // (a cell's top, as the ground's, its texture a step across, along the way)
+  const lay = (cell, way) => {
+    const k = cell.center, along = way.clone().addScaledVector(k, -way.dot(k)).normalize(), across = k.clone().cross(along), shift = Math.random();
+    const put = (v) => { pos.push(...v.clone().multiplyScalar(R).toArray()); const d = v.clone().sub(k).multiplyScalar(R / s); uv.push(d.dot(along) + shift, d.dot(across) + 0.5); };
+    cell.corners.forEach((v, i) => [k, v, cell.corners[(i + 1) % cell.corners.length]].forEach(put));
+  };
+  const home = cells[b.cell];
+  [0, 1, 2].forEach((i) => lay(home, cells[home.nb[i]].center.clone().sub(home.center)));
+  for (const line of b.lines) line.forEach((id, i) => lay(cells[id], cells[id].center.clone().sub(cells[i ? line[i - 1] : b.cell].center)));
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
-  geo.setIndex(index);
-  const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ map: STREAKS, transparent: true, depthWrite: false, side: THREE.DoubleSide }));
+  const m = new THREE.Mesh(geo, SCORCHED.clone());
   world.add(m);
   scorches.push({ m, age: 0 });
 }
@@ -374,7 +371,7 @@ function boom(b) {
     return [...pts, last.clone().lerp(before, -0.45).normalize()];
   });
   emitters.set(b, { lines, reach: lines.map(() => 0) });
-  scorch(lines);
+  scorch(b);
   flash.position.copy(c.center).multiplyScalar(R + s);
   flash.distance = s * 5;
   flash.intensity = 4;
