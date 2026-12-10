@@ -16,8 +16,9 @@ export const newRoom = () => Math.random().toString(36).slice(2, 8);
 export const rooms = () => fetch(`${SERVER.replace('wss', 'https')}/rooms`).then((r) => r.json());
 
 let socket;
-// the states come 60 times a second, but unevenly (two at once, then none for a while): kept in a queue, played DELAY
-// behind the server's time, each walker's step and each bomb's fuse and slide blended between the two around it
+// the states come 60 times a second, but unevenly (two at once, then none for a while): the other walkers kept in a
+// queue, played DELAY behind the server's time, each one's step blended between the two around it; the world (bombs,
+// flames, walls, items) laid in as it comes, the freshest, for your steps foreseen on it
 const DELAY = 60;            // (ms)
 const queue = [];
 let shown = null, behind = Infinity;   // (behind: the least a state has taken to come, the server's clock apart)
@@ -48,6 +49,7 @@ export function join(f, current, board, gone) {
     if (m.pong) return void (timing.ping = Date.now() - m.pong);
     if (m.seed === undefined) {
       queue.push(m);
+      world(current(), m);
       behind = Math.min(behind, Date.now() - m.at);
       const game = current(), p = game.players[mine], q = m.players[mine];
       if (!p) return;
@@ -80,10 +82,10 @@ export function order(game, p, k) {
   send({ do: [k] });
 }
 
-// the game as it was DELAY ago: the states due laid into the page's, then the walkers and bombs blended toward the next
+// the other walkers as they were DELAY ago: the states due laid in, then blended toward the next
 export function show(game) {
   const now = Date.now() - behind - DELAY;
-  while (queue.length && queue[0].at <= now) apply(game, (shown = queue.shift()));
+  while (queue.length && queue[0].at <= now) walkers(game, (shown = queue.shift()));
   const next = queue[0];
   if (!shown || !next) return;
   const k = (now - shown.at) / (next.at - shown.at), mix = (a, b) => a + (b - a) * k;
@@ -93,17 +95,14 @@ export function show(game) {
     if (a.cell === b.cell && a.to === b.to) p.t = mix(a.t, b.t);   // (the same step)
     if (a.warp && b.warp) p.warp.t = mix(a.warp.t, b.warp.t);
   });
-  for (const a of shown.bombs) {
-    const b = next.bombs.find((x) => x.id === a.id), bomb = game.bombs.find((x) => x.id === a.id);
-    if (!b) continue;
-    bomb.t = mix(a.t, b.t);
-    if (a.slide && b.slide && a.cell === b.cell) bomb.slide.u = mix(a.slide.u, b.slide.u);
-  }
 }
 
-// a state laid into the page's game: each bomb and blast its object kept by its id (main.js draws them by it)
-function apply(game, m) {
-  m.players.forEach((q, i) => i !== mine && Object.assign(game.players[i], q, { warp: q.warp && { ...q.warp } }));   // (yours: as it comes; a warp its own: blended)
+// a state's walkers laid into the page's game (yours apart: ahead, as it comes; a warp its own: blended)
+function walkers(game, m) {
+  m.players.forEach((q, i) => i !== mine && Object.assign(game.players[i], q, { warp: q.warp && { ...q.warp } }));
+}
+// a state's world laid into the page's game: each bomb and blast its object kept by its id (main.js draws them by it)
+function world(game, m) {
   merge(game.bombs, m.bombs);
   merge(game.blasts, m.blasts);
   game.flames.clear();
@@ -114,5 +113,5 @@ function apply(game, m) {
 function merge(list, now) {
   const kept = new Map(list.map((x) => [x.id, x]));
   list.length = 0;
-  for (const x of now) list.push(Object.assign(kept.get(x.id) ?? {}, x, x.slide && { slide: { ...x.slide } }));   // (its own: blended)
+  for (const x of now) list.push(Object.assign(kept.get(x.id) ?? {}, x));
 }
