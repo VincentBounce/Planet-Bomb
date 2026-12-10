@@ -5,7 +5,7 @@ import { FLAME, FUSE, RISE, SINK, TRAVEL, makeGame } from './game.js';
 import { button, tabs } from './ui.js';
 import { setMusic, sound } from './sound.js';
 
-const VERSION = '0.1.42';   // (the only source: set by tools/ship.sh at each commit, never by hand)
+const VERSION = '0.1.43';   // (the only source: set by tools/ship.sh at each commit, never by hand)
 const R = 100;                       // the globe's radius
 const query = new URLSearchParams(location.search);
 let F = 2 * Math.max(2, Math.round((Number(query.get('f')) || 12) / 2));   // the icosahedron's faces cut into F × F (even: the pillars need it)
@@ -306,18 +306,18 @@ function boom(b) {
 }
 const flash = new THREE.PointLight(0xffb060, 0, 1, 0);   // (no fall with distance: a soft edge at its distance)
 scene.add(flash);
-// a crate blown: its planks, one off each side at a height drawn, flung out and up, spinning, falling back and fading
+// a crate blown: its planks, two off each side at heights and lengths drawn, flung out and up, spinning, falling back and fading
 const PLANK = new THREE.MeshStandardMaterial({ map: WOOD, roughness: 0.9 }), CHIP = 1.1;   // (CHIP: a plank's seconds)
 const chips = [];
 function splinter(cell) {
-  cell.corners.forEach((v, i) => {
+  cell.corners.forEach((v, i) => [0, 1].forEach((h) => {
     const w = cell.corners[(i + 1) % cell.corners.length], side = v.clone().add(w).normalize();
-    const m = new THREE.Mesh(new THREE.BoxGeometry(s * 0.12, s * 0.05, s * 0.5), PLANK);
-    stand(m, side, w.clone().sub(v), s * (0.1 + Math.random() * 0.45));
+    const m = new THREE.Mesh(new THREE.BoxGeometry(s * 0.12, s * 0.05, s * (0.3 + Math.random() * 0.25)), PLANK);
+    stand(m, side, w.clone().sub(v), s * (0.08 + h * 0.3 + Math.random() * 0.2));
     world.add(m);
     const out = side.clone().sub(cell.center).normalize();
     chips.push({ m, v: out.multiplyScalar(s * (2 + Math.random() * 2)).addScaledVector(cell.center, s * (3 + Math.random() * 2)), spin: jitter(10), age: 0 });
-  });
+  }));
 }
 function fall(dt) {
   for (const c of [...chips]) {
