@@ -75,6 +75,7 @@ export class Room {
   heard(socket, m) {
     const p = this.game?.players[this.people.get(socket)?.seat];
     if (m.new) return this.start(Number(m.new) || this.f);
+    if (m.ping) return this.send(socket, { pong: m.ping });   // (a page timing its way here and back)
     if (!p) return;
     if (m.move !== undefined) {
       if (p.to >= 0) p.next = m.move;   // (its page a moment ahead: this step's end not here yet)

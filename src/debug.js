@@ -1,6 +1,8 @@
 // The developer's tools, never published (pages.yml and tools/bundle.py leave this file out): a Debug button beside New
-// game, laying one of each item round you and a dummy, a buddy standing still, on the free cell nearest you.
-import { addBuddy, game, layItems } from './main.js';
+// game, laying one of each item round you and a dummy, a buddy standing still, on the free cell nearest you; online,
+// the way to the room and back shown, and &autoplay: a page playing by itself, a test player.
+import { addBuddy, game, layItems, query, seat, view } from './main.js';
+import { ROOM, send, timing } from './online.js';
 import { button } from './ui.js';
 
 button(document.getElementById('bar'), 'Debug', 'One of each item round you, and a dummy standing still beside you', () => {
@@ -10,3 +12,23 @@ button(document.getElementById('bar'), 'Debug', 'One of each item round you, and
   const spot = free.reduce((a, b) => (b.center.dot(mine.center) > a.center.dot(mine.center) ? b : a));
   addBuddy(game.addPlayer({ name: 'Dummy', color: 0xb8b8c8, bot: true, idle: true }, spot.id));
 });
+
+// online: the way to the room and back (ms), and the times your walker was put back where the room has it
+if (ROOM) {
+  const shown = Object.assign(document.body.appendChild(document.createElement('div')), { style: 'position:fixed;left:12px;bottom:48px;font:12px system-ui;color:#555' });
+  setInterval(() => {
+    send({ ping: Date.now() });
+    shown.textContent = `ping ${timing.ping} ms · put back ${timing.parted}`;
+  }, 1000);
+}
+
+// &autoplay: now and then a click on a free cell within a few steps that you can get to, now and then a bomb
+if (query.has('autoplay')) {
+  setInterval(() => {
+    const p = game.players[seat], { cells, wall } = game;
+    if (!p.alive) return;
+    const near = cells.filter((c) => !wall[c.id] && !c.pent && c.center.distanceTo(cells[p.cell].center) < 0.25 && game.wayTo(p, c.id) >= 0);
+    if (near.length) view.goal = near[Math.floor(Math.random() * near.length)].id;
+    if (Math.random() < 0.3) game.dropBomb(p);
+  }, 1200);
+}

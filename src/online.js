@@ -23,6 +23,8 @@ let shown = null, behind = Infinity;   // (behind: the least a state has taken t
 // taken from the server's only when they part: neither on the cells of the other's step
 export let mine = -1;
 const WHERE = ['cell', 'to', 't', 'warp', 'go', 'next'];
+// (to watch it, debug.js: the way to the room and back, in ms, and the times your walker was put back where the room has it)
+export const timing = { ping: 0, parted: 0 };
 
 // in the room of size f: board(m) for each game it starts (its f, seed, people, walls, items and your seat), gone()
 // when the server is out of reach; current(): the page's game
@@ -30,11 +32,15 @@ export function join(f, current, board, gone) {
   socket = new WebSocket(`${SERVER}/room/${ROOM}?f=${f}&name=${encodeURIComponent(NICKNAME)}`);
   socket.onmessage = (e) => {
     const m = JSON.parse(e.data);
+    if (m.pong) return void (timing.ping = Date.now() - m.pong);
     if (m.seed === undefined) {
       queue.push(m);
       behind = Math.min(behind, Date.now() - m.at);
       const p = current().players[mine], q = m.players[mine];
-      if (p && !p.warp && ![q.cell, q.to].some((c) => c >= 0 && (c === p.cell || c === p.to))) for (const k of WHERE) p[k] = structuredClone(q[k]);   // (parted)
+      if (p && !p.warp && ![q.cell, q.to].some((c) => c >= 0 && (c === p.cell || c === p.to))) {
+        for (const k of WHERE) p[k] = structuredClone(q[k]);   // (parted)
+        timing.parted++;
+      }
       return;
     }
     queue.length = 0;
