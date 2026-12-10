@@ -12,6 +12,7 @@ const LOOT = 0.3;             // the share of crates hiding an item
 // own), each as likely
 export const ITEMS = ['bomb', 'fire', 'speed', 'climb', 'slow', 'spew'];
 export const CURSE = 12;      // a curse's seconds
+const CHAIN = 0.1;            // a bomb's seconds once a blast reaches it
 const TETRA = [[1, 1, 1], [1, -1, -1], [-1, 1, -1], [-1, -1, 1]];   // the spawns: a tetrahedron's corners, far apart
 
 // a seeded random in [0, 1) (mulberry32)
@@ -86,7 +87,7 @@ export function makeGame(f, seed, people) {
     for (const c of [bomb.cell, ...lines.flat()]) {
       flames.set(c, FLAME);
       const other = bombAt(c);
-      if (other) other.t = 0;   // (blown in the same update: a chain)
+      if (other) other.t = Math.min(other.t, CHAIN);   // (a chain: blown a moment later)
       // (a crate blown burns, still a wall, till its flame is out: none walks into a blast through it)
       if (wall[c] === 'crate') wall[c] = 'burning';
       else if (!wall[c]) item[c] = null;
