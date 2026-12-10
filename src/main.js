@@ -5,7 +5,7 @@ import { FLAME, FUSE, ITEMS, RISE, SINK, TRAVEL, makeGame } from './game.js';
 import { button, tabs } from './ui.js';
 import { setMusic, sound } from './sound.js';
 
-const VERSION = '0.1.59';   // (the only source: set by tools/ship.sh at each commit, never by hand)
+const VERSION = '0.1.60';   // (the only source: set by tools/ship.sh at each commit, never by hand)
 const R = 100;                       // the globe's radius
 const query = new URLSearchParams(location.search);
 let F = 2 * Math.max(2, Math.round((Number(query.get('f')) || 12) / 2));   // the icosahedron's faces cut into F × F (even: the pillars need it)
@@ -167,7 +167,7 @@ function pipeMesh(s) {
   g.add(tube(s * 0.37, s * 0.02, s * PIPE, new THREE.MeshBasicMaterial({ color: 0x0d2a12 })), shadow(s * 0.5));
   return g;
 }
-const BALL = 0.46;   // a bomb's radius, in steps (an item's bubble as big)
+const BALL = 0.52;   // a bomb's radius, in steps (an item's bubble as big)
 function bombMesh(s) {
   const g = new THREE.Group(), body = ball(s * BALL, mat(0x262338, { roughness: 0.25, metalness: 0.2 }), 0, s * (BALL + 0.03), 0);
   const fuse = new THREE.Mesh(new THREE.CylinderGeometry(s * 0.05, s * 0.05, s * 0.18), mat(0xb08a5a));
