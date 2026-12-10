@@ -6,7 +6,7 @@ import { button, tabs } from './ui.js';
 import { setMusic, sound } from './sound.js';
 import { NICKNAME, ROOM, join, mine, newRoom, order, send, show } from './online.js';
 
-const VERSION = '0.1.137';   // (the only source: set by tools/ship.sh at each commit, never by hand)
+const VERSION = '0.1.138';   // (the only source: set by tools/ship.sh at each commit, never by hand)
 const R = 100;                       // the globe's radius
 export const query = new URLSearchParams(location.search);   // (the link as opened: newGame rewrites it; debug.js reads it)
 let F = 2 * Math.max(2, Math.round((Number(query.get('f')) || 12) / 2));   // the icosahedron's faces cut into F × F (even: the pillars need it)
@@ -716,8 +716,11 @@ let aim = { move: -1, bomb: false };
 function roomGame(m) {
   F = m.f;
   seat = Math.max(0, m.seat);   // (a room full: you watch the first seat)
+  const first = hud.hidden;
   newGame(m.seed, m.people, m);
   m.players.forEach((q, i) => Object.assign(game.players[i], q));
+  hud.hidden = false;
+  if (first) camera.position.copy(game.cells[game.players[seat].cell].center.clone().multiplyScalar(R * 3));   // (from above your seat, not swept round from another)
   game.move = (p, c) => { aim.move = c; };
   game.dropBomb = () => { aim.bomb = true; };
 }
@@ -916,6 +919,11 @@ function layout() {
 addEventListener('resize', layout);
 layout();
 newGame(Number(query.get('seed')) || Math.floor(Math.random() * 1e6));
-if (ROOM) join(F, () => game, roomGame, () => { banner.textContent = 'The room is out of reach: reload the page'; banner.hidden = false; });
 camera.position.copy(buddies[seat].g.position.clone().normalize().multiplyScalar(R * 3));
+// (online: this first game unseen, the room's own drawn once it comes, you in your seat)
+if (ROOM) {
+  world.visible = false;
+  hud.hidden = true;
+  join(F, () => game, roomGame, () => { banner.textContent = 'The room is out of reach: reload the page'; banner.hidden = false; });
+}
 frame();
