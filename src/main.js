@@ -5,7 +5,7 @@ import { FLAME, FUSE, ITEMS, RISE, SINK, TRAVEL, makeGame } from './game.js';
 import { button, tabs } from './ui.js';
 import { setMusic, sound } from './sound.js';
 
-const VERSION = '0.1.64';   // (the only source: set by tools/ship.sh at each commit, never by hand)
+const VERSION = '0.1.65';   // (the only source: set by tools/ship.sh at each commit, never by hand)
 const R = 100;                       // the globe's radius
 const query = new URLSearchParams(location.search);
 let F = 2 * Math.max(2, Math.round((Number(query.get('f')) || 12) / 2));   // the icosahedron's faces cut into F × F (even: the pillars need it)
@@ -636,7 +636,7 @@ function frame() {
     } else {
       if (p.to >= 0) b.face.copy(cells[p.to].center).sub(cells[p.cell].center);
       pos.copy(cells[p.cell].center);
-      if (p.to >= 0) { pos.lerp(cells[p.to].center, p.t); lift += (height(p.to) - lift) * p.t; }
+      if (p.to >= 0) { pos.lerp(cells[p.to].center, p.t); lift += (height(p.to) - lift) * THREE.MathUtils.smoothstep(p.t, 0.4, 0.6); }   // (up or down at the cells' edge: steep)
     }
     stand(b.g, pos, b.face, lift);
     b.g.scale.set(1, tall, 1);
