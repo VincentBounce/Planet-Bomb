@@ -5,7 +5,7 @@ import { CURSES, FLAME, FUSE, ITEMS, RISE, SINK, TRAVEL, makeGame } from './game
 import { button, tabs } from './ui.js';
 import { setMusic, sound } from './sound.js';
 
-const VERSION = '0.1.89';   // (the only source: set by tools/ship.sh at each commit, never by hand)
+const VERSION = '0.1.90';   // (the only source: set by tools/ship.sh at each commit, never by hand)
 const R = 100;                       // the globe's radius
 const query = new URLSearchParams(location.search);
 let F = 2 * Math.max(2, Math.round((Number(query.get('f')) || 12) / 2));   // the icosahedron's faces cut into F × F (even: the pillars need it)
@@ -640,14 +640,16 @@ function think(p) {
     p.go = 1;
     return;
   }
-  const { cells } = game, onWay = (c) => view.fwd.clone().multiplyScalar(y).addScaledVector(view.fwd.clone().cross(c).normalize(), x).normalize();
+  const { cells } = game, here = cells[p.cell].center, right = view.fwd.clone().cross(here).normalize();
+  const way = view.fwd.clone().multiplyScalar(y).addScaledVector(right, x).normalize();
   if (p.to >= 0) {
-    const from = cells[p.cell].center, along = cells[p.to].center.clone().sub(from).normalize().dot(onWay(from));
-    // (a way not straight on, past the step's middle: on the cell entered, turning from it at once)
-    if ((x || y) && along < 0.9 && p.t >= 0.5) game.cut(p);
-    if (p.to >= 0) { p.go = !x && !y ? 0 : along > 0.3 ? 1 : along < -0.3 ? -1 : p.t >= 0.5 ? 1 : -1; return; }
+    // (a way across the step: to the nearer end if a way out leads on from it, else back or on to the other one)
+    const along = cells[p.to].center.clone().sub(here).normalize().dot(way), near = p.t >= 0.5 ? p.to : p.cell;
+    const exits = (c) => cells[c].nb.some((n) => game.canStep(p, n) && cells[n].center.clone().sub(cells[c].center).normalize().dot(way) > 0.45);
+    const end = along > 0.3 ? p.to : along < -0.3 ? p.cell : exits(near) || !exits(near === p.to ? p.cell : p.to) ? near : near === p.to ? p.cell : p.to;
+    p.go = !x && !y ? 0 : end === p.to ? 1 : -1;
+    return;
   }
-  const here = cells[p.cell].center, way = onWay(here);
   if (!x && !y) { view.line = null; return; }
   if (view.line?.key !== `${x},${y}`) view.line = { key: `${x},${y}`, axis: here.clone().cross(way).normalize(), from: -1, run: 0 };
   // (the way ahead walled: the free neighbour nearest it within 60°, a slide round the wall)
@@ -759,11 +761,7 @@ function frame() {
       pos.copy(cells[p.cell].center);
       if (p.to >= 0) { pos.lerp(cells[p.to].center, p.t); lift += (height(p.to) - lift) * THREE.MathUtils.smoothstep(p.t, 0.4, 0.6); }   // (up or down at the cells' edge: steep)
     }
-    // (a cut, the place jumping on by less than a step: the jump drawn away in a few hundredths of a second)
-    const at = pos.clone().normalize(), jump = b.was ? b.was.angleTo(at) : 0;
-    b.ease = jump > 0.2 * (s / R) && jump < s / R ? b.was.clone().sub(at) : b.ease?.multiplyScalar(Math.exp(-dt * 25));
-    b.was = at;
-    stand(b.g, at.clone().add(b.ease ?? new THREE.Vector3()), b.face, lift);
+    stand(b.g, pos, b.face, lift);
     b.g.scale.set(1, tall, 1);
     // (legs swung while it steps, at rest standing straight)
     b.stride = p.to >= 0 && (p.bot || p.go) ? b.stride + dt * 14 * p.speed : 0;

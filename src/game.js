@@ -226,10 +226,5 @@ export function makeGame(f, seed, people) {
   // (else it would warp on the way): itself there, -1 when there is none
   const wayTo = (p, goal) => firstStep(p.cell, (c) => c === goal, (c) => canStep(p, c) && (!cells[c].pent || c === goal));
 
-  // past a step's middle into a cell, p stands there: it may turn on from it at once (not into a pipe: entering one warps)
-  function cut(p) {
-    if (p.to >= 0 && p.t >= 0.5 && !cells[p.to].pent) { p.cell = p.to; p.to = -1; p.t = 0; }
-  }
-
-  return { cells, wall, item, bombs, flames, blasts, players, at, ahead, canStep, move, cut, dropBomb, wayTo, update };
+  return { cells, wall, item, bombs, flames, blasts, players, at, ahead, canStep, move, dropBomb, wayTo, update };
 }
