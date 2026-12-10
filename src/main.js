@@ -6,7 +6,7 @@ import { button, tabs } from './ui.js';
 import { setMusic, sound } from './sound.js';
 import { NICKNAME, ROOM, join, mine, newRoom, order, send, show } from './online.js';
 
-const VERSION = '0.1.143';   // (the only source: set by tools/ship.sh at each commit, never by hand)
+const VERSION = '0.1.144';   // (the only source: set by tools/ship.sh at each commit, never by hand)
 const R = 100;                       // the globe's radius
 export const query = new URLSearchParams(location.search);   // (the link as opened: newGame rewrites it; debug.js reads it)
 let F = 2 * Math.max(2, Math.round((Number(query.get('f')) || 12) / 2));   // the icosahedron's faces cut into F × F (even: the pillars need it)
@@ -702,9 +702,11 @@ function think(p) {
     }
     if (best >= 0) break;
   }
-  // (two steps or more straight on with the same keys: straight on still, while it is free)
+  // (two steps or more straight on with the same keys: straight on still, while it is free and still goes the keys' way
+  // as a step going on must, above: the grid's line drifts off it, and a step across it would turn back, again and again)
   const on = view.line.from >= 0 ? game.ahead(view.line.from, p.cell) : -1;
-  if (view.line.run >= 2 && on >= 0 && game.canStep(p, on) && !cells[best]?.pent) best = on;
+  const onward = on >= 0 && cells[on].center.clone().sub(here).normalize().dot(way) > 0.3;
+  if (view.line.run >= 2 && onward && game.canStep(p, on) && !cells[best]?.pent) best = on;
   if (best < 0) return;
   view.line.run = best === on ? view.line.run + 1 : 1;
   view.line.from = p.cell;
