@@ -6,7 +6,7 @@ import { button, tabs } from './ui.js';
 import { setMusic, sound } from './sound.js';
 import { NICKNAME, ROOM, join, mine, newRoom, order, rooms, send, show } from './online.js';
 
-const VERSION = '0.1.163';   // (the only source: set by tools/ship.sh at each commit, never by hand)
+const VERSION = '0.1.164';   // (the only source: set by tools/ship.sh at each commit, never by hand)
 const R = 100;                       // the globe's radius
 export const query = new URLSearchParams(location.search);   // (the link as opened: newGame rewrites it; debug.js reads it)
 let F = 2 * Math.max(2, Math.round((Number(query.get('f')) || 12) / 2));   // the icosahedron's faces cut into F × F (even: the pillars need it)
@@ -837,6 +837,15 @@ function showHud() {
   }
 }
 
+// the camera at cam, ahead the way fwd: toward the planet's middle, the side ahead square to it, and the angle from the
+// first to the ray grazing the planet ahead, its pillars' tops (its top edge on screen); with a look, the angle from
+// that ray down to it
+function edge(cam, fwd, look) {
+  const toward = cam.clone().negate().normalize(), side = fwd.clone().addScaledVector(toward, -fwd.dot(toward)).normalize();
+  const grazing = Math.asin(Math.min(1, (R + s * WALL) / cam.length()));
+  return look ? grazing - Math.atan2(look.dot(side), look.dot(toward)) : { toward, side, grazing };
+}
+
 // ── each frame: the game, then what it keeps drawn ───────────
 const pos = new THREE.Vector3(), clock = new THREE.Clock();
 function frame() {
@@ -975,7 +984,11 @@ function frame() {
   camera.up.copy(me);
   const shake = new THREE.Vector3().randomDirection().multiplyScalar(s * 0.35 * view.shake);
   view.shake *= Math.exp(-dt * 7);
-  camera.lookAt(me.clone().multiplyScalar(R).addScaledVector(view.fwd, s * 1.2).add(shake));
+  // (its tilt: the planet's top edge kept on screen where it stands at ×1, whatever the zoom: the look, the ray grazing
+  // the planet ahead turned down by the angle it is turned at ×1, up 13 steps, back 9, looking 1.2 ahead)
+  const one = new THREE.Vector3(0, R + s * 13, -s * 9), down = edge(one, new THREE.Vector3(0, 0, 1), new THREE.Vector3(0, R, s * 1.2).sub(one));
+  const { toward, side, grazing } = edge(camera.position, view.fwd), a = grazing - down;
+  camera.lookAt(toward.multiplyScalar(Math.cos(a)).addScaledVector(side, Math.sin(a)).multiplyScalar(R).add(camera.position).add(shake));
   const you0 = game.players[seat];   // (an item you picked up: a sound, sour for a curse)
   if (you0.picked) { sound[CURSES.includes(you0.picked) ? 'curse' : 'pickup'](); you0.picked = null; }
   showHud();
