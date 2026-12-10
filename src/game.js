@@ -58,6 +58,9 @@ export function makeGame(f, seed, people) {
   const at = (p) => (p.to >= 0 && p.t >= 0.5 ? p.to : p.cell);
   const bombAt = (c) => bombs.find((b) => b.cell === c);
   const canEnter = (c) => !wall[c] && !bombAt(c);
+  // (up on a pipe or a crate, a walker steps on to the crates beside it, as long as it stays up; down, back to the ground)
+  const high = (p) => cells[p.cell].pent || wall[p.cell] === 'crate';
+  const canStep = (p, c) => canEnter(c) || (high(p) && wall[c] === 'crate');
   // the cell after b on the straight line from a: through the edge facing the one a came in by (a pentagon: none)
   function ahead(a, b) {
     const c = cells[b];
@@ -88,11 +91,11 @@ export function makeGame(f, seed, people) {
   }
 
   function move(p, c) {
-    if (p.alive && p.to < 0 && cells[p.cell].nb.includes(c) && canEnter(c)) { p.to = c; p.t = 0; }
+    if (p.alive && p.to < 0 && cells[p.cell].nb.includes(c) && canStep(p, c)) { p.to = c; p.t = 0; }
   }
   function dropBomb(p) {
     const c = at(p);
-    if (p.alive && !bombAt(c) && bombs.filter((b) => b.owner === p.id).length < p.bombs) bombs.push({ cell: c, t: FUSE, fire: p.fire, owner: p.id });
+    if (p.alive && !wall[c] && !bombAt(c) && bombs.filter((b) => b.owner === p.id).length < p.bombs) bombs.push({ cell: c, t: FUSE, fire: p.fire, owner: p.id });   // (none on a crate)
   }
   function pickUp(p) {
     const it = item[p.cell];
@@ -185,5 +188,5 @@ export function makeGame(f, seed, people) {
     }
   }
 
-  return { cells, wall, item, bombs, flames, blasts, players, at, ahead, canEnter, move, dropBomb, update };
+  return { cells, wall, item, bombs, flames, blasts, players, at, ahead, canStep, move, dropBomb, update };
 }

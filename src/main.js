@@ -5,7 +5,7 @@ import { FLAME, FUSE, RISE, SINK, TRAVEL, makeGame } from './game.js';
 import { button, tabs } from './ui.js';
 import { setMusic, sound } from './sound.js';
 
-const VERSION = '0.1.50';   // (the only source: set by tools/ship.sh at each commit, never by hand)
+const VERSION = '0.1.51';   // (the only source: set by tools/ship.sh at each commit, never by hand)
 const R = 100;                       // the globe's radius
 const query = new URLSearchParams(location.search);
 let F = 2 * Math.max(2, Math.round((Number(query.get('f')) || 12) / 2));   // the icosahedron's faces cut into F × F (even: the pillars need it)
@@ -156,7 +156,7 @@ function buddy(color, s) {
   return g;
 }
 // a pipe, on a pentagon: a green tube, its wider rim, its dark mouth at PIPE steps high (a buddy stands on it)
-const PIPE = 0.65;
+const PIPE = 0.65, LID = 0.62;   // (LID: a crate's top, in steps)
 function pipeMesh(s) {
   const g = new THREE.Group(), green = mat(0x34b04a, { roughness: 0.35 }), tube = (r, h, y, m) => {
     const t = new THREE.Mesh(new THREE.CylinderGeometry(r, r, h, 28), m);
@@ -360,8 +360,8 @@ function newGame(seed) {
   for (const c of cells) {
     if (wall[c.id] !== 'crate') continue;
     const out = bag(), cap = bag();
-    prism(out, c, R, R + s * 0.62, 0xffffff);
-    rimmed(cap, c, R + s * 0.62, 0x5a3a1c, 0x8a5a2b);   // (a crate's darker rim)
+    prism(out, c, R, R + s * LID, 0xffffff);
+    rimmed(cap, c, R + s * LID, 0x5a3a1c, 0x8a5a2b);   // (a crate's darker rim)
     crates.set(c.id, meshOf(out, CRATE).add(meshOf(cap, SOLID)));
     world.add(crates.get(c.id));
   }
@@ -413,13 +413,13 @@ function think(p) {
   for (const least of [0.7, 0.45]) {
     for (const n of cells[p.cell].nb) {
       const c = cells[n].center, along = c.clone().sub(here).normalize().dot(way), o = Math.abs(c.dot(view.line.axis)) - along * 1e-3 - (cells[n].pent ? 1 : 0);   // (a pipe within 60°: taken)
-      if (along > (cells[n].pent ? 0.45 : least) && game.canEnter(n) && o < off) { best = n; off = o; }
+      if (along > (cells[n].pent ? 0.45 : least) && game.canStep(p, n) && o < off) { best = n; off = o; }
     }
     if (best >= 0) break;
   }
   // (two steps or more straight on with the same keys: straight on still, while it is free)
   const on = view.line.from >= 0 ? game.ahead(view.line.from, p.cell) : -1;
-  if (view.line.run >= 2 && on >= 0 && game.canEnter(on) && !cells[best]?.pent) best = on;
+  if (view.line.run >= 2 && on >= 0 && game.canStep(p, on) && !cells[best]?.pent) best = on;
   if (best < 0) return;
   view.line.run = best === on ? view.line.run + 1 : 1;
   view.line.from = p.cell;
@@ -492,7 +492,7 @@ function frame() {
   flash.intensity *= Math.exp(-dt * 7);
   // the buddies: between the cells of their step, facing it, up on a pipe's mouth where there is one; through a pipe,
   // squashed sinking into it, hidden across, stretched springing out of the other; one blown spins and shrinks away
-  const height = (c) => (cells[c].pent ? s * PIPE : 0);
+  const height = (c) => (cells[c].pent ? s * PIPE : wall[c] === 'crate' ? s * LID : 0);   // (a pipe's mouth, a crate's top: stood on)
   game.players.forEach((p, i) => {
     const b = buddies[i], w = p.warp?.t;
     if (p.warp && !b.warping) sound.warp(i ? nearness(cells[p.cell], 14) : 1, SINK + TRAVEL);
