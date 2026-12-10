@@ -1,5 +1,5 @@
 // The developer's tools, never published (pages.yml and tools/bundle.py leave this file out), in a frame of their own
-// right of the keys': Items, one of each item round you and a dummy, a buddy standing still, on the free cell nearest
+// right of the keys', hidden till G: Items, one of each item round you and a dummy, a buddy standing still, on the free cell nearest
 // you; Empty, Walls only, Walls + Pipes, a board bared (solo); You or AI, your seat played by you or by this page (a test player); online, the way to the room and back, the
 // put backs, Copy.
 import { addBuddy, drawBoard, game, layItems, newGame, query, seat, view } from './main.js';
@@ -10,6 +10,9 @@ import { button, tabs } from './ui.js';
 const frame = Object.assign(document.createElement('div'), { className: 'panel' });
 const row = Object.assign(frame.appendChild(document.createElement('div')), { style: 'display:flex;gap:8px' });
 document.getElementById('panels').appendChild(frame);
+// (hidden at first, shown and hidden again by G)
+frame.hidden = true;
+addEventListener('keydown', (e) => { if (e.code === 'KeyG') frame.hidden = !frame.hidden; });
 
 button(row, 'Items', 'One of each item round you, and a dummy standing still beside you', () => {
   layItems();
