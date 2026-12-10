@@ -5,7 +5,7 @@ import { CURSES, FLAME, FUSE, ITEMS, RISE, SINK, TRAVEL, makeGame } from './game
 import { button, tabs } from './ui.js';
 import { setMusic, sound } from './sound.js';
 
-const VERSION = '0.1.97';   // (the only source: set by tools/ship.sh at each commit, never by hand)
+const VERSION = '0.1.98';   // (the only source: set by tools/ship.sh at each commit, never by hand)
 const R = 100;                       // the globe's radius
 const query = new URLSearchParams(location.search);
 let F = 2 * Math.max(2, Math.round((Number(query.get('f')) || 12) / 2));   // the icosahedron's faces cut into F × F (even: the pillars need it)
@@ -265,7 +265,7 @@ function rod(s, a, b, r, material) {
   return m;
 }
 // each item's token, about a third of a step high, its middle at 0, as the HUD shows it: a little bomb 💣 (one more),
-// a flame 🔥 (a longer blast), a sneaker 👟 (faster), a ladder 🪜 (crates climbed), a glove 🥊 (bombs pushed); the curses: a snail 🐌 (slower), the
+// a flame 🔥 (a longer blast), a rabbit 🐇 (faster), a ladder 🪜 (crates climbed), a glove 🥊 (bombs pushed); the curses: a snail 🐌 (slower), the
 // bomb sick 💩 (bombs dropped on their own), the flame sick 🤏 (blasts of one cell)
 const TOKEN = {
   // (a dark ball 0.15 high round its middle, a short collar on its top, the fuse out of it, bending over to the side;
@@ -280,14 +280,19 @@ const TOKEN = {
     return g;
   },
   fire: flame,
-  // (a white sole, a blue upper and toe, white laces, three speed lines behind)
+  // (a white rabbit sitting, facing +x: a round body, a head, two long ears pink inside, black eyes, a pink nose, a
+  // fluffy tail)
   speed(s) {
-    const g = new THREE.Group(), blue = mat(0x2f6fe0), white = mat(0xffffff);
-    const box = (w, h, d, m, x, y) => { const b = new THREE.Mesh(new THREE.BoxGeometry(s * w, s * h, s * d), m); b.position.set(s * x, s * y, 0); return b; };
-    const toe = ball(s * 0.07, blue, s * 0.07, -s * 0.04, 0);
-    toe.scale.set(1.4, 0.8, 0.85);
-    g.add(box(0.3, 0.045, 0.13, white, 0, -0.1), box(0.17, 0.13, 0.12, blue, -0.05, -0.02), toe, box(0.05, 0.012, 0.13, white, 0.01, 0.025), box(0.05, 0.012, 0.13, white, 0.05, 0.005));
-    for (const [y, l] of [[-0.06, 0.12], [0, 0.17], [0.06, 0.1]]) g.add(rod(s, [-0.17, y, 0], [-0.17 - l, y, 0], 0.012, glow(0x9fe8ff)));
+    const g = new THREE.Group(), fur = mat(0xf7f4ef, { roughness: 0.9 }), pink = mat(0xff9fb5), ink = mat(0x1d1b2e, { roughness: 0.2 });
+    const body = ball(s * 0.12, fur, -s * 0.03, -s * 0.08, 0), head = ball(s * 0.085, fur, s * 0.08, s * 0.03, 0);
+    body.scale.set(1.15, 0.95, 0.95);
+    g.add(body, head, ball(s * 0.045, fur, -s * 0.15, -s * 0.06, 0), ball(s * 0.015, pink, s * 0.165, s * 0.025, 0));
+    for (const z of [-1, 1]) {
+      const ear = ball(s * 0.035, fur, s * 0.06, s * 0.16, z * s * 0.035), inner = ball(s * 0.022, pink, s * 0.07, s * 0.16, z * s * 0.035);
+      ear.scale.set(0.9, 3, 0.6); inner.scale.set(0.6, 2.6, 0.5);
+      ear.rotation.z = inner.rotation.z = -0.25;
+      g.add(ear, inner, ball(s * 0.016, ink, s * 0.14, s * 0.05, z * s * 0.045));
+    }
     return g;
   },
   // (a red fist, its thumb, a white cuff)
@@ -685,7 +690,7 @@ const hex = (c) => '#' + c.toString(16).padStart(6, '0');
 let hudText = '';
 function showHud() {
   const text = game.players.map((p) => `<div class="row${p.alive ? '' : ' out'}"><i style="background:${hex(p.color)}"></i>${p.name}`
-    + `<span>💣${p.bombs} 🔥${p.fire} 👟${p.speed}${p.climb > 0 ? ` 🪜${Math.ceil(p.climb)}` : ''}${p.punch > 0 ? ` 🥊${Math.ceil(p.punch)}` : ''}${p.curse ? ` ${CURSE_ICON[p.curse.kind]}${Math.ceil(p.curse.t)}` : ''}</span></div>`).join('');
+    + `<span>💣${p.bombs} 🔥${p.fire} 🐇${p.speed}${p.climb > 0 ? ` 🪜${Math.ceil(p.climb)}` : ''}${p.punch > 0 ? ` 🥊${Math.ceil(p.punch)}` : ''}${p.curse ? ` ${CURSE_ICON[p.curse.kind]}${Math.ceil(p.curse.t)}` : ''}</span></div>`).join('');
   if (text !== hudText) hud.innerHTML = hudText = text;
   const zoom = `×${(1 / view.zoom).toFixed(1)}`;   // (closer: more)
   if (zoomText.textContent !== zoom) zoomText.textContent = zoom;
