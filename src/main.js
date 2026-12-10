@@ -5,15 +5,15 @@ import { CURSES, FLAME, FUSE, ITEMS, RISE, SINK, TRAVEL, makeGame } from './game
 import { button, tabs } from './ui.js';
 import { setMusic, sound } from './sound.js';
 
-const VERSION = '0.1.75';   // (the only source: set by tools/ship.sh at each commit, never by hand)
+const VERSION = '0.1.76';   // (the only source: set by tools/ship.sh at each commit, never by hand)
 const R = 100;                       // the globe's radius
 const query = new URLSearchParams(location.search);
 let F = 2 * Math.max(2, Math.round((Number(query.get('f')) || 12) / 2));   // the icosahedron's faces cut into F × F (even: the pillars need it)
 const PEOPLE = [
-  { name: 'You', color: 0xff6f91, bot: false },
-  { name: 'Blue', color: 0x4fb3ff, bot: true },
-  { name: 'Green', color: 0x7ccf6a, bot: true },
-  { name: 'Yellow', color: 0xffc94a, bot: true },
+  { name: 'You', color: 0xff2d6f, bot: false },
+  { name: 'Blue', color: 0x1e8fff, bot: true },
+  { name: 'Green', color: 0x2fd14a, bot: true },
+  { name: 'Yellow', color: 0xffb400, bot: true },
 ];
 // the items' bubbles: the bonuses bright, the curses dark red
 const ITEM_COLOR = { bomb: 0x6a5cff, fire: 0xff7a2a, speed: 0x2ad4e8, climb: 0x5cc95a, slow: 0x6a2238, spew: 0x6a2238, short: 0x6a2238 };
@@ -131,7 +131,7 @@ const shadow = (r) => {
 const LEG = 0.3;   // a leg's length, in steps
 const BUDDY = 1.3;   // a buddy's size, as drawn below at 1: 0.85 step wide, 1.28 high (sprout's tip)
 function buddy(color, s) {
-  const g = new THREE.Group(), top = new THREE.Group(), body = ball(s * 0.34, mat(color), 0, s * 0.38, 0);
+  const g = new THREE.Group(), top = new THREE.Group(), body = ball(s * 0.34, mat(color, { emissive: color, emissiveIntensity: 0.18 }), 0, s * 0.38, 0);   // (a little glow: its colour bright)
   body.scale.set(1, 0.92, 1);
   const ink = mat(0x1d1b2e, { roughness: 0.2 }), white = mat(0xffffff), dark = mat(new THREE.Color(color).multiplyScalar(0.7));
   const legs = [-1, 1].map((x) => {
