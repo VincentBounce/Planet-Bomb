@@ -174,8 +174,9 @@ export function makeGame(f, seed, people) {
       if (!p.bot) think(p, dt);
       // a step goes on (go 1), stops (0) or turns back to its cell (−1): a human's as its keys say, a bot's always on
       if (p.to >= 0 && (p.t += ((p.bot ? 1 : p.go) * dt * p.speed) / STEP) >= 1) {
+        const by = p.cell;
         p.cell = p.to; p.to = -1; p.t = 0;
-        if (twin.has(p.cell)) { p.warp = { from: p.cell, t: 0 }; p.cell = twin.get(p.cell); }   // (into a pipe: a warp)
+        if (twin.has(p.cell)) { p.warp = { from: p.cell, by, t: 0 }; p.cell = twin.get(p.cell); }   // (into a pipe from the cell by: a warp)
         pickUp(p);
       }
       else if (p.to >= 0 && p.t <= 0) { p.to = -1; p.t = 0; }

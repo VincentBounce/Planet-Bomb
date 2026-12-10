@@ -6,7 +6,7 @@ import { tangentFrame } from './hexsphere.js';
 import { button, tabs } from './ui.js';
 import { setMusic, sound } from './sound.js';
 
-const VERSION = '0.1.35';   // (the only source: set by tools/ship.sh at each commit, never by hand)
+const VERSION = '0.1.36';   // (the only source: set by tools/ship.sh at each commit, never by hand)
 const R = 100;                       // the globe's radius
 const query = new URLSearchParams(location.search);
 let F = 2 * Math.max(2, Math.round((Number(query.get('f')) || 12) / 2));   // the icosahedron's faces cut into F × F (even: the pillars need it)
@@ -496,15 +496,19 @@ function frame() {
     }
   });
   // the camera: behind and above you, its forward carried along the sphere (kept a tangent where you stand); while you
-  // warp across, flown over the planet on the great circle ahead of you, from your pipe to the other, higher midway
+  // warp across, the planet turned half round under it, about the axis square to your way in (from the cell you came by
+  // to the pipe), the camera's forward turned with it; higher midway
   const you = game.players[0], across = you.warp && you.warp.t >= SINK ? Math.min(1, (you.warp.t - SINK) / TRAVEL) : -1;
-  if (you.warp && !view.warp) view.warp = { from: cells[you.warp.from].center.clone(), fwd: view.fwd.clone() };
+  if (you.warp && !view.warp) {
+    const from = cells[you.warp.from].center.clone(), way = from.clone().sub(cells[you.warp.by].center);
+    view.warp = { from, axis: from.clone().cross(way).normalize(), fwd: view.fwd.clone() };
+  }
   if (!you.warp) view.warp = null;
   let me = buddies[0].g.position.clone().normalize();
   if (across >= 0) {
-    const a = Math.PI * (0.5 - 0.5 * Math.cos(Math.PI * across)), { from, fwd } = view.warp;
-    me = from.clone().multiplyScalar(Math.cos(a)).addScaledVector(fwd, Math.sin(a));
-    view.fwd.copy(fwd).multiplyScalar(Math.cos(a)).addScaledVector(from, -Math.sin(a));
+    const a = Math.PI * (0.5 - 0.5 * Math.cos(Math.PI * across)), { from, axis, fwd } = view.warp;
+    me = from.clone().applyAxisAngle(axis, a);
+    view.fwd.copy(fwd).applyAxisAngle(axis, a);
   }
   view.fwd.addScaledVector(me, -view.fwd.dot(me)).normalize();
   const up = across >= 0 ? s * 12 * Math.sin(Math.PI * across) : 0;
