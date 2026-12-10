@@ -5,6 +5,11 @@ keys), `src/game.js` (the rules), `src/hexsphere.js` (the sphere, from Tiny Eart
 made by code), `src/ui.js` (the components: tab group, button). Published on GitHub Pages at each push to main
 (`.github/workflows/pages.yml`): https://vincentbounce.github.io/Planet-Bomb/
 
+## Links
+`?f=` the size (the icosahedron's faces cut into f × f, even: Tiny 4 … Huge 18; Large 12 by default), `?seed=` the
+board (crates and items), `&items`: one of each item laid straight ahead of you, to look at them. A case shown to the
+user comes with its link: http://localhost:8360/?f=8&seed=7
+
 ## Local server
 `tools/serve.py` on port 8360 (no cache: a reload gets every module as it is), started by `preview_start` with its
 `.claude/launch.json` entry `planet-bomb`. Branches kept apart run from worktrees in `.claude/worktrees/` on 8361, 8362.
