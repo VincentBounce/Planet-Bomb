@@ -50,8 +50,8 @@ export function join(f, current, board, gone) {
   function heard(e) {
     const m = JSON.parse(e.data);
     if (m.pong) return void (timing.ping = Date.now() - m.pong);
-    if (m.host) return void (room.host = true);   // (the host gone: this page the next)
-    if (m.size !== undefined && m.seed === undefined) return void (room.size = m.size);
+    if (m.seed === undefined && m.host) return void (room.host = true);   // (the host gone: this page the next; a board tells it too)
+    if (m.seed === undefined && m.size !== undefined) return void (room.size = m.size);
     if (m.seed === undefined) {
       queue.push(m);
       world(current(), m);
