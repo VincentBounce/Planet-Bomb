@@ -1,5 +1,5 @@
 // The developer's tools, never published (pages.yml and tools/bundle.py leave this file out), in a frame of their own
-// right of the keys': Debug, one of each item round you and a dummy, a buddy standing still, on the free cell nearest
+// right of the keys': Items, one of each item round you and a dummy, a buddy standing still, on the free cell nearest
 // you; Empty, the planet bare (solo); You or AI, your seat played by you or by this page (a test player); online, the way to the room and back, the
 // put backs, Copy.
 import { addBuddy, drawBoard, game, layItems, query, seat, view } from './main.js';
@@ -11,7 +11,7 @@ const frame = Object.assign(document.createElement('div'), { className: 'panel' 
 const row = Object.assign(frame.appendChild(document.createElement('div')), { style: 'display:flex;gap:8px' });
 document.getElementById('panels').appendChild(frame);
 
-button(row, 'Debug', 'One of each item round you, and a dummy standing still beside you', () => {
+button(row, 'Items', 'One of each item round you, and a dummy standing still beside you', () => {
   layItems();
   const { cells, wall, item, players } = game, mine = cells[players[0].cell];
   const free = cells.filter((c) => !wall[c.id] && !c.pent && !item[c.id] && !players.some((p) => p.alive && p.cell === c.id));
