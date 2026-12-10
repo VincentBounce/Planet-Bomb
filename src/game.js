@@ -9,10 +9,12 @@ const STEP = 0.2;             // a step's seconds at speed 1
 const CRATES = 0.6;           // the share of free cells under a crate
 const LOOT = 0.3;             // the share of crates hiding an item
 // the items: bonuses (one more bomb, a longer blast, faster, bombs pushed; for a while, crates climbed, blasts harmless;
-// a curse cured) and curses
-// (slower, bombs dropped on their own, blasts of one cell), each as likely
+// a curse cured) and curses (slower, bombs dropped on their own, blasts of one cell)
 export const CURSES = ['slow', 'spew', 'short'];
 export const ITEMS = ['bomb', 'fire', 'speed', 'climb', 'punch', 'shield', 'cure', ...CURSES];
+// the odds of a crate's item, out of 12: one more bomb and a longer blast 2 in 3 between them, faster, bombs pushed,
+// crates climbed and blasts harmless 1 in 3; a curse cured and the curses none for now
+const ODDS = { bomb: 4, fire: 4, speed: 1, punch: 1, climb: 1, shield: 1 };
 const LASTS = 12;             // a curse's seconds, or a power's (climb, shield)
 const SLIDE = 0.08;           // a pushed bomb's seconds a cell
 const CHAIN = 0.1;            // a bomb's seconds once a blast reaches it
@@ -42,6 +44,8 @@ export function makeGame(f, seed, people) {
   const blasts = [];                      // the blasts burning: { id, cell, lines, t } (t: seconds left), to be drawn
   let made = 0;                           // (the bombs dropped: each its id, its blast's too, the same on a server and its pages)
 
+  // the item at u in [0, 12): ODDS laid end to end
+  const drawn = (u) => Object.keys(ODDS).find((it) => (u -= ODDS[it]) < 0);
   // the cells within r steps of s, pillars apart
   function within(s, r) {
     const seen = new Set([s]);
@@ -57,7 +61,7 @@ export function makeGame(f, seed, people) {
   for (const c of cells) {
     if (wall[c.id] || c.pent || room.has(c.id) || rand() >= CRATES) continue;
     wall[c.id] = 'crate';
-    if (rand() < LOOT) hidden[c.id] = ITEMS[Math.floor(rand() * ITEMS.length)];
+    if (rand() < LOOT) hidden[c.id] = drawn(rand() * 12);
   }
 
   // (a person may start with more: { bombs: 2 })
