@@ -6,7 +6,7 @@ import { tangentFrame } from './hexsphere.js';
 import { button, tabs } from './ui.js';
 import { setMusic, sound } from './sound.js';
 
-const VERSION = '0.1.34';   // (the only source: set by tools/ship.sh at each commit, never by hand)
+const VERSION = '0.1.35';   // (the only source: set by tools/ship.sh at each commit, never by hand)
 const R = 100;                       // the globe's radius
 const query = new URLSearchParams(location.search);
 let F = 2 * Math.max(2, Math.round((Number(query.get('f')) || 12) / 2));   // the icosahedron's faces cut into F × F (even: the pillars need it)
@@ -235,7 +235,7 @@ function spark(pts, u, big = 1) {
 // a fire particle burnt out: now and then a puff of smoke where it was, rising
 function smokeFrom(q) {
   if (Math.random() > 0.12) return;
-  smoke.list.push({ p: q.p.clone(), v: q.p.clone().normalize().multiplyScalar(s * 1.4).add(jitter(s * 0.3)), age: 0, life: 1 + Math.random() * 0.6, size: [s * 0.8, s * 1.9], tint: smokeTint });
+  smoke.list.push({ p: q.p.clone(), v: q.p.clone().normalize().multiplyScalar(s * 1.4).add(jitter(s * 0.3)), age: 0, life: 0.8 + Math.random() * 0.6, size: [s * 0.8, s * 1.9], tint: smokeTint });
 }
 // a blast's emitter: each line's points (its bomb, its cells, half a cell past the last), how far its fire has run
 const emitters = new Map();

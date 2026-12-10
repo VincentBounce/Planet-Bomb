@@ -3,7 +3,7 @@
 import { hexSphere } from './hexsphere.js';
 
 export const FUSE = 2.4;      // a bomb's seconds before it blows
-export const FLAME = 0.6;     // a blast's seconds, deadly all along
+export const FLAME = 0.4;     // a blast's seconds, deadly all along
 export const SINK = 0.3, TRAVEL = 0.8, RISE = 0.3;   // a warp through a pipe: down into it, across, up out of the other
 const STEP = 0.2;             // a step's seconds at speed 1
 const CRATES = 0.6;           // the share of free cells under a crate
