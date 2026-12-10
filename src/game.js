@@ -8,10 +8,10 @@ export const SINK = 0.3, TRAVEL = 0.8, RISE = 0.3;   // a warp through a pipe: d
 const STEP = 0.2;             // a step's seconds at speed 1
 const CRATES = 0.6;           // the share of free cells under a crate
 const LOOT = 0.3;             // the share of crates hiding an item
-// the items: bonuses (one more bomb, a longer blast, faster; for a while, crates climbed, bombs pushed) and curses
+// the items: bonuses (one more bomb, a longer blast, faster; for a while, crates climbed, bombs pushed; a curse cured) and curses
 // (slower, bombs dropped on their own, blasts of one cell), each as likely
 export const CURSES = ['slow', 'spew', 'short'];
-export const ITEMS = ['bomb', 'fire', 'speed', 'climb', 'punch', ...CURSES];
+export const ITEMS = ['bomb', 'fire', 'speed', 'climb', 'punch', 'cure', ...CURSES];
 const LASTS = 12;             // a curse's seconds, or a power's (climb, punch)
 const SLIDE = 0.08;           // a pushed bomb's seconds a cell
 const CHAIN = 0.1;            // a bomb's seconds once a blast reaches it
@@ -123,6 +123,7 @@ export function makeGame(f, seed, people) {
     else if (it === 'fire') p.fire++;
     else if (it === 'speed') p.speed = Math.min(p.speed + 0.25, 2);
     else if (it === 'climb' || it === 'punch') p[it] = LASTS;   // (its seconds left)
+    else if (it === 'cure') p.curse = null;
     else p.curse = { kind: it, t: LASTS };   // (a curse: it replaces the one before)
   }
 

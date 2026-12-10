@@ -5,7 +5,7 @@ import { CURSES, FLAME, FUSE, ITEMS, RISE, SINK, TRAVEL, makeGame } from './game
 import { button, tabs } from './ui.js';
 import { setMusic, sound } from './sound.js';
 
-const VERSION = '0.1.112';   // (the only source: set by tools/ship.sh at each commit, never by hand)
+const VERSION = '0.1.113';   // (the only source: set by tools/ship.sh at each commit, never by hand)
 const R = 100;                       // the globe's radius
 const query = new URLSearchParams(location.search);
 let F = 2 * Math.max(2, Math.round((Number(query.get('f')) || 12) / 2));   // the icosahedron's faces cut into F × F (even: the pillars need it)
@@ -17,7 +17,7 @@ const PEOPLE = [
 ];
 // the items' bubbles: the bonuses bright, the curses dark red
 const VOMIT = 0x8aa41e, CURSED = 0.5;   // (a curse's bubble glitching; its opacity, more than a bonus's)
-const ITEM_COLOR = { bomb: 0x6a5cff, fire: 0xff7a2a, speed: 0x2ad4e8, climb: 0x5cc95a, punch: 0xff6b6b, slow: 0x6a2238, spew: 0x6a2238, short: 0x6a2238 };
+const ITEM_COLOR = { bomb: 0x6a5cff, fire: 0xff7a2a, speed: 0x2ad4e8, climb: 0x5cc95a, punch: 0xff6b6b, cure: 0xdff6ff, slow: 0x6a2238, spew: 0x6a2238, short: 0x6a2238 };
 
 // ── renderer, scene, camera, light ───────────────────────────
 const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
@@ -277,6 +277,13 @@ const TOKEN = {
       g.add(ear, inner, ball(s * 0.016, ink, s * 0.14, s * 0.05, z * s * 0.045));
     }
     return g;
+  },
+  // (a flask: a glass cone, flat below, a narrow neck with a lip, bright green up to its middle, its glass see-through)
+  cure(s) {
+    const shape = (points) => new THREE.LatheGeometry(points.map(([x, y]) => new THREE.Vector2(x * s, y * s)), 24);
+    const glass = new THREE.Mesh(shape([[0, -0.2], [0.17, -0.2], [0.19, -0.17], [0.06, 0.07], [0.06, 0.19], [0.08, 0.21], [0.07, 0.23]]), mat(0xcdefff, { roughness: 0.05, transparent: true, opacity: 0.4, depthWrite: false, side: THREE.DoubleSide }));
+    const liquid = new THREE.Mesh(shape([[0, -0.19], [0.165, -0.19], [0.18, -0.17], [0.125, -0.06], [0, -0.06]]), glow(0x2ee05a));
+    return new THREE.Group().add(liquid, glass);
   },
   // (a red fist, its thumb, a white cuff)
   punch(s) {
