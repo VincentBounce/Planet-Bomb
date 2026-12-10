@@ -6,7 +6,7 @@ import { tangentFrame } from './hexsphere.js';
 import { button, tabs } from './ui.js';
 import { setMusic, sound } from './sound.js';
 
-const VERSION = '0.1.36';   // (the only source: set by tools/ship.sh at each commit, never by hand)
+const VERSION = '0.1.37';   // (the only source: set by tools/ship.sh at each commit, never by hand)
 const R = 100;                       // the globe's radius
 const query = new URLSearchParams(location.search);
 let F = 2 * Math.max(2, Math.round((Number(query.get('f')) || 12) / 2));   // the icosahedron's faces cut into F × F (even: the pillars need it)
@@ -381,14 +381,14 @@ function think(p) {
   let best = -1, off = Infinity;
   for (const least of [0.7, 0.45]) {
     for (const n of cells[p.cell].nb) {
-      const c = cells[n].center, along = c.clone().sub(here).normalize().dot(way), o = Math.abs(c.dot(view.line.axis)) - along * 1e-3;
-      if (along > least && game.canEnter(n) && o < off) { best = n; off = o; }
+      const c = cells[n].center, along = c.clone().sub(here).normalize().dot(way), o = Math.abs(c.dot(view.line.axis)) - along * 1e-3 - (cells[n].pent ? 1 : 0);   // (a pipe within 60°: taken)
+      if (along > (cells[n].pent ? 0.45 : least) && game.canEnter(n) && o < off) { best = n; off = o; }
     }
     if (best >= 0) break;
   }
   // (two steps or more straight on with the same keys: straight on still, while it is free)
   const on = view.line.from >= 0 ? game.ahead(view.line.from, p.cell) : -1;
-  if (view.line.run >= 2 && on >= 0 && game.canEnter(on)) best = on;
+  if (view.line.run >= 2 && on >= 0 && game.canEnter(on) && !cells[best]?.pent) best = on;
   if (best < 0) return;
   view.line.run = best === on ? view.line.run + 1 : 1;
   view.line.from = p.cell;
