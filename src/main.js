@@ -5,7 +5,7 @@ import { FLAME, FUSE, RISE, SINK, TRAVEL, makeGame } from './game.js';
 import { button, tabs } from './ui.js';
 import { setMusic, sound } from './sound.js';
 
-const VERSION = '0.1.44';   // (the only source: set by tools/ship.sh at each commit, never by hand)
+const VERSION = '0.1.45';   // (the only source: set by tools/ship.sh at each commit, never by hand)
 const R = 100;                       // the globe's radius
 const query = new URLSearchParams(location.search);
 let F = 2 * Math.max(2, Math.round((Number(query.get('f')) || 12) / 2));   // the icosahedron's faces cut into F × F (even: the pillars need it)
@@ -306,15 +306,15 @@ function boom(b) {
 }
 const flash = new THREE.PointLight(0xffb060, 0, 1, 0);   // (no fall with distance: a soft edge at its distance)
 scene.add(flash);
-// a crate blown: its planks, a piece of two side by side off each side at a height drawn, flung out and up, spinning, falling back and fading
+// a crate blown: its planks, a piece of four side by side off each side at a height drawn, flung out and up, spinning, falling back and fading
 const PLANK = new THREE.MeshStandardMaterial({ map: WOOD, roughness: 0.9 }), CHIP = 1.1;   // (CHIP: a plank's seconds)
 const chips = [];
 function splinter(cell) {
   cell.corners.forEach((v, i) => {
     const w = cell.corners[(i + 1) % cell.corners.length], side = v.clone().add(w).normalize(), m = new THREE.Group();
-    for (const x of [-1, 1]) {
+    for (const x of [-1.5, -0.5, 0.5, 1.5]) {
       const plank = new THREE.Mesh(new THREE.BoxGeometry(s * 0.12, s * 0.05, s * 0.5), PLANK);
-      plank.position.x = x * s * 0.065;
+      plank.position.x = x * s * 0.13;
       m.add(plank);
     }
     stand(m, side, w.clone().sub(v), s * (0.1 + Math.random() * 0.45));
