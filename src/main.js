@@ -1,11 +1,11 @@
 // Planet Bomb: a bomb game on a hex sphere. The camera follows you from behind and above; the arrows walk along the
 // grid's lines, Space drops a bomb. The rules in game.js; here the drawing, the camera and the keys.
 import * as THREE from 'three';
-import { FLAME, FUSE, RISE, SINK, TRAVEL, makeGame } from './game.js';
+import { FLAME, FUSE, ITEMS, RISE, SINK, TRAVEL, makeGame } from './game.js';
 import { button, tabs } from './ui.js';
 import { setMusic, sound } from './sound.js';
 
-const VERSION = '0.1.51';   // (the only source: set by tools/ship.sh at each commit, never by hand)
+const VERSION = '0.1.52';   // (the only source: set by tools/ship.sh at each commit, never by hand)
 const R = 100;                       // the globe's radius
 const query = new URLSearchParams(location.search);
 let F = 2 * Math.max(2, Math.round((Number(query.get('f')) || 12) / 2));   // the icosahedron's faces cut into F × F (even: the pillars need it)
@@ -176,10 +176,58 @@ function bombMesh(s) {
   g.userData.spark = spark;
   return g;
 }
+// a teardrop, round below and pointed above, its middle at its round part's centre
+function teardrop(r, material) {
+  const profile = [];
+  for (let k = 0; k <= 16; k++) {
+    const y = -1 + (2.6 * k) / 16;   // (-1 to 1.6: a half ball, then a point)
+    profile.push(new THREE.Vector2(y < 0 ? Math.sqrt(1 - y * y) : (1 - y / 1.6) ** 1.4, y).multiplyScalar(r));
+  }
+  return new THREE.Mesh(new THREE.LatheGeometry(profile, 24), material);
+}
+const glow = (color, more) => mat(color, { emissive: color, emissiveIntensity: 0.5, roughness: 0.4, ...more });
+// each item's token, about a third of a step high, its middle at 0: a little bomb (one more), a flame (a longer
+// blast), a lightning bolt (faster), as the HUD's 💣 🔥 ⚡
+const TOKEN = {
+  bomb(s) {
+    const g = new THREE.Group();
+    g.add(ball(s * 0.15, mat(0x262338, { roughness: 0.25, metalness: 0.2 }), 0, -s * 0.03, 0), ball(s * 0.035, mat(0xffffff), -s * 0.06, s * 0.04, s * 0.11));
+    const fuse = new THREE.Mesh(new THREE.CylinderGeometry(s * 0.025, s * 0.025, s * 0.08), mat(0xb08a5a));
+    fuse.position.y = s * 0.15;
+    const spark = new THREE.Mesh(new THREE.OctahedronGeometry(s * 0.05), glow(0xffd23a, { flatShading: true }));
+    spark.position.y = s * 0.21;
+    return g.add(fuse, spark);
+  },
+  // (a tall flame, three tongues leaning out round it, a yellow heart, a white core: a flame from above too)
+  fire(s) {
+    const g = new THREE.Group(), red = glow(0xff4a1c), parts = [[teardrop(s * 0.12, glow(0xff7a1c)), 0, 0], [teardrop(s * 0.075, glow(0xffd23a)), -0.02, 0.05], [teardrop(s * 0.035, glow(0xffffff)), -0.04, 0.09]];
+    for (const [m, y, z] of parts) { m.position.set(0, s * (y - 0.08), s * z); m.scale.y = 1.4; g.add(m); }
+    for (let k = 0; k < 3; k++) {
+      const tongue = teardrop(s * 0.06, red), turn = new THREE.Group();
+      tongue.position.set(0, -s * 0.06, s * 0.1);
+      tongue.rotation.x = 0.6;
+      turn.rotation.y = (k * 2 * Math.PI) / 3;
+      g.add(turn.add(tongue));
+    }
+    return g;
+  },
+  speed(s) {
+    const bolt = new THREE.Shape([[0.05, 0.3], [-0.13, 0], [-0.01, 0], [-0.07, -0.3], [0.14, 0.06], [0.02, 0.06], [0.1, 0.3]].map(([x, y]) => new THREE.Vector2(x * s, y * s)));
+    const geo = new THREE.ExtrudeGeometry(bolt, { depth: s * 0.06, bevelEnabled: true, bevelSize: s * 0.015, bevelThickness: s * 0.015, bevelSegments: 2 });
+    geo.center();
+    // (two, crossed square: one always seen flat as the bubble turns)
+    const g = new THREE.Group(), a = new THREE.Mesh(geo, glow(0xffd23a)), b = a.clone();
+    b.rotation.y = Math.PI / 2;
+    g.add(a, b).scale.setScalar(0.85);
+    return g;
+  },
+};
+// an item: its token in a bubble of its colour (userData.gem: the two, floating and turning)
 function itemMesh(kind, s) {
-  const gem = new THREE.Mesh(new THREE.OctahedronGeometry(s * 0.36), mat(ITEM_COLOR[kind], { emissive: ITEM_COLOR[kind], emissiveIntensity: 0.35, flatShading: true }));
-  const g = new THREE.Group();
-  g.add(gem, shadow(s * 0.3));
+  const gem = new THREE.Group(), g = new THREE.Group();
+  const bubble = new THREE.Mesh(new THREE.SphereGeometry(s * 0.3, 32, 20), mat(ITEM_COLOR[kind], { emissive: ITEM_COLOR[kind], emissiveIntensity: 0.3, roughness: 0.1, transparent: true, opacity: 0.35, depthWrite: false }));
+  gem.add(TOKEN[kind](s), bubble);
+  g.add(gem, shadow(s * 0.28));
   g.userData.gem = gem;
   return g;
 }
@@ -339,7 +387,7 @@ function fall(dt) {
 // ── a game ───────────────────────────────────────────────────
 let game, world, s, crates, items, bombs, buddies, view;
 function newGame(seed) {
-  history.replaceState(null, '', `?f=${F}&seed=${seed}`);
+  history.replaceState(null, '', `?f=${F}&seed=${seed}${query.has('items') ? '&items' : ''}`);
   if (world) scene.remove(world);
   game = makeGame(F, seed, PEOPLE);
   const { cells, wall } = game;
@@ -374,6 +422,10 @@ function newGame(seed) {
   // the camera's forward, a tangent at your place: along one of your cell's lines, to a free cell
   const mine = cells[game.players[0].cell], to = mine.nb.find((n) => !wall[n]);
   view = { fwd: cells[to].center.clone().sub(mine.center).normalize(), line: null, zoom: 1, shake: 0, got: 0 };
+  // (?items: one of each item laid on the cells straight ahead of you, as far as they are free, to look at them)
+  if (query.has('items')) {
+    for (let a = mine.id, b = to, i = 0; i < ITEMS.length && b >= 0 && !wall[b] && !cells[b].pent; [a, b] = [b, game.ahead(a, b)]) game.item[b] = ITEMS[i++];
+  }
   banner.hidden = true;
 }
 
