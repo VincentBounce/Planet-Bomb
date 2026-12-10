@@ -5,7 +5,7 @@ import { CURSES, FLAME, FUSE, ITEMS, RISE, SINK, TRAVEL, makeGame } from './game
 import { button, tabs } from './ui.js';
 import { setMusic, sound } from './sound.js';
 
-const VERSION = '0.1.108';   // (the only source: set by tools/ship.sh at each commit, never by hand)
+const VERSION = '0.1.109';   // (the only source: set by tools/ship.sh at each commit, never by hand)
 const R = 100;                       // the globe's radius
 const query = new URLSearchParams(location.search);
 let F = 2 * Math.max(2, Math.round((Number(query.get('f')) || 12) / 2));   // the icosahedron's faces cut into F × F (even: the pillars need it)
@@ -16,6 +16,7 @@ const PEOPLE = [
   { name: 'Yellow', color: 0xffc94a, bot: true },
 ];
 // the items' bubbles: the bonuses bright, the curses dark red
+const VOMIT = 0x8aa41e;   // (a curse's bubble, glitching)
 const ITEM_COLOR = { bomb: 0x6a5cff, fire: 0xff7a2a, speed: 0x2ad4e8, climb: 0x5cc95a, punch: 0xff6b6b, slow: 0x6a2238, spew: 0x6a2238, short: 0x6a2238 };
 
 // ── renderer, scene, camera, light ───────────────────────────
@@ -330,34 +331,12 @@ const TOKEN = {
 };
 // the tokens grown in their bubble: the flames, the ladder
 const GROWN = { fire: [1.2, 1, 1.2], short: [1.6, 1.6, 1.6], climb: [1.6, 1.6, 1.6] };
-// a cut diamond of radius r, its facets flat: an octagonal table on top, the girdle (the widest) an octagon turned half a
-// step from it, the two joined by 16 triangles (points up and down in turn); below, 8 triangles down to a point deeper
-// than the top is high; its middle at 0
-function diamond(r) {
-  const ring = (radius, y, turn) => Array.from({ length: 8 }, (_, i) => new THREE.Vector3(Math.cos(((i + turn) * Math.PI) / 4) * radius, y, Math.sin(((i + turn) * Math.PI) / 4) * radius));
-  const table = ring(0.58, 0.72, 0), girdle = ring(1, 0.36, 0.5), top = new THREE.Vector3(0, 0.72, 0), point = new THREE.Vector3(0, -0.84, 0), pos = [];
-  const face = (...v) => v.forEach((p) => pos.push(p.x * r, p.y * r, p.z * r));
-  for (let i = 0; i < 8; i++) {
-    const j = (i + 1) % 8;
-    face(top, table[j], table[i]);
-    face(table[i], table[j], girdle[i]);
-    face(girdle[i], table[j], girdle[j]);
-    face(girdle[i], girdle[j], point);
-  }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  g.computeVertexNormals();
-  return g;
-}
-// an item: its token in a bubble of its colour as big as a bomb, a diamond for a bonus (userData.gem: the two,
-// floating and turning)
+// an item: its token in a bubble of its colour as big as a bomb (userData.gem: the two, floating and turning)
 function itemMesh(kind, s) {
   const gem = new THREE.Group(), g = new THREE.Group();
   const token = TOKEN[kind]((s * BALL) / 0.3);   // (the tokens drawn for a bubble of 0.3 step)
   token.scale.set(...(GROWN[kind] ?? [1, 1, 1]));   // (some grown to fill their bubble)
-  // (a bonus's: a cut diamond; a curse's a round bubble)
-  const shape = CURSES.includes(kind) ? new THREE.SphereGeometry(s * BALL, 32, 20) : diamond(s * BALL);
-  const bubble = new THREE.Mesh(shape, mat(ITEM_COLOR[kind], { emissive: ITEM_COLOR[kind], emissiveIntensity: 0.3, roughness: 0.1, transparent: true, opacity: 0.35, depthWrite: false, flatShading: true }));
+  const bubble = new THREE.Mesh(new THREE.SphereGeometry(s * BALL, 32, 20), mat(ITEM_COLOR[kind], { emissive: ITEM_COLOR[kind], emissiveIntensity: 0.3, roughness: 0.1, transparent: true, opacity: 0.35, depthWrite: false }));
   gem.add(bubble, token);
   // (a curse's bubble bristling with thorns spread evenly over it, a sunflower's spiral; of the bubble's own stuff,
   // those behind seen through it, dimmer still)
@@ -372,7 +351,7 @@ function itemMesh(kind, s) {
     }
   }
   g.add(gem, shadow(s * (BALL - 0.02)));
-  g.userData = { gem, token };
+  g.userData = { gem, token, bubble, kind };
   return g;
 }
 
@@ -750,6 +729,18 @@ function frame() {
     if (!game.item[c]) { world.remove(m); items.delete(c); continue; }
     m.userData.gem.position.y = s * (BALL + 0.15 + 0.08 * Math.sin(t * 3 + c));
     m.userData.gem.rotation.y = t * 1.6;
+    // (a curse's bubble glitching as a picture on an old TV: now and then, for a few frames, opaque vomit green and
+    // jolted sideways, then back)
+    const { bubble, kind } = m.userData;
+    if (CURSES.includes(kind)) {
+      m.userData.next = (m.userData.next ?? Math.random() * 2) - dt;
+      const on = m.userData.next < 0;
+      if (m.userData.next < -0.04 - Math.random() * 0.1) m.userData.next = 0.4 + Math.random() * 2;
+      bubble.material.color.set(on ? VOMIT : ITEM_COLOR[kind]);
+      bubble.material.emissive.set(on ? VOMIT : ITEM_COLOR[kind]);
+      bubble.material.opacity = on ? 1 : 0.35;
+      m.userData.gem.position.x = on ? (Math.random() - 0.5) * s * 0.25 : 0;
+    }
     // (a bonus flame twinkling: its body to its tongues' orange and back, its tongues the other way)
     if (game.item[c] === 'fire') {
       const { body, tongue } = m.userData.token.userData, k = 0.5 + 0.5 * Math.sin(t * 6 + c);
