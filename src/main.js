@@ -6,7 +6,7 @@ import { button, tabs } from './ui.js';
 import { setMusic, sound } from './sound.js';
 import { NICKNAME, ROOM, join, mine, newRoom, order, rooms, send, show } from './online.js';
 
-const VERSION = '0.1.155';   // (the only source: set by tools/ship.sh at each commit, never by hand)
+const VERSION = '0.1.156';   // (the only source: set by tools/ship.sh at each commit, never by hand)
 const R = 100;                       // the globe's radius
 export const query = new URLSearchParams(location.search);   // (the link as opened: newGame rewrites it; debug.js reads it)
 let F = 2 * Math.max(2, Math.round((Number(query.get('f')) || 12) / 2));   // the icosahedron's faces cut into F × F (even: the pillars need it)
@@ -801,12 +801,12 @@ button(document.getElementById('bar'), 'Rooms', 'The rooms with people in them: 
   listRooms();
 });
 setInterval(() => roomList.hidden || listRooms(), 2000);
-const CURSE_ICON = { slow: '🐌', spew: '💩', short: '🕯️' };
 const hex = (c) => '#' + c.toString(16).padStart(6, '0');
 let hudText = '';
 function showHud() {
-  const text = game.players.map((p) => `<div class="row${p.alive ? '' : ' out'}"><i style="background:${hex(p.color)}"></i>${p.name}`
-    + `<span>💣${p.bombs} 🔥${p.fire} 🐇${p.speed}${p.climb > 0 ? ` 🪜${Math.ceil(p.climb)}` : ''}${p.punch ? ' 🥊' : ''}${p.shield > 0 ? ` 🛡️${Math.ceil(p.shield)}` : ''}${p.curse ? ` ${CURSE_ICON[p.curse.kind]}${Math.ceil(p.curse.t)}` : ''}</span></div>`).join('');
+  // (a row a player, a column each: its colour, its name, its lasting gains, the rabbits as levels, 1 at the start)
+  const text = game.players.map((p) => `<div class="row${p.alive ? '' : ' out'}"><i style="background:${hex(p.color)}"></i><b>${p.name}</b>`
+    + `<span>💣${p.bombs}</span><span>🔥${p.fire}</span><span>🐇${Math.round((p.speed - 1) * 4) + 1}</span><span>${p.punch ? '🥊' : ''}</span></div>`).join('');
   if (text !== hudText) hud.innerHTML = hudText = text;
   const zoom = `×${(1 / view.zoom).toFixed(1)}`;   // (closer: more)
   if (zoomText.textContent !== zoom) zoomText.textContent = zoom;

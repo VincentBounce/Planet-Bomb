@@ -13,9 +13,10 @@
   .panel { background: #ffffffcc; border-radius: 10px; padding: 8px 10px; box-shadow: 0 2px 10px #0002; }   /* (a light frame, read over the planet) */
   #hud { position: fixed; right: 12px; top: 12px; }
   #panels { position: fixed; left: 12px; top: 56px; display: flex; gap: 8px; align-items: flex-start; }   /* (under the bar: the keys', debug.js's) */
-  #hud .row { display: flex; gap: 8px; align-items: center; font-weight: 600; padding: 2px 0; }
-  #hud .row span { margin-left: auto; font-weight: 400; padding-left: 14px; }
-  #hud .row.out { opacity: 0.4; text-decoration: line-through; }
+  #hud { display: grid; grid-template-columns: auto auto repeat(4, auto); gap: 4px 8px; align-items: center; }   /* (a row a player, its cells in columns) */
+  #hud .row { display: contents; }
+  #hud .row b { padding-right: 6px; }
+  #hud .row.out > * { opacity: 0.4; text-decoration: line-through; }
   #hud i { width: 12px; height: 12px; border-radius: 50%; display: inline-block; }
   #banner { position: fixed; left: 50%; top: 40%; transform: translate(-50%, -50%); font: 800 42px/1 system-ui, sans-serif;
     color: #fff; text-shadow: 0 3px 0 #6a5cff, 0 6px 18px #0005; pointer-events: none; }
