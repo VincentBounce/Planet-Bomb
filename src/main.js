@@ -5,7 +5,7 @@ import { CURSES, FLAME, FUSE, ITEMS, RISE, SINK, TRAVEL, makeGame } from './game
 import { button, tabs } from './ui.js';
 import { setMusic, sound } from './sound.js';
 
-const VERSION = '0.1.84';   // (the only source: set by tools/ship.sh at each commit, never by hand)
+const VERSION = '0.1.85';   // (the only source: set by tools/ship.sh at each commit, never by hand)
 const R = 100;                       // the globe's radius
 const query = new URLSearchParams(location.search);
 let F = 2 * Math.max(2, Math.round((Number(query.get('f')) || 12) / 2));   // the icosahedron's faces cut into F × F (even: the pillars need it)
@@ -597,7 +597,7 @@ renderer.domElement.addEventListener('pointermove', (e) => {
   hover.visible = c >= 0;
   if (c < 0 || c === hover.userData.cell) return;
   hover.userData.cell = c;
-  const { cells, wall } = game, cell = cells[c], top = cell.pent ? PIPE : wall[c] === 'pillar' ? WALL : wall[c] === 'crate' ? LID : 0, out = bag();
+  const { cells, wall } = game, cell = cells[c], top = wall[c] === 'pillar' ? WALL : wall[c] === 'crate' ? LID : 0, out = bag();   // (a pipe, round and narrower: on the ground round its foot)
   band(out, cell, R + s * top, 1, 0.8, game.wayTo(game.players[0], c) >= 0 ? 0xffffff : 0xff3b3b);
   hover.geometry.dispose();
   hover.geometry = meshOf(out, hover.material).geometry;
