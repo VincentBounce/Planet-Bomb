@@ -5,7 +5,7 @@ import { CURSES, FLAME, FUSE, ITEMS, RISE, SINK, TRAVEL, makeGame } from './game
 import { button, tabs } from './ui.js';
 import { setMusic, sound } from './sound.js';
 
-const VERSION = '0.1.73';   // (the only source: set by tools/ship.sh at each commit, never by hand)
+const VERSION = '0.1.74';   // (the only source: set by tools/ship.sh at each commit, never by hand)
 const R = 100;                       // the globe's radius
 const query = new URLSearchParams(location.search);
 let F = 2 * Math.max(2, Math.round((Number(query.get('f')) || 12) / 2));   // the icosahedron's faces cut into F × F (even: the pillars need it)
@@ -170,15 +170,33 @@ function pipeMesh(s) {
   return g;
 }
 const BALL = 0.6;   // a bomb's radius, in steps (an item's bubble as big)
-// a bomb: the bomb token's drawing grown to BALL, standing on the ground, a spark at its fuse's end
+// a bomb: the bomb token's drawing grown to BALL, standing on the ground, a spark burning on its fuse: a white-hot
+// core, an orange glow, sparks shooting out (redrawn as it burns: burn)
+const FUSE_BITS = 12;   // (the fuse's tube in so many pieces: it shortens by them)
 function bombMesh(s) {
-  const g = new THREE.Group(), body = TOKEN.bomb((s * BALL) / 0.15);
+  const g = new THREE.Group(), body = TOKEN.bomb((s * BALL) / 0.15), spark = new THREE.Group();
   body.position.y = s * (BALL + 0.03);
-  const spark = ball(s * 0.09, new THREE.MeshBasicMaterial({ color: 0xffd23a }));
-  spark.position.copy(body.userData.tip).add(body.position);
-  g.add(body, spark, shadow(s * (BALL - 0.02)));
-  g.userData.spark = spark;
+  const glowing = new THREE.Sprite(new THREE.SpriteMaterial({ map: BLOB, color: 0xff9a2a, blending: THREE.AdditiveBlending, depthWrite: false }));
+  glowing.scale.setScalar(s * 0.7);
+  const rays = Array.from({ length: 7 }, () => {
+    const ray = new THREE.Mesh(new THREE.CylinderGeometry(s * 0.008, s * 0.012, s * 0.25).translate(0, s * 0.125, 0), new THREE.MeshBasicMaterial({ color: 0xffe27a }));
+    spark.add(ray);
+    return ray;
+  });
+  spark.add(ball(s * 0.06, new THREE.MeshBasicMaterial({ color: 0xfffbe0 })), glowing);
+  body.add(spark);
+  g.add(body, shadow(s * (BALL - 0.02)));
+  g.userData = { ...body.userData, spark, rays };
   return g;
+}
+// a bomb's fuse burnt down to its share left (1 dropped, 0 blowing): the spark at its end, sputtering, its rays shot
+// out anew each frame
+function burn(m, left) {
+  const { bend, fuse, spark, rays } = m.userData, bits = Math.max(1, Math.ceil(FUSE_BITS * left));
+  fuse.geometry.setDrawRange(0, bits * 8 * 6);   // (a piece: its 8 sides, 2 triangles each)
+  spark.position.copy(bend.getPoint(bits / FUSE_BITS));
+  spark.scale.setScalar(0.7 + Math.random() * 0.6);
+  for (const ray of rays) { ray.quaternion.random(); ray.scale.y = 0.3 + Math.random(); }
 }
 // a teardrop, round below and pointed above, its middle at its round part's centre
 function teardrop(r, material) {
@@ -244,13 +262,14 @@ function rod(s, a, b, r, material) {
 // bomb sick 💩 (bombs dropped on their own), the flame sick 🤏 (blasts of one cell)
 const TOKEN = {
   // (a dark ball 0.15 high round its middle, a short collar on its top, the fuse out of it, bending over to the side;
-  // userData.tip: the fuse's end, where a bomb's spark burns)
+  // userData: the fuse's curve and its mesh, a bomb's to burn down)
   bomb(s) {
     const g = new THREE.Group(), dark = mat(0x262338, { roughness: 0.25, metalness: 0.2 }), collar = new THREE.Mesh(new THREE.CylinderGeometry(s * 0.055, s * 0.055, s * 0.05, 16), dark);
     collar.position.y = s * 0.16;
     const bend = new THREE.QuadraticBezierCurve3(...[[0, 0.18, 0], [0, 0.27, 0], [0.09, 0.28, 0]].map(([x, y, z]) => new THREE.Vector3(x, y, z).multiplyScalar(s)));
-    g.add(ball(s * 0.15, dark), collar, new THREE.Mesh(new THREE.TubeGeometry(bend, 12, s * 0.018, 8), mat(0xb08a5a)));
-    g.userData.tip = bend.v2;
+    const fuse = new THREE.Mesh(new THREE.TubeGeometry(bend, FUSE_BITS, s * 0.018, 8), mat(0xb08a5a));
+    g.add(ball(s * 0.15, dark), collar, fuse);
+    g.userData = { bend, fuse };
     return g;
   },
   fire: flame,
@@ -628,7 +647,7 @@ function frame() {
     m.userData.phase = (m.userData.phase ?? 0) + dt * 2 * Math.PI * (2 + 14 * due * due);
     m.scale.setScalar(1 + (0.02 + 0.12 * due * due) * Math.sin(m.userData.phase));
     if ((m.userData.tick = (m.userData.tick ?? 0) - dt) <= 0) { m.userData.tick = 0.05 + (0.25 * b.t) / FUSE; sound.fuse(nearness(cells[b.cell], 10)); }   // (its fuse crackling faster)
-    m.userData.spark.scale.setScalar(0.7 + Math.random() * 0.6);
+    burn(m, b.t / FUSE);
   }
   // the blasts: their fire runs out along their lines, burns, smokes
   for (const b of game.blasts) { if (!emitters.has(b)) boom(b); emit(b, dt); }
