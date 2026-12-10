@@ -5,7 +5,7 @@ import { CURSES, FLAME, FUSE, ITEMS, RISE, SINK, TRAVEL, makeGame } from './game
 import { button, tabs } from './ui.js';
 import { setMusic, sound } from './sound.js';
 
-const VERSION = '0.1.82';   // (the only source: set by tools/ship.sh at each commit, never by hand)
+const VERSION = '0.1.83';   // (the only source: set by tools/ship.sh at each commit, never by hand)
 const R = 100;                       // the globe's radius
 const query = new URLSearchParams(location.search);
 let F = 2 * Math.max(2, Math.round((Number(query.get('f')) || 12) / 2));   // the icosahedron's faces cut into F × F (even: the pillars need it)
@@ -585,7 +585,8 @@ renderer.domElement.addEventListener('pointerdown', (e) => {
 });
 // the cell hovered: a glowing rim round its top, white if you can get there, red if not (found again when the mouse
 // moves to another cell)
-const hover = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.9, depthWrite: false }));
+// (laid on the top, over its rim, as wide; drawn over it by a deeper depth offset than CAP's: raised, it slid off the edge)
+const hover = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.9, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
 hover.renderOrder = 4;
 scene.add(hover);
 renderer.domElement.addEventListener('pointermove', (e) => {
@@ -594,7 +595,7 @@ renderer.domElement.addEventListener('pointermove', (e) => {
   if (c < 0 || c === hover.userData.cell) return;
   hover.userData.cell = c;
   const { cells, wall } = game, cell = cells[c], top = cell.pent ? PIPE : wall[c] === 'pillar' ? WALL : wall[c] === 'crate' ? LID : 0, out = bag();
-  band(out, cell, R + s * (top + 0.02), 1, 0.82, game.wayTo(game.players[0], c) >= 0 ? 0xffffff : 0xff3b3b);
+  band(out, cell, R + s * top, 1, 0.8, game.wayTo(game.players[0], c) >= 0 ? 0xffffff : 0xff3b3b);
   hover.geometry.dispose();
   hover.geometry = meshOf(out, hover.material).geometry;
 });
