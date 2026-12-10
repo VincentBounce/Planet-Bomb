@@ -5,7 +5,7 @@ import { CURSES, FLAME, FUSE, ITEMS, RISE, SINK, TRAVEL, makeGame } from './game
 import { button, tabs } from './ui.js';
 import { setMusic, sound } from './sound.js';
 
-const VERSION = '0.1.69';   // (the only source: set by tools/ship.sh at each commit, never by hand)
+const VERSION = '0.1.70';   // (the only source: set by tools/ship.sh at each commit, never by hand)
 const R = 100;                       // the globe's radius
 const query = new URLSearchParams(location.search);
 let F = 2 * Math.max(2, Math.round((Number(query.get('f')) || 12) / 2));   // the icosahedron's faces cut into F × F (even: the pillars need it)
@@ -237,14 +237,10 @@ function rod(s, a, b, r, material) {
 // a flame 🔥 (a longer blast), a sneaker 👟 (faster), a ladder 🪜 (crates climbed); the curses: a snail 🐌 (slower), the
 // bomb sick 💩 (bombs dropped on their own), the flame sick 🤏 (blasts of one cell)
 const TOKEN = {
+  // (a dark ball, its fuse out of its side)
   bomb(s) {
     const g = new THREE.Group();
-    g.add(ball(s * 0.15, mat(0x262338, { roughness: 0.25, metalness: 0.2 }), 0, -s * 0.03, 0), ball(s * 0.035, mat(0xffffff), -s * 0.06, s * 0.04, s * 0.11));
-    const fuse = new THREE.Mesh(new THREE.CylinderGeometry(s * 0.025, s * 0.025, s * 0.08), mat(0xb08a5a));
-    fuse.position.y = s * 0.15;
-    const spark = new THREE.Mesh(new THREE.OctahedronGeometry(s * 0.05), glow(0xffd23a, { flatShading: true }));
-    spark.position.y = s * 0.21;
-    return g.add(fuse, spark);
+    return g.add(ball(s * 0.15, mat(0x262338, { roughness: 0.25, metalness: 0.2 }), 0, -s * 0.03, 0), rod(s, [0.09, 0.07, 0], [0.16, 0.14, 0], 0.025, mat(0xb08a5a)));
   },
   fire: (s) => sweep(flame(s), BURNING),
   // (a white sole, a blue upper and toe, white laces, three speed lines behind)
