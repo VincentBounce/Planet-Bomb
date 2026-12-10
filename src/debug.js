@@ -15,7 +15,7 @@ button(document.getElementById('bar'), 'Debug', 'One of each item round you, and
 
 // online: the way to the room and back (ms), and the times your walker was put back where the room has it
 if (ROOM) {
-  const shown = Object.assign(document.body.appendChild(document.createElement('div')), { style: 'position:fixed;left:12px;bottom:48px;font:12px system-ui;color:#555' });
+  const shown = document.getElementById('hint').appendChild(document.createElement('div'));   // (under the keys, in their frame)
   setInterval(() => {
     send({ ping: Date.now() });
     shown.textContent = `ping ${timing.ping} ms · put back ${timing.parted}`;
