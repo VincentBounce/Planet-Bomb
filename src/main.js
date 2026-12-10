@@ -5,7 +5,7 @@ import { FLAME, FUSE, ITEMS, RISE, SINK, TRAVEL, makeGame } from './game.js';
 import { button, tabs } from './ui.js';
 import { setMusic, sound } from './sound.js';
 
-const VERSION = '0.1.61';   // (the only source: set by tools/ship.sh at each commit, never by hand)
+const VERSION = '0.1.62';   // (the only source: set by tools/ship.sh at each commit, never by hand)
 const R = 100;                       // the globe's radius
 const query = new URLSearchParams(location.search);
 let F = 2 * Math.max(2, Math.round((Number(query.get('f')) || 12) / 2));   // the icosahedron's faces cut into F × F (even: the pillars need it)
@@ -15,7 +15,8 @@ const PEOPLE = [
   { name: 'Green', color: 0x7ccf6a, bot: true },
   { name: 'Yellow', color: 0xffc94a, bot: true },
 ];
-const ITEM_COLOR = { bomb: 0x6a5cff, fire: 0xff7a2a, speed: 0x2ad4e8 };
+// the items' bubbles: the bonuses bright, the curses dark red
+const ITEM_COLOR = { bomb: 0x6a5cff, fire: 0xff7a2a, speed: 0x2ad4e8, climb: 0x5cc95a, slow: 0x6a2238, spew: 0x6a2238 };
 
 // ── renderer, scene, camera, light ───────────────────────────
 const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
@@ -188,8 +189,17 @@ function teardrop(r, material) {
   return new THREE.Mesh(new THREE.LatheGeometry(profile, 24), material);
 }
 const glow = (color, more) => mat(color, { emissive: color, emissiveIntensity: 0.5, roughness: 0.4, ...more });
-// each item's token, about a third of a step high, its middle at 0: a little bomb (one more), a flame (a longer
-// blast), a lightning bolt (faster), as the HUD's 💣 🔥 ⚡
+// a horizontal rod from a to b (x, y, z in steps), its radius r
+function rod(s, a, b, r, material) {
+  const from = new THREE.Vector3(...a).multiplyScalar(s), to = new THREE.Vector3(...b).multiplyScalar(s);
+  const m = new THREE.Mesh(new THREE.CylinderGeometry(s * r, s * r, from.distanceTo(to), 10), material);
+  m.position.copy(from).lerp(to, 0.5);
+  m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), to.sub(from).normalize());
+  return m;
+}
+// each item's token, about a third of a step high, its middle at 0, as the HUD shows it: a little bomb 💣 (one more),
+// a flame 🔥 (a longer blast), a sneaker 👟 (faster), a ladder 🪜 (crates climbed); the curses: a snail 🐌 (slower), a
+// grimacing bomb dripping green 💩 (bombs dropped on their own)
 const TOKEN = {
   bomb(s) {
     const g = new THREE.Group();
@@ -213,14 +223,47 @@ const TOKEN = {
     }
     return g;
   },
+  // (a white sole, a blue upper and toe, white laces, three speed lines behind)
   speed(s) {
-    const bolt = new THREE.Shape([[0.05, 0.3], [-0.13, 0], [-0.01, 0], [-0.07, -0.3], [0.14, 0.06], [0.02, 0.06], [0.1, 0.3]].map(([x, y]) => new THREE.Vector2(x * s, y * s)));
-    const geo = new THREE.ExtrudeGeometry(bolt, { depth: s * 0.06, bevelEnabled: true, bevelSize: s * 0.015, bevelThickness: s * 0.015, bevelSegments: 2 });
-    geo.center();
-    // (two, crossed square: one always seen flat as the bubble turns)
-    const g = new THREE.Group(), a = new THREE.Mesh(geo, glow(0xffd23a)), b = a.clone();
-    b.rotation.y = Math.PI / 2;
-    g.add(a, b).scale.setScalar(0.85);
+    const g = new THREE.Group(), blue = mat(0x2f6fe0), white = mat(0xffffff);
+    const box = (w, h, d, m, x, y) => { const b = new THREE.Mesh(new THREE.BoxGeometry(s * w, s * h, s * d), m); b.position.set(s * x, s * y, 0); return b; };
+    const toe = ball(s * 0.07, blue, s * 0.07, -s * 0.04, 0);
+    toe.scale.set(1.4, 0.8, 0.85);
+    g.add(box(0.3, 0.045, 0.13, white, 0, -0.1), box(0.17, 0.13, 0.12, blue, -0.05, -0.02), toe, box(0.05, 0.012, 0.13, white, 0.01, 0.025), box(0.05, 0.012, 0.13, white, 0.05, 0.005));
+    for (const [y, l] of [[-0.06, 0.12], [0, 0.17], [0.06, 0.1]]) g.add(rod(s, [-0.17, y, 0], [-0.17 - l, y, 0], 0.012, glow(0x9fe8ff)));
+    return g;
+  },
+  // (two wooden rails, four rungs, leaning a little)
+  climb(s) {
+    const g = new THREE.Group(), wood = mat(0xd9a265, { roughness: 0.8 });
+    for (const x of [-0.08, 0.08]) g.add(rod(s, [x, -0.2, 0], [x, 0.2, 0], 0.02, wood));
+    for (const y of [-0.13, -0.045, 0.045, 0.13]) g.add(rod(s, [-0.08, y, 0], [0.08, y, 0], 0.015, wood));
+    g.rotation.z = 0.25;
+    return g;
+  },
+  // (a grey-green body, a round shell its spiral raised on its side, two eye stalks)
+  slow(s) {
+    const g = new THREE.Group(), skin = mat(0x9fb08a), shell = ball(s * 0.12, mat(0xc98a4e), -s * 0.02, s * 0.03, 0), foot = ball(s * 0.07, skin, s * 0.02, -s * 0.09, 0);
+    foot.scale.set(2.2, 0.55, 1);
+    const spiral = new THREE.Mesh(new THREE.TorusGeometry(s * 0.065, s * 0.018, 8, 24), mat(0x8a5a2b));
+    spiral.position.set(-s * 0.02, s * 0.03, s * 0.11);
+    g.add(foot, shell, spiral);
+    for (const z of [-0.03, 0.03]) g.add(rod(s, [0.14, -0.05, z], [0.18, 0.08, z * 1.6], 0.01, skin), ball(s * 0.022, mat(0x1d1b2e), s * 0.18, s * 0.09, s * z * 1.6));
+    return g;
+  },
+  // (a bomb with frowning brows and a downturned mouth, green drops falling round it)
+  spew(s) {
+    const g = TOKEN.bomb(s), green = glow(0x7ccf3a);
+    for (const x of [-1, 1]) g.add(rod(s, [x * 0.1, 0.06, 0.12], [x * 0.03, 0.03, 0.14], 0.012, mat(0xffffff)));
+    const mouth = new THREE.Mesh(new THREE.TorusGeometry(s * 0.05, s * 0.012, 6, 16, Math.PI), mat(0xffffff));
+    mouth.position.set(0, -s * 0.09, s * 0.135);
+    g.add(mouth);
+    for (let k = 0; k < 4; k++) {
+      const drop = teardrop(s * 0.03, green), q = (k / 4) * 2 * Math.PI;
+      drop.rotation.z = Math.PI;   // (pointing up: falling)
+      drop.position.set(Math.cos(q) * s * 0.21, -s * (0.05 + 0.05 * (k % 2)), Math.sin(q) * s * 0.21);
+      g.add(drop);
+    }
     return g;
   },
 };
@@ -449,10 +492,11 @@ function newGame(seed) {
   });
   // the camera's forward, a tangent at your place: along one of your cell's lines, to a free cell
   const mine = cells[game.players[0].cell], to = mine.nb.find((n) => !wall[n]);
-  view = { fwd: cells[to].center.clone().sub(mine.center).normalize(), line: null, zoom: 1, shake: 0, got: 0 };
-  // (?items: one of each item laid on the cells straight ahead of you, as far as they are free, to look at them)
+  view = { fwd: cells[to].center.clone().sub(mine.center).normalize(), line: null, zoom: 1, shake: 0 };
+  // (?items: one of each item laid round you on the free cells nearest, to look at them)
   if (query.has('items')) {
-    for (let a = mine.id, b = to, i = 0; i < ITEMS.length && b >= 0 && !wall[b] && !cells[b].pent; [a, b] = [b, game.ahead(a, b)]) game.item[b] = ITEMS[i++];
+    const near = cells.filter((c) => !wall[c.id] && !c.pent && c !== mine).sort((a, b) => b.center.dot(mine.center) - a.center.dot(mine.center));
+    ITEMS.forEach((kind, i) => { game.item[near[i].id] = kind; });
   }
   banner.hidden = true;
 }
@@ -522,7 +566,7 @@ const hex = (c) => '#' + c.toString(16).padStart(6, '0');
 let hudText = '';
 function showHud() {
   const text = game.players.map((p) => `<div class="row${p.alive ? '' : ' out'}"><i style="background:${hex(p.color)}"></i>${p.name}`
-    + `<span>💣${p.bombs} 🔥${p.fire} ⚡${p.speed}</span></div>`).join('');
+    + `<span>💣${p.bombs} 🔥${p.fire} 👟${p.speed}${p.climb ? ' 🪜' : ''}${p.curse ? ` ${p.curse.kind === 'slow' ? '🐌' : '💩'}${Math.ceil(p.curse.t)}` : ''}</span></div>`).join('');
   if (text !== hudText) hud.innerHTML = hudText = text;
   const zoom = `×${(1 / view.zoom).toFixed(1)}`;   // (closer: more)
   if (zoomText.textContent !== zoom) zoomText.textContent = zoom;
@@ -630,9 +674,8 @@ function frame() {
   const shake = new THREE.Vector3().randomDirection().multiplyScalar(s * 0.35 * view.shake);
   view.shake *= Math.exp(-dt * 7);
   camera.lookAt(me.clone().multiplyScalar(R).addScaledVector(view.fwd, s * 1.2).add(shake));
-  const me0 = game.players[0], got = me0.bombs + me0.fire + me0.speed;   // (yours growing: an item picked up)
-  if (view.got && got > view.got) sound.pickup();
-  view.got = got;
+  const you0 = game.players[0];   // (an item you picked up: a sound, sour for a curse)
+  if (you0.picked) { sound[you0.picked === 'slow' || you0.picked === 'spew' ? 'curse' : 'pickup'](); you0.picked = null; }
   showHud();
   renderer.render(scene, camera);
   requestAnimationFrame(frame);

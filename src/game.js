@@ -8,7 +8,10 @@ export const SINK = 0.3, TRAVEL = 0.8, RISE = 0.3;   // a warp through a pipe: d
 const STEP = 0.2;             // a step's seconds at speed 1
 const CRATES = 0.6;           // the share of free cells under a crate
 const LOOT = 0.3;             // the share of crates hiding an item
-export const ITEMS = ['bomb', 'fire', 'speed'];
+// the items: bonuses (one more bomb, a longer blast, faster, crates climbed) and curses (slower, bombs dropped on their
+// own), each as likely
+export const ITEMS = ['bomb', 'fire', 'speed', 'climb', 'slow', 'spew'];
+export const CURSE = 12;      // a curse's seconds
 const TETRA = [[1, 1, 1], [1, -1, -1], [-1, 1, -1], [-1, -1, 1]];   // the spawns: a tetrahedron's corners, far apart
 
 // a seeded random in [0, 1) (mulberry32)
@@ -60,7 +63,7 @@ export function makeGame(f, seed, people) {
   const canEnter = (c) => !wall[c] && !bombAt(c);
   // (up on a pipe or a crate, a walker steps on to the crates beside it, as long as it stays up; down, back to the ground)
   const high = (p) => cells[p.cell].pent || wall[p.cell] === 'crate';
-  const canStep = (p, c) => canEnter(c) || (high(p) && wall[c] === 'crate');
+  const canStep = (p, c) => canEnter(c) || ((high(p) || p.climb) && wall[c] === 'crate');   // (climb: from the ground too)
   // the cell after b on the straight line from a: through the edge facing the one a came in by (a pentagon: none)
   function ahead(a, b) {
     const c = cells[b];
@@ -101,9 +104,12 @@ export function makeGame(f, seed, people) {
     const it = item[p.cell];
     if (!it) return;
     item[p.cell] = null;
+    p.picked = it;   // (main.js reads it: a sound)
     if (it === 'bomb') p.bombs++;
     else if (it === 'fire') p.fire++;
-    else p.speed = Math.min(p.speed + 0.25, 2);
+    else if (it === 'speed') p.speed = Math.min(p.speed + 0.25, 2);
+    else if (it === 'climb') p.climb = true;
+    else p.curse = { kind: it, t: CURSE };   // (a curse replaces the one before)
   }
 
   // the bots ──────────────────────────────────────────────────
@@ -174,9 +180,13 @@ export function makeGame(f, seed, people) {
       // (warping: neither moving nor burnt, already on the far pipe for the rules; main.js draws the way)
       if (p.warp && (p.warp.t += dt) < SINK + TRAVEL + RISE) continue;
       p.warp = null;
+      if (p.curse && (p.curse.t -= dt) <= 0) p.curse = null;
+      if (p.curse?.kind === 'spew') dropBomb(p);   // (whenever it may)
       if (!p.bot) think(p, dt);
-      // a step goes on (go 1), stops (0) or turns back to its cell (−1): a human's as its keys say, a bot's always on
-      if (p.to >= 0 && (p.t += ((p.bot ? 1 : p.go) * dt * p.speed) / STEP) >= 1) {
+      // a step goes on (go 1), stops (0) or turns back to its cell (−1): a human's as its keys say, a bot's always on;
+      // cursed slow, at half its speed
+      const pace = p.speed * (p.curse?.kind === 'slow' ? 0.5 : 1);
+      if (p.to >= 0 && (p.t += ((p.bot ? 1 : p.go) * dt * pace) / STEP) >= 1) {
         const by = p.cell;
         p.cell = p.to; p.to = -1; p.t = 0;
         if (twin.has(p.cell)) { p.warp = { from: p.cell, by, t: 0 }; p.cell = twin.get(p.cell); }   // (into a pipe from the cell by: a warp)

@@ -71,6 +71,7 @@ export const sound = {
   },
   pickup: () => live() && [0, 4, 7, 12].forEach((k, i) => tone('square', 660 * 2 ** (k / 12), 660 * 2 ** (k / 12), ctx.currentTime + i * 0.055, 0.09, 0.12)),
   die: () => live() && tone('square', 620, 70, ctx.currentTime, 0.7, 0.18),
+  curse: () => live() && [12, 8, 5, 0].forEach((k, i) => tone('sawtooth', 220 * 2 ** (k / 12), 200 * 2 ** (k / 12), ctx.currentTime + i * 0.08, 0.12, 0.1)),   // (a sour arpeggio, down)
   // (down the pipe: three waves of four notes stepping down, each wave lower; after seconds, up out of the other: the
   // same, stepping up)
   warp(near, after) {
