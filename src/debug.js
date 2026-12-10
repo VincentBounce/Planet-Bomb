@@ -20,7 +20,7 @@ button(row, 'Debug', 'One of each item round you, and a dummy standing still bes
 });
 // who plays your seat: you, or this page by itself (&autoplay: the AI from the start)
 let ai = query.has('autoplay');
-tabs(row, [{ value: 'you', label: 'You', title: 'Your keys and mouse' }, { value: 'ai', label: 'AI', title: 'This page by itself: a click on a free cell near you now and then, a bomb now and then' }],
+tabs(row, [{ value: 'you', label: 'You', title: 'Your keys and mouse' }, { value: 'ai', label: 'AI', title: 'This page by itself, as the bots play' }],
   ai ? 'ai' : 'you', (v) => { ai = v === 'ai'; });
 
 // online: the way to the room and back (ms), its middle and its most over the last 10 s, and the times your walker was
@@ -37,11 +37,9 @@ if (ROOM) {
   button(row, 'Copy', 'The ping and the last 10 put backs, to paste', () => navigator.clipboard.writeText(`${shown.innerText}\n${timing.log.join('\n')}`));
 }
 
-// the AI: now and then a click on a free cell within a few steps that you can get to, now and then a bomb
+// the AI: your seat played by the bots' own mind (game.js's botThink), its steps and bombs asked as your keys ask them
+// (a step: the cell clicked)
 setInterval(() => {
-  const p = game.players[seat], { cells, wall } = game;
-  if (!ai || !p.alive) return;
-  const near = cells.filter((c) => !wall[c.id] && !c.pent && c.center.distanceTo(cells[p.cell].center) < 0.25 && game.wayTo(p, c.id) >= 0);
-  if (near.length) view.goal = near[Math.floor(Math.random() * near.length)].id;
-  if (Math.random() < 0.3) game.dropBomb(p);
-}, 1200);
+  const p = game.players[seat];
+  if (ai && p.alive && p.to < 0 && !p.warp) game.botThink(p, 0.05, { move: (q, c) => { view.goal = c; }, dropBomb: (q) => game.dropBomb(q) });
+}, 50);

@@ -159,19 +159,20 @@ export function makeGame(f, seed, people) {
     return -1;
   }
   // a bot, when it stands still (never into a pipe: its ways know no warp): out of a blast's way first, then a bomb if it hits a crate or a foe and a way out stays
-  // open, else toward an item, a crate or a foe, never into a blast's way
-  function botThink(p, dt) {
+  // open, else toward an item, a crate or a foe, never into a blast's way; act: how it steps and drops (debug.js's AI:
+  // as your keys would)
+  function botThink(p, dt, act = { move, dropBomb }) {
     if ((p.wait -= dt) > 0) return;
     p.wait = 0.05 + rand() * 0.15;
     const here = p.cell, D = danger(), free = (c) => canEnter(c) && !flames.has(c) && !cells[c].pent;
-    const go = (c) => c >= 0 && c !== here && move(p, c);
+    const go = (c) => c >= 0 && c !== here && act.move(p, c);
     if (D.has(here)) return go(firstStep(here, (c) => !D.has(c), free));
     const foes = players.filter((q) => q.alive && q !== p).map(at);
     if (bombs.filter((b) => b.owner === p.id).length < p.bombs) {
       const hit = blastOf(here, p.fire);
       if (cells[here].nb.some((n) => wall[n] === 'crate') || foes.some((c) => hit.includes(c))) {
         const D2 = danger({ cell: here, fire: p.fire });
-        if (firstStep(here, (c) => !D2.has(c), free, 6) >= 0) return dropBomb(p);
+        if (firstStep(here, (c) => !D2.has(c), free, 6) >= 0) return act.dropBomb(p);
       }
     }
     const goal = (c) => c !== here && (item[c] || cells[c].nb.some((n) => wall[n] === 'crate' || foes.includes(n)));
@@ -252,5 +253,5 @@ export function makeGame(f, seed, people) {
     return players.at(-1);
   }
 
-  return { cells, wall, item, bombs, flames, blasts, players, at, ahead, canStep, move, dropBomb, wayTo, addPlayer, command, update };
+  return { cells, wall, item, bombs, flames, blasts, players, at, ahead, canStep, move, dropBomb, wayTo, addPlayer, command, botThink, update };
 }
