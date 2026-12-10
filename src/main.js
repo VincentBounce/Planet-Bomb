@@ -1,12 +1,12 @@
 // Planet Bomb: a bomb game on a hex sphere. The camera follows you from behind and above; the arrows walk along the
 // grid's lines, Space drops a bomb. The rules in game.js; here the drawing, the camera and the keys.
 import * as THREE from 'three';
-import { FLAME, FUSE, makeGame } from './game.js';
+import { FLAME, FUSE, RISE, SINK, TRAVEL, makeGame } from './game.js';
 import { tangentFrame } from './hexsphere.js';
 import { button, tabs } from './ui.js';
 import { setMusic, sound } from './sound.js';
 
-const VERSION = '0.1.29';   // (the only source: set by tools/ship.sh at each commit, never by hand)
+const VERSION = '0.1.30';   // (the only source: set by tools/ship.sh at each commit, never by hand)
 const R = 100;                       // the globe's radius
 const query = new URLSearchParams(location.search);
 let F = 2 * Math.max(2, Math.round((Number(query.get('f')) || 12) / 2));   // the icosahedron's faces cut into F × F (even: the pillars need it)
@@ -137,7 +137,8 @@ function buddy(color, s) {
   g.userData.legs = legs;
   return g;
 }
-// a pipe, on a pentagon: a green tube, its wider rim, its dark mouth
+// a pipe, on a pentagon: a green tube, its wider rim, its dark mouth at PIPE steps high (a buddy stands on it)
+const PIPE = 0.65;
 function pipeMesh(s) {
   const g = new THREE.Group(), green = mat(0x34b04a, { roughness: 0.35 }), tube = (r, h, y, m) => {
     const t = new THREE.Mesh(new THREE.CylinderGeometry(r, r, h, 28), m);
@@ -145,7 +146,7 @@ function pipeMesh(s) {
     return t;
   };
   g.add(tube(s * 0.38, s * 0.5, s * 0.25, green), tube(s * 0.47, s * 0.18, s * 0.56, mat(0x4ccf62, { roughness: 0.35 })));
-  g.add(tube(s * 0.37, s * 0.02, s * 0.65, new THREE.MeshBasicMaterial({ color: 0x0d2a12 })), shadow(s * 0.5));
+  g.add(tube(s * 0.37, s * 0.02, s * PIPE, new THREE.MeshBasicMaterial({ color: 0x0d2a12 })), shadow(s * 0.5));
   return g;
 }
 function bombMesh(s) {
@@ -458,13 +459,32 @@ function frame() {
   fall(dt);
   fade(dt);
   flash.intensity *= Math.exp(-dt * 7);
-  // the buddies: between the cells of their step, facing it; one blown spins and shrinks away
+  // the buddies: between the cells of their step, facing it, up on a pipe's mouth where there is one; through a pipe,
+  // squashed sinking into it, hidden across, stretched springing out of the other; one blown spins and shrinks away
+  const height = (c) => (cells[c].pent ? s * PIPE : 0);
   game.players.forEach((p, i) => {
-    const b = buddies[i];
-    if (p.to >= 0) b.face.copy(cells[p.to].center).sub(cells[p.cell].center);
-    pos.copy(cells[p.cell].center);
-    if (p.to >= 0) pos.lerp(cells[p.to].center, p.t);
-    stand(b.g, pos, b.face);
+    const b = buddies[i], w = p.warp?.t;
+    if (p.warp && !b.warping) sound.warp(i ? nearness(cells[p.cell], 14) : 1, SINK + TRAVEL);
+    b.warping = !!p.warp;
+    b.g.visible = !p.warp || w < SINK || w > SINK + TRAVEL;
+    let lift = height(p.cell), tall = 1;
+    if (p.warp && w < SINK) {
+      const k = w / SINK;
+      pos.copy(cells[p.warp.from].center);
+      lift = s * PIPE - k * k * s * 1.4;
+      tall = 1 - 0.35 * k;
+    } else if (p.warp) {
+      const k = Math.max(0, (w - SINK - TRAVEL) / RISE), back = 1 + 2.7 * (k - 1) ** 3 + 1.7 * (k - 1) ** 2;   // (an ease out, past its end and back)
+      pos.copy(cells[p.cell].center);
+      lift = -s * 0.8 + (s * PIPE + s * 0.8) * back;
+      tall = 1 + 0.3 * Math.sin(k * Math.PI);
+    } else {
+      if (p.to >= 0) b.face.copy(cells[p.to].center).sub(cells[p.cell].center);
+      pos.copy(cells[p.cell].center);
+      if (p.to >= 0) { pos.lerp(cells[p.to].center, p.t); lift += (height(p.to) - lift) * p.t; }
+    }
+    stand(b.g, pos, b.face, lift);
+    b.g.scale.set(1, tall, 1);
     // (legs swung while it steps, at rest standing straight)
     b.stride = p.to >= 0 && (p.bot || p.go) ? b.stride + dt * 14 * p.speed : 0;
     b.g.userData.legs.forEach((hip, k) => { hip.rotation.x = 0.6 * Math.sin(b.stride + k * Math.PI); });
@@ -475,18 +495,22 @@ function frame() {
       b.g.rotateY(b.gone * 12);
     }
   });
-  // the camera: behind and above you, its forward carried along the sphere (kept a tangent where you stand)
-  const me = buddies[0].g.position.clone().normalize();
+  // the camera: behind and above you, its forward carried along the sphere (kept a tangent where you stand); while you
+  // warp across, flown over the planet on the great circle ahead of you, from your pipe to the other, higher midway
+  const you = game.players[0], across = you.warp && you.warp.t >= SINK ? Math.min(1, (you.warp.t - SINK) / TRAVEL) : -1;
+  if (you.warp && !view.warp) view.warp = { from: cells[you.warp.from].center.clone(), fwd: view.fwd.clone() };
+  if (!you.warp) view.warp = null;
+  let me = buddies[0].g.position.clone().normalize();
+  if (across >= 0) {
+    const a = Math.PI * (0.5 - 0.5 * Math.cos(Math.PI * across)), { from, fwd } = view.warp;
+    me = from.clone().multiplyScalar(Math.cos(a)).addScaledVector(fwd, Math.sin(a));
+    view.fwd.copy(fwd).multiplyScalar(Math.cos(a)).addScaledVector(from, -Math.sin(a));
+  }
   view.fwd.addScaledVector(me, -view.fwd.dot(me)).normalize();
-  const goal = me.clone().multiplyScalar(R + s * 13 * view.zoom).addScaledVector(view.fwd, -s * 9 * view.zoom);
-  camera.position.lerp(goal, 1 - Math.exp(-dt * 8));
-  // (out of a pipe: a sound; you, the camera at once on the far side, not through the planet)
-  game.players.forEach((p, i) => {
-    if (!p.warped) return;
-    p.warped = false;
-    sound.warp(i ? nearness(cells[p.cell], 14) : 1);
-    if (!i) camera.position.copy(goal);
-  });
+  const up = across >= 0 ? s * 12 * Math.sin(Math.PI * across) : 0;
+  const goal = me.clone().multiplyScalar(R + s * 13 * view.zoom + up).addScaledVector(view.fwd, -s * 9 * view.zoom);
+  if (across >= 0) camera.position.copy(goal);   // (on its arc: no lag, which would cut through the planet)
+  else camera.position.lerp(goal, 1 - Math.exp(-dt * 8));
   camera.up.copy(me);
   const shake = new THREE.Vector3().randomDirection().multiplyScalar(s * 0.35 * view.shake);
   view.shake *= Math.exp(-dt * 7);

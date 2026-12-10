@@ -4,6 +4,7 @@ import { hexSphere } from './hexsphere.js';
 
 export const FUSE = 2.4;      // a bomb's seconds before it blows
 export const FLAME = 0.6;     // a blast's seconds, deadly all along
+export const SINK = 0.3, TRAVEL = 0.8, RISE = 0.3;   // a warp through a pipe: down into it, across, up out of the other
 const STEP = 0.2;             // a step's seconds at speed 1
 const CRATES = 0.6;           // the share of free cells under a crate
 const LOOT = 0.3;             // the share of crates hiding an item
@@ -161,11 +162,14 @@ export function makeGame(f, seed, people) {
     for (const b of [...blasts]) if ((b.t -= dt) <= 0) blasts.splice(blasts.indexOf(b), 1);
     for (const p of players) {
       if (!p.alive) continue;
+      // (warping: neither moving nor burnt, already on the far pipe for the rules; main.js draws the way)
+      if (p.warp && (p.warp.t += dt) < SINK + TRAVEL + RISE) continue;
+      p.warp = null;
       if (!p.bot) think(p, dt);
       // a step goes on (go 1), stops (0) or turns back to its cell (−1): a human's as its keys say, a bot's always on
       if (p.to >= 0 && (p.t += ((p.bot ? 1 : p.go) * dt * p.speed) / STEP) >= 1) {
         p.cell = p.to; p.to = -1; p.t = 0;
-        if (twin.has(p.cell)) { p.cell = twin.get(p.cell); p.warped = true; }   // (through a pipe: main.js reads warped)
+        if (twin.has(p.cell)) { p.warp = { from: p.cell, t: 0 }; p.cell = twin.get(p.cell); }   // (into a pipe: a warp)
         pickUp(p);
       }
       else if (p.to >= 0 && p.t <= 0) { p.to = -1; p.t = 0; }

@@ -71,11 +71,11 @@ export const sound = {
   },
   pickup: () => live() && [0, 4, 7, 12].forEach((k, i) => tone('square', 660 * 2 ** (k / 12), 660 * 2 ** (k / 12), ctx.currentTime + i * 0.055, 0.09, 0.12)),
   die: () => live() && tone('square', 620, 70, ctx.currentTime, 0.7, 0.18),
-  // (down the pipe, then up out of it)
-  warp(near) {
+  // (down the pipe, then, after seconds, up out of the other)
+  warp(near, after) {
     if (!live() || near <= 0) return;
     tone('square', 900, 120, ctx.currentTime, 0.35, 0.15 * near);
-    tone('square', 120, 700, ctx.currentTime + 0.35, 0.3, 0.12 * near);
+    tone('square', 120, 700, ctx.currentTime + after, 0.3, 0.12 * near);
   },
 };
 
