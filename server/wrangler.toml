@@ -6,6 +6,10 @@ compatibility_date = "2026-11-01"
 [alias]
 three = "./node_modules/three/build/three.module.js"
 
+# this deployment's id (worker.js: each room's game run by one deployment's code)
+[version_metadata]
+binding = "BUILD"
+
 # a room: one game, its players' sockets (see worker.js)
 [[durable_objects.bindings]]
 name = "ROOMS"

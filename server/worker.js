@@ -23,7 +23,8 @@ export default {
     const room = new URL(request.url).pathname.match(/^\/room\/([a-z0-9]{1,16})$/)?.[1];
     if (!room || request.headers.get('Upgrade') !== 'websocket') return new Response('Planet Bomb: a room is /room/<name>, by a WebSocket', { status: 404 });
     if (!allowed(request.headers.get('Origin'))) return new Response('Not an allowed page', { status: 403 });
-    return env.ROOMS.get(env.ROOMS.idFromName(room)).fetch(request);
+    // (a room of this deployment: one still running an older code, its pages kept on it, is another, its own)
+    return env.ROOMS.get(env.ROOMS.idFromName(`${room}@${env.BUILD.id}`)).fetch(request);
   },
 };
 
