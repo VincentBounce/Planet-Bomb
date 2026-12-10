@@ -5,7 +5,7 @@ import { CURSES, FLAME, FUSE, ITEMS, RISE, SINK, TRAVEL, makeGame } from './game
 import { button, tabs } from './ui.js';
 import { setMusic, sound } from './sound.js';
 
-const VERSION = '0.1.98';   // (the only source: set by tools/ship.sh at each commit, never by hand)
+const VERSION = '0.1.99';   // (the only source: set by tools/ship.sh at each commit, never by hand)
 const R = 100;                       // the globe's radius
 const query = new URLSearchParams(location.search);
 let F = 2 * Math.max(2, Math.round((Number(query.get('f')) || 12) / 2));   // the icosahedron's faces cut into F × F (even: the pillars need it)
@@ -242,8 +242,9 @@ function sweep(token, look) {
   return token;
 }
 // a flame: tall, three tongues leaning out round it (a flame from above too)
+const FLAME_BODY = new THREE.Color(0xff7a1c), FLAME_TONGUE = new THREE.Color(0xff4a1c);
 function flame(s) {
-  const g = new THREE.Group(), red = glow(0xff4a1c), body = teardrop(s * 0.12, glow(0xff7a1c));
+  const g = new THREE.Group(), red = glow(FLAME_TONGUE), body = teardrop(s * 0.12, glow(FLAME_BODY.clone()));
   body.position.y = -s * 0.08;
   body.scale.y = 1.4;
   g.add(body);
@@ -254,6 +255,7 @@ function flame(s) {
     turn.rotation.y = (k * 2 * Math.PI) / 3;
     g.add(turn.add(tongue));
   }
+  g.userData.body = body.material;   // (its colour, a bonus flame's to twinkle)
   return g;
 }
 // a horizontal rod from a to b (x, y, z in steps), its radius r
@@ -327,7 +329,7 @@ const TOKEN = {
   short: (s) => sweep(flame(s), SICK),
 };
 // the tokens grown in their bubble: the flames, the ladder
-const GROWN = { fire: [1.6, 1.2, 1.6], short: [1.6, 1.2, 1.6], climb: [1.6, 1.6, 1.6] };
+const GROWN = { fire: [1.2, 1, 1.2], short: [1.2, 1, 1.2], climb: [1.6, 1.6, 1.6] };
 // an item: its token in a bubble of its colour as big as a bomb (userData.gem: the two, floating and turning)
 function itemMesh(kind, s) {
   const gem = new THREE.Group(), g = new THREE.Group();
@@ -336,7 +338,7 @@ function itemMesh(kind, s) {
   gem.add(new THREE.Mesh(new THREE.SphereGeometry(s * BALL, 32, 20), mat(ITEM_COLOR[kind], { emissive: ITEM_COLOR[kind], emissiveIntensity: 0.3, roughness: 0.1, transparent: true, opacity: 0.35, depthWrite: false })));
   gem.add(token);
   g.add(gem, shadow(s * (BALL - 0.02)));
-  g.userData.gem = gem;
+  g.userData = { gem, token };
   return g;
 }
 
@@ -716,6 +718,12 @@ function frame() {
     if (!game.item[c]) { world.remove(m); items.delete(c); continue; }
     m.userData.gem.position.y = s * (BALL + 0.15 + 0.08 * Math.sin(t * 3 + c));
     m.userData.gem.rotation.y = t * 1.6;
+    // (a bonus flame twinkling: its body to its tongues' orange and back)
+    if (game.item[c] === 'fire') {
+      const body = m.userData.token.userData.body;
+      body.color.lerpColors(FLAME_BODY, FLAME_TONGUE, 0.5 + 0.5 * Math.sin(t * 6 + c));
+      body.emissive.copy(body.color);
+    }
   }
   for (const b of game.bombs) {
     if (bombs.has(b)) continue;
