@@ -5,7 +5,7 @@ import { CURSES, FLAME, FUSE, ITEMS, RISE, SINK, TRAVEL, makeGame } from './game
 import { button, tabs } from './ui.js';
 import { setMusic, sound } from './sound.js';
 
-const VERSION = '0.1.100';   // (the only source: set by tools/ship.sh at each commit, never by hand)
+const VERSION = '0.1.101';   // (the only source: set by tools/ship.sh at each commit, never by hand)
 const R = 100;                       // the globe's radius
 const query = new URLSearchParams(location.search);
 let F = 2 * Math.max(2, Math.round((Number(query.get('f')) || 12) / 2));   // the icosahedron's faces cut into F × F (even: the pillars need it)
@@ -329,10 +329,10 @@ const TOKEN = {
   spew: (s) => sweep(TOKEN.bomb(s), SICK),
   // (a short candle melting, drips down its side, its wick, a tiny flame)
   short(s) {
-    const g = new THREE.Group(), wax = mat(0xf3ead2, { roughness: 0.6 }), candle = new THREE.Mesh(new THREE.CylinderGeometry(s * 0.08, s * 0.085, s * 0.2, 20), wax);
-    candle.position.y = -s * 0.08;
+    const g = new THREE.Group(), wax = mat(0xf3ead2, { roughness: 0.6 }), candle = new THREE.Mesh(new THREE.CylinderGeometry(s * 0.08, s * 0.085, s * 0.1, 20), wax);
+    candle.position.y = -s * 0.03;
     g.add(candle, rod(s, [0, 0.02, 0], [0, 0.06, 0], 0.008, mat(0x2a2320)));
-    for (const [q, l] of [[0.3, 0.09], [2.1, 0.06], [4.2, 0.11]]) {
+    for (const [q, l] of [[0.3, 0.045], [2.1, 0.03], [4.2, 0.055]]) {
       const drip = ball(s * 0.022, wax, Math.cos(q) * s * 0.083, s * (0.02 - l / 2), Math.sin(q) * s * 0.083);
       drip.scale.y = (l / 0.022) * 0.5;
       g.add(drip);
