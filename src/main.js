@@ -5,7 +5,7 @@ import { FLAME, FUSE, ITEMS, RISE, SINK, TRAVEL, makeGame } from './game.js';
 import { button, tabs } from './ui.js';
 import { setMusic, sound } from './sound.js';
 
-const VERSION = '0.1.56';   // (the only source: set by tools/ship.sh at each commit, never by hand)
+const VERSION = '0.1.57';   // (the only source: set by tools/ship.sh at each commit, never by hand)
 const R = 100;                       // the globe's radius
 const query = new URLSearchParams(location.search);
 let F = 2 * Math.max(2, Math.round((Number(query.get('f')) || 12) / 2));   // the icosahedron's faces cut into F × F (even: the pillars need it)
@@ -315,27 +315,56 @@ function emit(b, dt) {
     reach[i] = end;
   });
 }
-// a blast's scorch on each of its cells: a dark hex on the ground, fading
+// a blast's scorch: dark streaks burnt on the ground along each of its lines (a band half a step wide, its streaks
+// along it, a step of them to a step of band), fading
 const SCORCH = 8;   // its seconds
+const STREAKS = drawn((g, n) => {
+  for (let k = 0; k < 14; k++) {
+    const y = n * (0.5 + 0.38 * (Math.random() + Math.random() - 1));   // (more near the middle)
+    g.strokeStyle = `rgba(40, 26, 14, ${0.35 + Math.random() * 0.5})`;
+    g.lineWidth = 2 + Math.random() * 7;
+    g.beginPath();
+    for (let x = 0; x <= n; x += 16) g.lineTo(x, y + (Math.random() - 0.5) * 6);
+    g.stroke();
+  }
+});
 const scorches = [];
-function scorch(cell) {
-  const out = bag();
-  prism(out, cell, R + 0.05, R + 0.06, 0x000000, 0.8);
-  const m = meshOf(out, new THREE.MeshBasicMaterial({ color: 0x3a2a1a, transparent: true, depthWrite: false }));
+function scorch(lines) {
+  const pos = [], uv = [], index = [];
+  for (const line of lines) {
+    // (each step cut in four along the sphere: a straight band from middle to middle would dip under the ground)
+    const pts = line.flatMap((p, i) => (i ? [1, 2, 3, 4].map((k) => line[i - 1].clone().lerp(p, k / 4).normalize()) : [p]));
+    const first = pos.length / 3;
+    let u = 0;
+    pts.forEach((p, i) => {
+      if (i) u += (R * p.angleTo(pts[i - 1])) / s;
+      const way = pts[Math.min(i + 1, pts.length - 1)].clone().sub(pts[Math.max(i - 1, 0)]), side = p.clone().cross(way).normalize().multiplyScalar(s * 0.28);
+      const at = p.clone().multiplyScalar(R + s * 0.01);
+      pos.push(...at.clone().add(side).toArray(), ...at.sub(side).toArray());
+      uv.push(u, 1, u, 0);
+      const k = first + 2 * i;
+      if (i) index.push(k - 2, k - 1, k, k - 1, k + 1, k);
+    });
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  geo.setIndex(index);
+  const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ map: STREAKS, transparent: true, depthWrite: false, side: THREE.DoubleSide }));
   world.add(m);
   scorches.push({ m, age: 0 });
 }
 function fade(dt) {
   for (const c of [...scorches]) {
     if ((c.age += dt / SCORCH) >= 1) { world.remove(c.m); scorches.splice(scorches.indexOf(c), 1); continue; }
-    c.m.material.opacity = 0.5 * (1 - c.age);
+    c.m.material.opacity = 1 - c.age;
   }
 }
-// a blast begins: its scorches, its lines' points, a flash on its cell, the camera shaken the more the nearer you are
 // how near a cell is to you: 1 where you stand, 0 from far steps away and beyond
 function nearness(cell, far) {
   return Math.max(0, 1 - (R * cell.center.angleTo(buddies[0].g.position)) / (s * far));
 }
+// a blast begins: its lines' points, its scorch, a flash on its cell, the camera shaken the more the nearer you are
 function boom(b) {
   const { cells } = game, c = cells[b.cell];
   // (a line stopped at once by a pillar: half a cell toward it)
@@ -345,7 +374,7 @@ function boom(b) {
     return [...pts, last.clone().lerp(before, -0.45).normalize()];
   });
   emitters.set(b, { lines, reach: lines.map(() => 0) });
-  for (const id of [b.cell, ...b.lines.flat()]) scorch(cells[id]);
+  scorch(lines);
   flash.position.copy(c.center).multiplyScalar(R + s);
   flash.distance = s * 5;
   flash.intensity = 4;
