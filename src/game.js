@@ -201,27 +201,37 @@ export function makeGame(f, seed, people) {
     }
     for (const b of [...blasts]) if ((b.t -= dt) <= 0) blasts.splice(blasts.indexOf(b), 1);
     for (const p of players) {
-      if (!p.alive) continue;
-      // (warping: neither moving nor burnt, already on the far pipe for the rules; main.js draws the way)
-      if (p.warp && (p.warp.t += dt) < SINK + TRAVEL + RISE) continue;
-      p.warp = null;
+      if (!p.alive || warping(p, dt)) continue;
       if (p.curse && (p.curse.t -= dt) <= 0) p.curse = null;
       for (const power of ['climb', 'punch']) if (p[power] > 0) p[power] = Math.max(0, p[power] - dt);
       if (p.curse?.kind === 'spew') dropBomb(p);   // (whenever it may)
       if (!p.bot) think(p, dt);
-      // a step goes on (go 1), stops (0) or turns back to its cell (−1): a human's as its keys say, a bot's always on;
-      // cursed slow, at half its speed
-      const pace = p.speed * (p.curse?.kind === 'slow' ? 0.5 : 1);
-      if (p.to >= 0 && (p.t += ((p.bot ? 1 : p.go) * dt * pace) / STEP) >= 1) {
-        const by = p.cell;
-        p.cell = p.to; p.to = -1; p.t = 0;
-        if (twin.has(p.cell)) { p.warp = { from: p.cell, by, t: 0 }; p.cell = twin.get(p.cell); }   // (into a pipe from the cell by: a warp)
-      }
-      else if (p.to >= 0 && p.t <= 0) { p.to = -1; p.t = 0; }
+      step(p, dt);
       pickUp(p);
       if (flames.has(at(p))) { p.alive = false; continue; }
       if (p.bot && p.to < 0 && !p.idle) botThink(p, dt);   // (idle: a dummy, standing still)
     }
+  }
+
+  // (warping: neither moving nor burnt, already on the far pipe for the rules; main.js draws the way)
+  function warping(p, dt) {
+    if (p.warp && (p.warp.t += dt) < SINK + TRAVEL + RISE) return true;
+    p.warp = null;
+    return false;
+  }
+  // a step goes on (go 1), stops (0) or turns back to its cell (−1): a human's as its keys say, a bot's always on;
+  // cursed slow, at half its speed. Its end: into a pipe from the cell by, a warp; a step asked meanwhile (next: online,
+  // a step that came before this one's end), begun
+  function step(p, dt) {
+    const pace = p.speed * (p.curse?.kind === 'slow' ? 0.5 : 1);
+    if (p.to >= 0 && (p.t += ((p.bot ? 1 : p.go) * dt * pace) / STEP) >= 1) {
+      const by = p.cell;
+      p.cell = p.to; p.to = -1; p.t = 0;
+      if (twin.has(p.cell)) { p.warp = { from: p.cell, by, t: 0 }; p.cell = twin.get(p.cell); }
+      else if (p.next >= 0) move(p, p.next);
+      p.next = -1;
+    }
+    else if (p.to >= 0 && p.t <= 0) { p.to = -1; p.t = 0; }
   }
 
   // the first step of p's shortest way to the cell goal, through the cells it may step on, a pipe only as the goal
@@ -234,5 +244,5 @@ export function makeGame(f, seed, people) {
     return players.at(-1);
   }
 
-  return { cells, wall, item, bombs, flames, blasts, players, at, ahead, canStep, move, dropBomb, wayTo, addPlayer, update };
+  return { cells, wall, item, bombs, flames, blasts, players, at, ahead, canStep, move, dropBomb, wayTo, addPlayer, warping, step, update };
 }

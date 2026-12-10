@@ -19,20 +19,27 @@ let socket;
 const DELAY = 60;            // (ms)
 const queue = [];
 let shown = null, behind = Infinity;   // (behind: the least a state has taken to come, the server's clock apart)
+// your seat (−1: a room full, watching): your walker not played behind but ahead, by your own page (main.js), its place
+// taken from the server's only when they part: neither on the cells of the other's step
+export let mine = -1;
+const WHERE = ['cell', 'to', 't', 'warp', 'go', 'next'];
 
 // in the room of size f: board(m) for each game it starts (its f, seed, people, walls, items and your seat), gone()
-// when the server is out of reach
-export function join(f, board, gone) {
+// when the server is out of reach; current(): the page's game
+export function join(f, current, board, gone) {
   socket = new WebSocket(`${SERVER}/room/${ROOM}?f=${f}&name=${encodeURIComponent(NICKNAME)}`);
   socket.onmessage = (e) => {
     const m = JSON.parse(e.data);
     if (m.seed === undefined) {
       queue.push(m);
       behind = Math.min(behind, Date.now() - m.at);
+      const p = current().players[mine], q = m.players[mine];
+      if (p && !p.warp && ![q.cell, q.to].some((c) => c >= 0 && (c === p.cell || c === p.to))) for (const k of WHERE) p[k] = structuredClone(q[k]);   // (parted)
       return;
     }
     queue.length = 0;
     shown = null;
+    mine = m.seat;
     board(m);
   };
   socket.onclose = gone;
@@ -47,6 +54,7 @@ export function show(game) {
   if (!shown || !next) return;
   const k = (now - shown.at) / (next.at - shown.at), mix = (a, b) => a + (b - a) * k;
   shown.players.forEach((a, i) => {
+    if (i === mine) return;
     const b = next.players[i], p = game.players[i];
     if (a.cell === b.cell && a.to === b.to) p.t = mix(a.t, b.t);   // (the same step)
     if (a.warp && b.warp) p.warp.t = mix(a.warp.t, b.warp.t);
@@ -61,7 +69,10 @@ export function show(game) {
 
 // a state laid into the page's game: each bomb and blast its object kept by its id (main.js draws them by it)
 function apply(game, m) {
-  m.players.forEach((q, i) => Object.assign(game.players[i], q, { warp: q.warp && { ...q.warp } }));   // (its own: blended)
+  m.players.forEach((q, i) => {
+    const p = game.players[i], where = i === mine && WHERE.map((k) => [k, p[k]]);   // (yours: where your page has it)
+    Object.assign(p, q, { warp: q.warp && { ...q.warp } }, where && Object.fromEntries(where));   // (its own warp: blended)
+  });
   merge(game.bombs, m.bombs);
   merge(game.blasts, m.blasts);
   game.flames.clear();

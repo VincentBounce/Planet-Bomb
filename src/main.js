@@ -4,9 +4,9 @@ import * as THREE from 'three';
 import { CURSES, FLAME, FUSE, ITEMS, RISE, SINK, TRAVEL, makeGame } from './game.js';
 import { button, tabs } from './ui.js';
 import { setMusic, sound } from './sound.js';
-import { NICKNAME, ROOM, join, newRoom, send, show } from './online.js';
+import { NICKNAME, ROOM, join, mine, newRoom, send, show } from './online.js';
 
-const VERSION = '0.1.127';   // (the only source: set by tools/ship.sh at each commit, never by hand)
+const VERSION = '0.1.128';   // (the only source: set by tools/ship.sh at each commit, never by hand)
 const R = 100;                       // the globe's radius
 const query = new URLSearchParams(location.search);
 let F = 2 * Math.max(2, Math.round((Number(query.get('f')) || 12) / 2));   // the icosahedron's faces cut into F × F (even: the pillars need it)
@@ -709,23 +709,24 @@ function think(p) {
 // another game: online, the room's (for everyone in it)
 const another = () => (ROOM ? send({ new: F }) : newGame(Math.floor(Math.random() * 1e6)));
 
-// online: a game from the room (its server runs it): your steps and bombs sent, not made; a step asked, no other asked
-// till the room's game takes it (or a moment passes: a bomb pushed, no step)
-let asked = { cell: -1, t: 0 };
+// online: a game from the room (its server runs it), drawn a moment behind; yours ahead: your steps made by this page
+// as the rules make them, and sent (your bombs only sent: the room drops them)
 function roomGame(m) {
   F = m.f;
   seat = Math.max(0, m.seat);   // (a room full: you watch the first seat)
   newGame(m.seed, m.people, m);
-  game.move = (p, c) => { send({ move: c }); asked = { cell: p.cell, t: 0.25 }; };
+  const { move } = game;
+  game.move = (p, c) => { send({ move: c }); move(p, c); };
   game.dropBomb = () => send({ bomb: 1 });
 }
 function play(dt) {
   show(game);
   const p = game.players[seat];
-  if (asked.cell === p.cell && p.to < 0 && (asked.t -= dt) > 0) return;
+  if (mine < 0 || !p.alive || game.warping(p, dt)) return;
   const was = p.go;
   think(p);
   if (p.go !== was) send({ go: p.go });
+  game.step(p, dt);
 }
 
 // ── the HUD ──────────────────────────────────────────────────
@@ -913,6 +914,6 @@ function layout() {
 addEventListener('resize', layout);
 layout();
 newGame(Number(query.get('seed')) || Math.floor(Math.random() * 1e6));
-if (ROOM) join(F, roomGame, () => { banner.textContent = 'The room is out of reach: reload the page'; banner.hidden = false; });
+if (ROOM) join(F, () => game, roomGame, () => { banner.textContent = 'The room is out of reach: reload the page'; banner.hidden = false; });
 camera.position.copy(buddies[seat].g.position.clone().normalize().multiplyScalar(R * 3));
 frame();

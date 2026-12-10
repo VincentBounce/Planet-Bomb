@@ -76,7 +76,10 @@ export class Room {
     const p = this.game?.players[this.people.get(socket)?.seat];
     if (m.new) return this.start(Number(m.new) || this.f);
     if (!p) return;
-    if (m.move !== undefined) this.game.move(p, m.move);
+    if (m.move !== undefined) {
+      if (p.to >= 0) p.next = m.move;   // (its page a moment ahead: this step's end not here yet)
+      else this.game.move(p, m.move);
+    }
     if (m.go !== undefined) p.go = Math.max(-1, Math.min(1, Number(m.go) || 0));
     if (m.bomb) this.game.dropBomb(p);
   }
