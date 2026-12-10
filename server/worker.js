@@ -14,7 +14,7 @@ const SEATS = [
 const TICK = 1000 / 60;   // (ms)
 const AGAIN = 4;          // a game over: the next one in so many seconds
 // (a player's own, sent each tick; the rest of it known by the page from the start)
-const SHOWN = ['cell', 'to', 't', 'alive', 'bombs', 'fire', 'speed', 'curse', 'climb', 'punch', 'warp', 'go', 'bot', 'name', 'picked', 'ack'];   // (ack: a person's last command walked)
+const SHOWN = ['cell', 'to', 't', 'alive', 'bombs', 'fire', 'speed', 'curse', 'climb', 'punch', 'shield', 'warp', 'go', 'bot', 'name', 'picked', 'ack'];   // (ack: a person's last command walked)
 const shown = (p) => Object.fromEntries(SHOWN.map((k) => [k, p[k] ?? null]));
 // the pages allowed: the published game, the developer's
 const allowed = (origin) => origin === 'https://vincentbounce.github.io' || /^http:\/\/localhost:\d+$/.test(origin ?? '');

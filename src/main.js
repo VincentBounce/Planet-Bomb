@@ -6,7 +6,7 @@ import { button, tabs } from './ui.js';
 import { setMusic, sound } from './sound.js';
 import { NICKNAME, ROOM, join, mine, newRoom, order, rooms, send, show } from './online.js';
 
-const VERSION = '0.1.151';   // (the only source: set by tools/ship.sh at each commit, never by hand)
+const VERSION = '0.1.152';   // (the only source: set by tools/ship.sh at each commit, never by hand)
 const R = 100;                       // the globe's radius
 export const query = new URLSearchParams(location.search);   // (the link as opened: newGame rewrites it; debug.js reads it)
 let F = 2 * Math.max(2, Math.round((Number(query.get('f')) || 12) / 2));   // the icosahedron's faces cut into F × F (even: the pillars need it)
@@ -18,7 +18,7 @@ const PEOPLE = [
 ];
 // the items' bubbles: the bonuses bright, the curses dark red
 const VOMIT = 0x8aa41e, CURSED = 0.5;   // (a curse's bubble glitching; its opacity, more than a bonus's)
-const ITEM_COLOR = { bomb: 0x6a5cff, fire: 0xff7a2a, speed: 0x2ad4e8, climb: 0x5cc95a, punch: 0xff6b6b, cure: 0xdff6ff, slow: 0x6a2238, spew: 0x6a2238, short: 0x6a2238 };
+const ITEM_COLOR = { bomb: 0x6a5cff, fire: 0xff7a2a, speed: 0x2ad4e8, climb: 0x5cc95a, punch: 0xff6b6b, shield: 0x7ab8ff, cure: 0xdff6ff, slow: 0x6a2238, spew: 0x6a2238, short: 0x6a2238 };
 
 // ── renderer, scene, camera, light ───────────────────────────
 const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
@@ -258,7 +258,8 @@ function rod(s, a, b, r, material) {
   return m;
 }
 // each item's token, about a third of a step high, its middle at 0, as the HUD shows it: a little bomb 💣 (one more),
-// a flame 🔥 (a longer blast), a rabbit 🐇 (faster), a ladder 🪜 (crates climbed), a glove 🥊 (bombs pushed); the curses: a snail 🐌 (slower), a
+// a flame 🔥 (a longer blast), a rabbit 🐇 (faster), a ladder 🪜 (crates climbed), a glove 🥊 (bombs pushed), a shield 🛡️
+// (blasts harmless); the curses: a snail 🐌 (slower), a
 // brown bomb with three fuses 💩 (bombs dropped on their own), a candle 🕯️ (blasts of one cell)
 const TOKEN = {
   // (a dark ball 0.15 high round its middle, a short collar on its top, the fuse out of it, bending over to the side;
@@ -304,6 +305,22 @@ const TOKEN = {
     cuff.rotation.z = Math.PI / 2;
     cuff.position.x = -s * 0.15;
     return g.add(fist, thumb, cuff);
+  },
+  // (a heater shield: flat on top, curved down to a point, silver, a blue face on its front, a little thick)
+  shield(s) {
+    const outline = (k) => {
+      const sh = new THREE.Shape(), w = 0.14 * k, top = 0.15 * k, tip = -0.19 * k;
+      sh.moveTo(-w * s, top * s);
+      sh.lineTo(w * s, top * s);
+      sh.quadraticCurveTo(w * s, tip * 0.3 * s, 0, tip * s);
+      sh.quadraticCurveTo(-w * s, tip * 0.3 * s, -w * s, top * s);
+      return sh;
+    };
+    const rim = new THREE.Mesh(new THREE.ExtrudeGeometry(outline(1), { depth: s * 0.04, bevelSize: s * 0.012, bevelThickness: s * 0.012, bevelSegments: 2 }), mat(0xd7dde8, { roughness: 0.25, metalness: 0.6 }));
+    const face = new THREE.Mesh(new THREE.ExtrudeGeometry(outline(0.75), { depth: s * 0.02, bevelEnabled: false }), mat(0x2f6fe0, { roughness: 0.35 }));
+    rim.position.z = -s * 0.02;
+    face.position.z = s * 0.03;
+    return new THREE.Group().add(rim, face).rotateY(Math.PI / 2);   // (its face to +x, as the others face)
   },
   // (two wooden rails, four rungs)
   climb(s) {
@@ -352,7 +369,7 @@ function itemMesh(kind, s) {
   const gem = new THREE.Group(), g = new THREE.Group();
   const token = TOKEN[kind]((s * BALL) / 0.3);   // (the tokens drawn for a bubble of 0.3 step)
   token.scale.set(...(GROWN[kind] ?? [1, 1, 1]));   // (some grown to fill their bubble)
-  if (['climb', 'cure', 'bomb', 'spew', 'short', 'punch'].includes(kind)) token.rotation.z = 0.25;   // (leaning a little: turning, it sways)
+  if (['climb', 'cure', 'bomb', 'spew', 'short', 'punch', 'shield'].includes(kind)) token.rotation.z = 0.25;   // (leaning a little: turning, it sways)
   const bubble = new THREE.Mesh(new THREE.SphereGeometry(s * BALL, 32, 20), mat(ITEM_COLOR[kind], { emissive: ITEM_COLOR[kind], emissiveIntensity: 0.3, roughness: 0.1, transparent: true, opacity: CURSES.includes(kind) ? CURSED : 0.35, depthWrite: false }));
   gem.add(bubble, token);
   g.add(gem, shadow(s * (BALL - 0.02)));
@@ -543,8 +560,11 @@ function fall(dt) {
 // a player's buddy drawn, facing a neighbour of its cell
 export function addBuddy(p) {
   const { cells } = game, g = buddy(p.color, s * BUDDY), nb = cells[cells[p.cell].nb[0]].center;
-  world.add(g);
-  buddies.push({ g, face: nb.clone().sub(cells[p.cell].center), gone: 0, stride: 0 });
+  // (shielded: a bluish bubble round it, as an item's, blinking its last seconds)
+  const aura = new THREE.Mesh(new THREE.SphereGeometry(s * BUDDY * 0.62, 32, 20), mat(ITEM_COLOR.shield, { emissive: ITEM_COLOR.shield, emissiveIntensity: 0.3, roughness: 0.1, transparent: true, opacity: 0.3, depthWrite: false }));
+  aura.position.y = s * BUDDY * 0.55;
+  world.add(g.add(aura));
+  buddies.push({ g, aura, face: nb.clone().sub(cells[p.cell].center), gone: 0, stride: 0 });
 }
 // one of each item laid round you, on the free cells nearest (&items, debug.js)
 export function layItems() {
@@ -783,7 +803,7 @@ const hex = (c) => '#' + c.toString(16).padStart(6, '0');
 let hudText = '';
 function showHud() {
   const text = game.players.map((p) => `<div class="row${p.alive ? '' : ' out'}"><i style="background:${hex(p.color)}"></i>${p.name}`
-    + `<span>💣${p.bombs} 🔥${p.fire} 🐇${p.speed}${p.climb > 0 ? ` 🪜${Math.ceil(p.climb)}` : ''}${p.punch ? ' 🥊' : ''}${p.curse ? ` ${CURSE_ICON[p.curse.kind]}${Math.ceil(p.curse.t)}` : ''}</span></div>`).join('');
+    + `<span>💣${p.bombs} 🔥${p.fire} 🐇${p.speed}${p.climb > 0 ? ` 🪜${Math.ceil(p.climb)}` : ''}${p.punch ? ' 🥊' : ''}${p.shield > 0 ? ` 🛡️${Math.ceil(p.shield)}` : ''}${p.curse ? ` ${CURSE_ICON[p.curse.kind]}${Math.ceil(p.curse.t)}` : ''}</span></div>`).join('');
   if (text !== hudText) hud.innerHTML = hudText = text;
   const zoom = `×${(1 / view.zoom).toFixed(1)}`;   // (closer: more)
   if (zoomText.textContent !== zoom) zoomText.textContent = zoom;
@@ -869,6 +889,7 @@ function frame() {
     }
     b.warping = p.warp ? (w >= SINK ? 'across' : 'down') : null;
     b.g.visible = !p.warp || w < SINK || w > SINK + TRAVEL;
+    b.aura.visible = p.shield > 2 || (p.shield > 0 && Math.floor(t * 8) % 2 === 0);
     // (into the pipe squeezed to its inside's width as it sinks, out of the other as wide again once out)
     let lift = height(p.cell), tall = 1, wide = 1;
     if (p.warp && w < SINK) {

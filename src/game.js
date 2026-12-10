@@ -8,11 +8,12 @@ export const SINK = 0.3, TRAVEL = 0.8, RISE = 0.3;   // a warp through a pipe: d
 const STEP = 0.2;             // a step's seconds at speed 1
 const CRATES = 0.6;           // the share of free cells under a crate
 const LOOT = 0.3;             // the share of crates hiding an item
-// the items: bonuses (one more bomb, a longer blast, faster, bombs pushed; for a while, crates climbed; a curse cured) and curses
+// the items: bonuses (one more bomb, a longer blast, faster, bombs pushed; for a while, crates climbed, blasts harmless;
+// a curse cured) and curses
 // (slower, bombs dropped on their own, blasts of one cell), each as likely
 export const CURSES = ['slow', 'spew', 'short'];
-export const ITEMS = ['bomb', 'fire', 'speed', 'climb', 'punch', 'cure', ...CURSES];
-const LASTS = 12;             // a curse's seconds, or climbing's
+export const ITEMS = ['bomb', 'fire', 'speed', 'climb', 'punch', 'shield', 'cure', ...CURSES];
+const LASTS = 12;             // a curse's seconds, or a power's (climb, shield)
 const SLIDE = 0.08;           // a pushed bomb's seconds a cell
 const CHAIN = 0.1;            // a bomb's seconds once a blast reaches it
 const TETRA = [[1, 1, 1], [1, -1, -1], [-1, 1, -1], [-1, -1, 1]];   // the spawns: a tetrahedron's corners, far apart
@@ -124,7 +125,7 @@ export function makeGame(f, seed, people) {
     else if (it === 'fire') p.fire++;
     else if (it === 'speed') p.speed = Math.min(p.speed + 0.25, 2);
     else if (it === 'punch') p.punch = true;
-    else if (it === 'climb') p.climb = LASTS;   // (its seconds left)
+    else if (it === 'climb' || it === 'shield') p[it] = LASTS;   // (its seconds left)
     else if (it === 'cure') p.curse = null;
     else p.curse = { kind: it, t: LASTS };   // (a curse: it replaces the one before)
   }
@@ -207,12 +208,12 @@ export function makeGame(f, seed, people) {
       const driven = !p.bot && !think;
       if (!p.alive || (driven ? p.warp : warping(p, dt))) continue;
       if (p.curse && (p.curse.t -= dt) <= 0) p.curse = null;
-      if (p.climb > 0) p.climb = Math.max(0, p.climb - dt);
+      for (const power of ['climb', 'shield']) if (p[power] > 0) p[power] = Math.max(0, p[power] - dt);
       if (p.curse?.kind === 'spew') dropBomb(p);   // (whenever it may)
       if (!p.bot && !driven) think(p, dt);
       if (!driven) step(p, dt);
       pickUp(p);
-      if (flames.has(at(p))) { p.alive = false; continue; }
+      if (flames.has(at(p)) && !(p.shield > 0)) { p.alive = false; continue; }   // (shielded: blasts harmless)
       if (p.bot && p.to < 0 && !p.idle) botThink(p, dt);   // (idle: a dummy, standing still)
     }
   }
