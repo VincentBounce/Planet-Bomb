@@ -6,7 +6,7 @@ import { button, tabs } from './ui.js';
 import { setMusic, sound } from './sound.js';
 import { NICKNAME, ROOM, join, mine, newRoom, order, send, show } from './online.js';
 
-const VERSION = '0.1.140';   // (the only source: set by tools/ship.sh at each commit, never by hand)
+const VERSION = '0.1.141';   // (the only source: set by tools/ship.sh at each commit, never by hand)
 const R = 100;                       // the globe's radius
 export const query = new URLSearchParams(location.search);   // (the link as opened: newGame rewrites it; debug.js reads it)
 let F = 2 * Math.max(2, Math.round((Number(query.get('f')) || 12) / 2));   // the icosahedron's faces cut into F × F (even: the pillars need it)
@@ -560,9 +560,14 @@ let world, s, crates, items, bombs, buddies, solids, pipes;   // (solids: the gr
 // a game from its seed; online, the room's people and its walls and items as they are (a game going on)
 function newGame(seed, people = PEOPLE, board) {
   history.replaceState(null, '', ROOM ? `?room=${ROOM}&f=${F}` : `?f=${F}&seed=${seed}${showcase ? '&items' : ''}`);
-  if (world) scene.remove(world);
   game = makeGame(F, seed, people);
   if (board) { Object.assign(game.wall, board.wall); Object.assign(game.item, board.item); }
+  drawBoard();
+}
+// the board drawn as the game has it: its ground, walls, pipes, crates, its walkers at their places (debug.js: again,
+// once emptied)
+export function drawBoard() {
+  if (world) scene.remove(world);
   const { cells, wall } = game;
   s = R * cells[0].center.distanceTo(cells[cells[0].nb[0]].center);   // a step, center to center
   world = new THREE.Group();

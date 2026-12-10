@@ -1,8 +1,8 @@
 // The developer's tools, never published (pages.yml and tools/bundle.py leave this file out), in a frame of their own
 // right of the keys': Debug, one of each item round you and a dummy, a buddy standing still, on the free cell nearest
-// you; You or AI, your seat played by you or by this page (a test player); online, the way to the room and back, the
+// you; Empty, the planet bare (solo); You or AI, your seat played by you or by this page (a test player); online, the way to the room and back, the
 // put backs, Copy.
-import { addBuddy, game, layItems, query, seat, view } from './main.js';
+import { addBuddy, drawBoard, game, layItems, query, seat, view } from './main.js';
 import { ROOM, net, send, timing } from './online.js';
 import { button, tabs } from './ui.js';
 
@@ -17,6 +17,13 @@ button(row, 'Debug', 'One of each item round you, and a dummy standing still bes
   const free = cells.filter((c) => !wall[c.id] && !c.pent && !item[c.id] && !players.some((p) => p.alive && p.cell === c.id));
   const spot = free.reduce((a, b) => (b.center.dot(mine.center) > a.center.dot(mine.center) ? b : a));
   addBuddy(game.addPlayer({ name: 'Dummy', color: 0xb8b8c8, bot: true, idle: true }, spot.id));
+});
+// solo: the planet emptied, no pillar, crate, item nor bomb left, to walk every way
+if (!ROOM) button(row, 'Empty', 'No pillar, crate, item nor bomb left: every way free', () => {
+  game.wall.fill(null);
+  game.item.fill(null);
+  game.bombs.length = 0;
+  drawBoard();
 });
 // who plays your seat: you, or this page by itself (&autoplay: the AI from the start)
 let ai = query.has('autoplay');
