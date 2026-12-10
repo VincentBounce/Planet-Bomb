@@ -10,6 +10,12 @@ made by code), `src/ui.js` (the components: tab group, button). Published on Git
 board (crates and items), `&items`: one of each item laid straight ahead of you, to look at them. A case shown to the
 user comes with its link: http://localhost:8360/?f=8&seed=7
 
+## Online
+`?room=<name>`: a room's game, run by Cloudflare (`server/worker.js`, a Durable Object per room, the same `src/game.js`)
+at https://planet-bomb.tessera-server.workers.dev (Tessera's account); the page (`src/online.js`) draws it and sends your
+steps, under a nickname kept by the browser. `tools/ship.sh` deploys the server when `server/`, `game.js` or
+`hexsphere.js` changed.
+
 ## Local server
 `tools/serve.py` on port 8360 (no cache: a reload gets every module as it is), run by the macOS agent
 `~/Library/LaunchAgents/com.planetbomb.server-8360.plist` (up with the Mac, back by itself, in the menu bar's server

@@ -4,8 +4,9 @@ import * as THREE from 'three';
 import { CURSES, FLAME, FUSE, ITEMS, RISE, SINK, TRAVEL, makeGame } from './game.js';
 import { button, tabs } from './ui.js';
 import { setMusic, sound } from './sound.js';
+import { NICKNAME, ROOM, apply, join, newRoom, send } from './online.js';
 
-const VERSION = '0.1.125';   // (the only source: set by tools/ship.sh at each commit, never by hand)
+const VERSION = '0.1.126';   // (the only source: set by tools/ship.sh at each commit, never by hand)
 const R = 100;                       // the globe's radius
 const query = new URLSearchParams(location.search);
 let F = 2 * Math.max(2, Math.round((Number(query.get('f')) || 12) / 2));   // the icosahedron's faces cut into F × F (even: the pillars need it)
@@ -484,7 +485,7 @@ function fade(dt) {
 }
 // how near a cell is to you: 1 where you stand, 0 from far steps away and beyond
 function nearness(cell, far) {
-  return Math.max(0, 1 - (R * cell.center.angleTo(buddies[0].g.position)) / (s * far));
+  return Math.max(0, 1 - (R * cell.center.angleTo(buddies[seat].g.position)) / (s * far));
 }
 // a blast begins: its lines' points, its scorch, a flash on its cell, the camera shaken the more the nearer you are
 function boom(b) {
@@ -545,7 +546,7 @@ export function addBuddy(p) {
 }
 // one of each item laid round you, on the free cells nearest (&items, debug.js)
 export function layItems() {
-  const { cells, wall } = game, mine = cells[game.players[0].cell];
+  const { cells, wall } = game, mine = cells[game.players[seat].cell];
   const near = cells.filter((c) => !wall[c.id] && !c.pent && c !== mine).sort((a, b) => b.center.dot(mine.center) - a.center.dot(mine.center));
   ITEMS.forEach((kind, i) => { game.item[near[i].id] = kind; });
 }
@@ -553,11 +554,14 @@ export function layItems() {
 // ── a game ───────────────────────────────────────────────────
 export let game;   // (debug.js reads it)
 let showcase = query.has('items');   // (&items: one of each item round you, the link's game only)
+let seat = 0;   // (yours among the players: online, the room's seat you took)
 let world, s, crates, items, bombs, buddies, view, solids, pipes;   // (solids: the ground, the walls, the pipes, for the mouse)
-function newGame(seed) {
-  history.replaceState(null, '', `?f=${F}&seed=${seed}${showcase ? '&items' : ''}`);
+// a game from its seed; online, the room's people and its walls and items as they are (a game going on)
+function newGame(seed, people = PEOPLE, board) {
+  history.replaceState(null, '', ROOM ? `?room=${ROOM}&f=${F}` : `?f=${F}&seed=${seed}${showcase ? '&items' : ''}`);
   if (world) scene.remove(world);
-  game = makeGame(F, seed, PEOPLE);
+  game = makeGame(F, seed, people);
+  if (board) { Object.assign(game.wall, board.wall); Object.assign(game.item, board.item); }
   const { cells, wall } = game;
   s = R * cells[0].center.distanceTo(cells[cells[0].nb[0]].center);   // a step, center to center
   world = new THREE.Group();
@@ -587,7 +591,7 @@ function newGame(seed) {
   buddies = [];
   game.players.forEach(addBuddy);
   // the camera's forward, a tangent at your place: along one of your cell's lines, to a free cell
-  const mine = cells[game.players[0].cell], to = mine.nb.find((n) => !wall[n]);
+  const mine = cells[game.players[seat].cell], to = mine.nb.find((n) => !wall[n]);
   view = { fwd: cells[to].center.clone().sub(mine.center).normalize(), line: null, zoom: 1, shake: 0, goal: -1 };
   hover.visible = false; hover.userData.cell = -1;   // (another board: the hovered cell found anew)
   // (?items: one of each item laid round you on the free cells nearest, to look at them)
@@ -601,8 +605,8 @@ const KEYS = { ArrowUp: [0, 1], KeyW: [0, 1], ArrowDown: [0, -1], KeyS: [0, -1],
 const held = new Set();
 addEventListener('keydown', (e) => {
   if (KEYS[e.code]) held.add(e.code);
-  else if (e.code === 'Space') game.dropBomb(game.players[0]);
-  else if (e.code === 'KeyR') newGame(Math.floor(Math.random() * 1e6));
+  else if (e.code === 'Space') game.dropBomb(game.players[seat]);
+  else if (e.code === 'KeyR') another();
   else return;
   e.preventDefault();
 });
@@ -620,7 +624,7 @@ function under(e) {
   return game.cells.reduce((a, b) => (b.center.dot(hit) > a.center.dot(hit) ? b : a)).id;
 }
 renderer.domElement.addEventListener('pointerdown', (e) => {
-  if (e.button === 2) return game.dropBomb(game.players[0]);
+  if (e.button === 2) return game.dropBomb(game.players[seat]);
   if (!e.button && under(e) >= 0) view.goal = under(e);
 });
 // the cell hovered: a glowing rim round its top, white if you can get there, red if not (found again when the mouse
@@ -641,7 +645,7 @@ renderer.domElement.addEventListener('pointermove', (e) => {
   unhover();
   hover.userData.cell = c;
   if (c < 0) return;
-  const { cells, wall } = game, color = game.wayTo(game.players[0], c) >= 0 ? 0xffffff : 0xff3b3b;
+  const { cells, wall } = game, color = game.wayTo(game.players[seat], c) >= 0 ? 0xffffff : 0xff3b3b;
   if (cells[c].pent) return lipOf(c).set(color);
   const top = wall[c] === 'pillar' ? WALL : wall[c] === 'crate' ? LID : 0, out = bag();
   band(out, cells[c], R + s * top, 1, 0.8, 0xffffff);
@@ -702,17 +706,41 @@ function think(p) {
   p.go = 1;
 }
 
+// another game: online, the room's (for everyone in it)
+const another = () => (ROOM ? send({ new: F }) : newGame(Math.floor(Math.random() * 1e6)));
+
+// online: a game from the room (its server runs it): your steps and bombs sent, not made; a step asked, no other asked
+// till the room's game takes it (or a moment passes: a bomb pushed, no step)
+let asked = { cell: -1, t: 0 };
+function roomGame(m) {
+  F = m.f;
+  seat = Math.max(0, m.seat);   // (a room full: you watch the first seat)
+  newGame(m.seed, m.people, m);
+  game.move = (p, c) => { send({ move: c }); asked = { cell: p.cell, t: 0.25 }; };
+  game.dropBomb = () => send({ bomb: 1 });
+}
+function play(dt) {
+  const p = game.players[seat];
+  if (asked.cell === p.cell && p.to < 0 && (asked.t -= dt) > 0) return;
+  const was = p.go;
+  think(p);
+  if (p.go !== was) send({ go: p.go });
+}
+
 // ── the HUD ──────────────────────────────────────────────────
 document.getElementById('version').textContent = `v${VERSION}`;
 const hud = document.getElementById('hud'), banner = document.getElementById('banner'), zoomText = document.getElementById('zoom');
 // the sphere's size: its faces cut into f × f, 10 f² + 2 cells
 const SIZES = [['Tiny', 4], ['Small', 6], ['Medium', 8], ['Large', 12], ['Huge', 18]];
 tabs(document.getElementById('bar'), SIZES.map(([label, f]) => ({ value: String(f), label, title: `${10 * f * f + 2} cells` })), String(F),
-  (v) => { F = Number(v); newGame(Math.floor(Math.random() * 1e6)); });
+  (v) => { F = Number(v); another(); });
 // the music (the sound effects always on)
 tabs(document.getElementById('bar'), [{ value: 'off', label: '🔇', title: 'No music' }, { value: 'on', label: '🎵', title: 'An original chiptune loop' }], 'off',
   (v) => setMusic(v === 'on'));
-button(document.getElementById('bar'), 'New game', 'Another board, from another seed (R)', () => newGame(Math.floor(Math.random() * 1e6)));
+button(document.getElementById('bar'), 'New game', 'Another board, from another seed (R)', () => another());
+// solo or online: a room of four seats others join by its link, the seats nobody took played by bots
+tabs(document.getElementById('bar'), [{ value: 'solo', label: 'Solo', title: 'You and three bots' }, { value: 'online', label: 'Online', title: `A room others join by its link: send them this page's address. You: ${NICKNAME}` }],
+  ROOM ? 'online' : 'solo', (v) => { location.search = v === 'online' ? `?room=${newRoom()}&f=${F}` : `?f=${F}`; });
 const CURSE_ICON = { slow: '🐌', spew: '💩', short: '🕯️' };
 const hex = (c) => '#' + c.toString(16).padStart(6, '0');
 let hudText = '';
@@ -723,8 +751,8 @@ function showHud() {
   const zoom = `×${(1 / view.zoom).toFixed(1)}`;   // (closer: more)
   if (zoomText.textContent !== zoom) zoomText.textContent = zoom;
   const alive = game.players.filter((p) => p.alive);
-  if (banner.hidden && (!game.players[0].alive || alive.length <= 1)) {
-    banner.textContent = game.players[0].alive ? 'You win!' : alive.length === 1 ? `${alive[0].name} wins` : 'Boom: you are out';
+  if (banner.hidden && (!game.players[seat].alive || alive.length <= 1)) {
+    banner.textContent = game.players[seat].alive ? 'You win!' : alive.length === 1 ? `${alive[0].name} wins` : 'Boom: you are out';
     banner.hidden = false;
   }
 }
@@ -733,7 +761,8 @@ function showHud() {
 const pos = new THREE.Vector3(), clock = new THREE.Clock();
 function frame() {
   const dt = Math.min(clock.getDelta(), 0.05), t = clock.elapsedTime, { cells, wall } = game;
-  game.update(dt, think);
+  if (ROOM) play(dt);
+  else game.update(dt, think);
   for (const [id, m] of crates) if (wall[id] !== 'crate') { world.remove(m); crates.delete(id); splinter(cells[id]); sound.crack(nearness(cells[id], 14)); }
   // items, bombs: added and removed as the game's own change
   game.item.forEach((kind, c) => {
@@ -834,8 +863,8 @@ function frame() {
   // (another walker near you: seen through, the nearer the more; see-through only while fading, its program then made
   // again: an opaque one keeps its alpha at 1)
   buddies.forEach((b, i) => {
-    if (!i) return;
-    const close = Math.max(0, 1 - b.g.position.distanceTo(buddies[0].g.position) / (s * 0.9));
+    if (i === seat) return;
+    const close = Math.max(0, 1 - b.g.position.distanceTo(buddies[seat].g.position) / (s * 0.9));
     for (const m of b.g.userData.solid) {
       m.opacity = 1 - 0.6 * Math.min(1, close * 1.6);
       // (fading, pushed back a little in depth: where its body and yours meet, yours drawn in front, not in stripes)
@@ -845,13 +874,13 @@ function frame() {
   // the camera: behind and above you, its forward carried along the sphere (kept a tangent where you stand); while you
   // warp across, the planet turned half round under it, about the axis square to your way in (from the cell you came by
   // to the pipe), the camera's forward turned with it; higher midway
-  const you = game.players[0], across = you.warp && you.warp.t >= SINK ? Math.min(1, (you.warp.t - SINK) / TRAVEL) : -1;
+  const you = game.players[seat], across = you.warp && you.warp.t >= SINK ? Math.min(1, (you.warp.t - SINK) / TRAVEL) : -1;
   if (you.warp && !view.warp) {
     const from = cells[you.warp.from].center.clone(), way = from.clone().sub(cells[you.warp.by].center);
     view.warp = { from, axis: from.clone().cross(way).normalize(), fwd: view.fwd.clone() };
   }
   if (!you.warp) view.warp = null;
-  let me = buddies[0].g.position.clone().normalize();
+  let me = buddies[seat].g.position.clone().normalize();
   if (across >= 0) {
     const a = Math.PI * (0.5 - 0.5 * Math.cos(Math.PI * across)), { from, axis, fwd } = view.warp;
     me = from.clone().applyAxisAngle(axis, a);
@@ -866,7 +895,7 @@ function frame() {
   const shake = new THREE.Vector3().randomDirection().multiplyScalar(s * 0.35 * view.shake);
   view.shake *= Math.exp(-dt * 7);
   camera.lookAt(me.clone().multiplyScalar(R).addScaledVector(view.fwd, s * 1.2).add(shake));
-  const you0 = game.players[0];   // (an item you picked up: a sound, sour for a curse)
+  const you0 = game.players[seat];   // (an item you picked up: a sound, sour for a curse)
   if (you0.picked) { sound[CURSES.includes(you0.picked) ? 'curse' : 'pickup'](); you0.picked = null; }
   showHud();
   renderer.render(scene, camera);
@@ -883,5 +912,6 @@ function layout() {
 addEventListener('resize', layout);
 layout();
 newGame(Number(query.get('seed')) || Math.floor(Math.random() * 1e6));
-camera.position.copy(buddies[0].g.position.clone().normalize().multiplyScalar(R * 3));
+if (ROOM) join(F, roomGame, (m) => apply(game, m), () => { banner.textContent = 'The room is out of reach: reload the page'; banner.hidden = false; });
+camera.position.copy(buddies[seat].g.position.clone().normalize().multiplyScalar(R * 3));
 frame();

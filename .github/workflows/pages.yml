@@ -27,10 +27,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/configure-pages@v5
-      # the site as published: the game, not the repo's tools and notes, nor the developer's debug.js (and its line in
+      # the site as published: the game, not the repo's tools, notes and rooms' server, nor the developer's debug.js (and its line in
       # index.html)
       - run: |
-          rsync -a --exclude=.git --exclude=.github --exclude=.claude --exclude=tools --exclude='*.md' --exclude=debug.js ./ _site/
+          rsync -a --exclude=.git --exclude=.github --exclude=.claude --exclude=tools --exclude=server --exclude='*.md' --exclude=debug.js ./ _site/
           sed -i '/debug\.js/d' _site/index.html
       - uses: actions/upload-pages-artifact@v3
         with:

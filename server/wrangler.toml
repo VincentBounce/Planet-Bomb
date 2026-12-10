@@ -1,0 +1,16 @@
+name = "planet-bomb"
+main = "worker.js"
+compatibility_date = "2026-11-01"
+
+# the rules (../src/game.js) need three's vectors: from npm here, from its CDN in the page
+[alias]
+three = "./node_modules/three/build/three.module.js"
+
+# a room: one game, its players' sockets (see worker.js)
+[[durable_objects.bindings]]
+name = "ROOMS"
+class_name = "Room"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Room"]

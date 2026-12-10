@@ -15,6 +15,11 @@ stamp() { sed -i '' "s/VERSION = '$1'/VERSION = '$2'/" src/main.js; }
 message() { print -r -- "$subject (v$1)${body:+
 
 $body}"; }
+# (the rooms' server, when it or the rules it runs changed in this commit: deployed once pushed)
+deploy() {
+  git diff --quiet HEAD~1 HEAD -- server src/game.js src/hexsphere.js && return
+  (cd server && ./node_modules/.bin/wrangler deploy 2>&1 | grep -q "Uploaded") && echo "rooms' server deployed" || echo "rooms' server NOT deployed: cd server && npx wrangler deploy"
+}
 git commit -q -m "$(message pending)" || exit 1
 for try in 1 2 3 4 5; do
   git fetch -q origin main || exit 1
@@ -25,7 +30,7 @@ for try in 1 2 3 4 5; do
   stamp "$old" "$new"
   git add src/main.js && git commit -q --amend -m "$(message $new)" || exit 1
   # (its tag v0.1.N on it, pushed with it: a version found by its name, git diff v0.1.30 v0.1.34)
-  out=$(git push -q origin HEAD:main 2>&1) && { git tag -f "v$new" HEAD >/dev/null && git push -q origin "v$new" 2>/dev/null; echo "shipped v$new: $(git log --format='%h %s' -1 | cut -c1-90)"; exit 0; }
+  out=$(git push -q origin HEAD:main 2>&1) && { git tag -f "v$new" HEAD >/dev/null && git push -q origin "v$new" 2>/dev/null; echo "shipped v$new: $(git log --format='%h %s' -1 | cut -c1-90)"; deploy; exit 0; }
   # (refused: the number given back, so the next rebase meets no change on its line)
   stamp "$new" "$old"
   git add src/main.js && git commit -q --amend -m "$(message pending)" || exit 1

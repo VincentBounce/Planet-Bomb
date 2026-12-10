@@ -1,0 +1,12 @@
+{
+  "name": "planet-bomb-server",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "deploy": "wrangler deploy"
+  },
+  "devDependencies": {
+    "three": "0.170.0",
+    "wrangler": "^4.20.0"
+  }
+}

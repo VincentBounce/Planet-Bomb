@@ -38,7 +38,8 @@ export function makeGame(f, seed, people) {
   const pipes = cells.filter((c) => c.pent), twin = new Map(pipes.map((a) => [a.id, pipes.find((b) => b.center.dot(a.center) < -0.99).id]));
   const item = new Array(N).fill(null), hidden = new Array(N).fill(null);   // an item on a cell, under a crate
   const bombs = [], flames = new Map();   // flames: cell → seconds left
-  const blasts = [];                      // the blasts burning: { cell, lines, t } (t: seconds left), to be drawn
+  const blasts = [];                      // the blasts burning: { id, cell, lines, t } (t: seconds left), to be drawn
+  let made = 0;                           // (the bombs dropped: each its id, its blast's too, the same on a server and its pages)
 
   // the cells within r steps of s, pillars apart
   function within(s, r) {
@@ -91,7 +92,7 @@ export function makeGame(f, seed, people) {
   function explode(bomb) {
     bombs.splice(bombs.indexOf(bomb), 1);
     const lines = linesOf(bomb.cell, bomb.fire);
-    blasts.push({ cell: bomb.cell, lines, t: FLAME });
+    blasts.push({ id: bomb.id, cell: bomb.cell, lines, t: FLAME });
     for (const c of [bomb.cell, ...lines.flat()]) {
       flames.set(c, FLAME);
       const other = bombAt(c);
@@ -111,7 +112,7 @@ export function makeGame(f, seed, people) {
   }
   function dropBomb(p) {
     const c = at(p);
-    if (p.alive && !wall[c] && !bombAt(c) && bombs.filter((b) => b.owner === p.id).length < p.bombs) bombs.push({ cell: c, t: FUSE, fire: p.curse?.kind === 'short' ? 1 : p.fire, owner: p.id });   // (none on a crate)
+    if (p.alive && !wall[c] && !bombAt(c) && bombs.filter((b) => b.owner === p.id).length < p.bombs) bombs.push({ id: made++, cell: c, t: FUSE, fire: p.curse?.kind === 'short' ? 1 : p.fire, owner: p.id });   // (none on a crate)
   }
   // (the item on the cell it stands on: past a step's middle, the one it enters)
   function pickUp(p) {
