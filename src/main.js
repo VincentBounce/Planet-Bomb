@@ -5,7 +5,7 @@ import { CURSES, FLAME, FUSE, ITEMS, RISE, SINK, TRAVEL, makeGame } from './game
 import { button, tabs } from './ui.js';
 import { setMusic, sound } from './sound.js';
 
-const VERSION = '0.1.74';   // (the only source: set by tools/ship.sh at each commit, never by hand)
+const VERSION = '0.1.75';   // (the only source: set by tools/ship.sh at each commit, never by hand)
 const R = 100;                       // the globe's radius
 const query = new URLSearchParams(location.search);
 let F = 2 * Math.max(2, Math.round((Number(query.get('f')) || 12) / 2));   // the icosahedron's faces cut into F × F (even: the pillars need it)
@@ -240,14 +240,7 @@ function flame(s) {
     turn.rotation.y = (k * 2 * Math.PI) / 3;
     g.add(turn.add(tongue));
   }
-  for (const part of g.children) part.userData.tall = part.scale.y;   // (its own height, flicker's start)
   return g;
-}
-// a flame flickering at time t (k: its own offset): each part stretched and squashed on its own, two rhythms mixed
-// (never seen to loop), the whole leaning a little one way then the other
-function flicker(g, t, k) {
-  g.children.forEach((part, i) => { part.scale.y = part.userData.tall * (1 + 0.1 * Math.sin(t * (7 + i) + k) + 0.06 * Math.sin(t * (12.3 + 2 * i) + 2 * k)); });
-  g.rotation.z = 0.08 * Math.sin(t * 2.9 + k) + 0.04 * Math.sin(t * 6.1 + k);
 }
 // a horizontal rod from a to b (x, y, z in steps), its radius r
 function rod(s, a, b, r, material) {
@@ -312,7 +305,7 @@ function itemMesh(kind, s) {
   gem.add(new THREE.Mesh(new THREE.SphereGeometry(s * BALL, 32, 20), mat(ITEM_COLOR[kind], { emissive: ITEM_COLOR[kind], emissiveIntensity: 0.3, roughness: 0.1, transparent: true, opacity: 0.35, depthWrite: false })));
   gem.add(token);
   g.add(gem, shadow(s * (BALL - 0.02)));
-  g.userData = { gem, token };
+  g.userData.gem = gem;
   return g;
 }
 
@@ -633,7 +626,6 @@ function frame() {
     if (!game.item[c]) { world.remove(m); items.delete(c); continue; }
     m.userData.gem.position.y = s * (BALL + 0.15 + 0.08 * Math.sin(t * 3 + c));
     m.userData.gem.rotation.y = t * 1.6;
-    if (game.item[c] === 'fire') flicker(m.userData.token, t, c);
   }
   for (const b of game.bombs) {
     if (bombs.has(b)) continue;
