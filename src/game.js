@@ -8,11 +8,12 @@ export const SINK = 0.3, TRAVEL = 0.8, RISE = 0.3;   // a warp through a pipe: d
 const STEP = 0.2;             // a step's seconds at speed 1
 const CRATES = 0.6;           // the share of free cells under a crate
 const LOOT = 0.3;             // the share of crates hiding an item
-// the items: bonuses (one more bomb, a longer blast, faster, crates climbed) and curses (slower, bombs dropped on their
-// own, blasts of one cell), each as likely
+// the items: bonuses (one more bomb, a longer blast, faster; for a while, crates climbed, bombs pushed) and curses
+// (slower, bombs dropped on their own, blasts of one cell), each as likely
 export const CURSES = ['slow', 'spew', 'short'];
-export const ITEMS = ['bomb', 'fire', 'speed', 'climb', ...CURSES];
-export const CURSE = 12;      // a curse's seconds
+export const ITEMS = ['bomb', 'fire', 'speed', 'climb', 'punch', ...CURSES];
+const LASTS = 12;             // a curse's seconds, or a power's (climb, punch)
+const SLIDE = 0.08;           // a pushed bomb's seconds a cell
 const CHAIN = 0.1;            // a bomb's seconds once a blast reaches it
 const TETRA = [[1, 1, 1], [1, -1, -1], [-1, 1, -1], [-1, -1, 1]];   // the spawns: a tetrahedron's corners, far apart
 
@@ -65,7 +66,13 @@ export function makeGame(f, seed, people) {
   const canEnter = (c) => !wall[c] && !bombAt(c);
   // (up on a pipe or a crate, a walker steps on to the crates beside it, as long as it stays up; down, back to the ground)
   const high = (p) => cells[p.cell].pent || wall[p.cell] === 'crate';
-  const canStep = (p, c) => canEnter(c) || ((high(p) || p.climb) && wall[c] === 'crate');   // (climb: from the ground too)
+  // (pushed from the cell by, a bomb on b slides to the cell after it on the line, if free of walls, bombs and walkers)
+  const slideTo = (by, b) => {
+    const c = ahead(by, b);
+    return c >= 0 && canEnter(c) && !players.some((q) => q.alive && at(q) === c) ? c : -1;
+  };
+  // (climb: crates from the ground too; punch: a bomb pushed on, if it can slide)
+  const canStep = (p, c) => canEnter(c) || ((high(p) || p.climb > 0) && wall[c] === 'crate') || (p.punch > 0 && bombAt(c) && !bombAt(c).slide && slideTo(p.cell, c) >= 0);
   // the cell after b on the straight line from a: through the edge facing the one a came in by (a pentagon: none)
   function ahead(a, b) {
     const c = cells[b];
@@ -95,8 +102,12 @@ export function makeGame(f, seed, people) {
     }
   }
 
+  // a step to c; a bomb on c pushed instead (it slides away: the walker stays)
   function move(p, c) {
-    if (p.alive && p.to < 0 && cells[p.cell].nb.includes(c) && canStep(p, c)) { p.to = c; p.t = 0; }
+    if (!p.alive || p.to >= 0 || !cells[p.cell].nb.includes(c) || !canStep(p, c)) return;
+    const b = bombAt(c);
+    if (b) b.slide = { by: p.cell, to: slideTo(p.cell, c), u: 0 };
+    else { p.to = c; p.t = 0; }
   }
   function dropBomb(p) {
     const c = at(p);
@@ -110,8 +121,8 @@ export function makeGame(f, seed, people) {
     if (it === 'bomb') p.bombs++;
     else if (it === 'fire') p.fire++;
     else if (it === 'speed') p.speed = Math.min(p.speed + 0.25, 2);
-    else if (it === 'climb') p.climb = true;
-    else p.curse = { kind: it, t: CURSE };   // (a curse: it replaces the one before)
+    else if (it === 'climb' || it === 'punch') p[it] = LASTS;   // (its seconds left)
+    else p.curse = { kind: it, t: LASTS };   // (a curse: it replaces the one before)
   }
 
   // the bots ──────────────────────────────────────────────────
@@ -169,7 +180,16 @@ export function makeGame(f, seed, people) {
 
   // think(p, dt): a human's, called each update (bots: botThink, while they stand still)
   function update(dt, think) {
-    for (const b of bombs) b.t -= dt;
+    for (const b of bombs) {
+      b.t -= dt;
+      // (sliding: cell to cell along its line, till the next is not free)
+      if (b.slide && (b.slide.u += dt / SLIDE) >= 1) {
+        const by = b.cell;
+        b.cell = b.slide.to;
+        const to = slideTo(by, b.cell);
+        b.slide = to >= 0 ? { by, to, u: b.slide.u - 1 } : null;
+      }
+    }
     for (let b; (b = bombs.find((x) => x.t <= 0)); ) explode(b);
     for (const [c, t] of flames) {
       if (t > dt) { flames.set(c, t - dt); continue; }
@@ -183,6 +203,7 @@ export function makeGame(f, seed, people) {
       if (p.warp && (p.warp.t += dt) < SINK + TRAVEL + RISE) continue;
       p.warp = null;
       if (p.curse && (p.curse.t -= dt) <= 0) p.curse = null;
+      for (const power of ['climb', 'punch']) if (p[power] > 0) p[power] = Math.max(0, p[power] - dt);
       if (p.curse?.kind === 'spew') dropBomb(p);   // (whenever it may)
       if (!p.bot) think(p, dt);
       // a step goes on (go 1), stops (0) or turns back to its cell (−1): a human's as its keys say, a bot's always on;

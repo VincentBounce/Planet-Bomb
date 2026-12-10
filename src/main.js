@@ -5,7 +5,7 @@ import { CURSES, FLAME, FUSE, ITEMS, RISE, SINK, TRAVEL, makeGame } from './game
 import { button, tabs } from './ui.js';
 import { setMusic, sound } from './sound.js';
 
-const VERSION = '0.1.78';   // (the only source: set by tools/ship.sh at each commit, never by hand)
+const VERSION = '0.1.79';   // (the only source: set by tools/ship.sh at each commit, never by hand)
 const R = 100;                       // the globe's radius
 const query = new URLSearchParams(location.search);
 let F = 2 * Math.max(2, Math.round((Number(query.get('f')) || 12) / 2));   // the icosahedron's faces cut into F × F (even: the pillars need it)
@@ -16,7 +16,7 @@ const PEOPLE = [
   { name: 'Yellow', color: 0xffc94a, bot: true },
 ];
 // the items' bubbles: the bonuses bright, the curses dark red
-const ITEM_COLOR = { bomb: 0x6a5cff, fire: 0xff7a2a, speed: 0x2ad4e8, climb: 0x5cc95a, slow: 0x6a2238, spew: 0x6a2238, short: 0x6a2238 };
+const ITEM_COLOR = { bomb: 0x6a5cff, fire: 0xff7a2a, speed: 0x2ad4e8, climb: 0x5cc95a, punch: 0xff6b6b, slow: 0x6a2238, spew: 0x6a2238, short: 0x6a2238 };
 
 // ── renderer, scene, camera, light ───────────────────────────
 const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
@@ -253,7 +253,7 @@ function rod(s, a, b, r, material) {
   return m;
 }
 // each item's token, about a third of a step high, its middle at 0, as the HUD shows it: a little bomb 💣 (one more),
-// a flame 🔥 (a longer blast), a sneaker 👟 (faster), a ladder 🪜 (crates climbed); the curses: a snail 🐌 (slower), the
+// a flame 🔥 (a longer blast), a sneaker 👟 (faster), a ladder 🪜 (crates climbed), a glove 🥊 (bombs pushed); the curses: a snail 🐌 (slower), the
 // bomb sick 💩 (bombs dropped on their own), the flame sick 🤏 (blasts of one cell)
 const TOKEN = {
   // (a dark ball 0.15 high round its middle, a short collar on its top, the fuse out of it, bending over to the side;
@@ -278,6 +278,16 @@ const TOKEN = {
     for (const [y, l] of [[-0.06, 0.12], [0, 0.17], [0.06, 0.1]]) g.add(rod(s, [-0.17, y, 0], [-0.17 - l, y, 0], 0.012, glow(0x9fe8ff)));
     return g;
   },
+  // (a red fist, its thumb, a white cuff)
+  punch(s) {
+    const g = new THREE.Group(), red = mat(0xe8322e, { roughness: 0.35 }), fist = ball(s * 0.14, red, s * 0.03, 0, 0), thumb = ball(s * 0.06, red, s * 0.02, -s * 0.02, s * 0.12);
+    fist.scale.set(1.15, 0.95, 1);
+    thumb.scale.set(1.6, 0.8, 0.8);
+    const cuff = new THREE.Mesh(new THREE.CylinderGeometry(s * 0.09, s * 0.1, s * 0.1, 20), mat(0xffffff));
+    cuff.rotation.z = Math.PI / 2;
+    cuff.position.x = -s * 0.15;
+    return g.add(fist, thumb, cuff);
+  },
   // (two wooden rails, four rungs, leaning a little)
   climb(s) {
     const g = new THREE.Group(), wood = mat(0xd9a265, { roughness: 0.8 });
@@ -299,11 +309,13 @@ const TOKEN = {
   spew: (s) => sweep(TOKEN.bomb(s), SICK),
   short: (s) => sweep(flame(s), SICK),
 };
+// the tokens grown in their bubble: the flames, the ladder
+const GROWN = { fire: [1.6, 1.2, 1.6], short: [1.6, 1.2, 1.6], climb: [1.6, 1.6, 1.6] };
 // an item: its token in a bubble of its colour as big as a bomb (userData.gem: the two, floating and turning)
 function itemMesh(kind, s) {
   const gem = new THREE.Group(), g = new THREE.Group();
   const token = TOKEN[kind]((s * BALL) / 0.3);   // (the tokens drawn for a bubble of 0.3 step)
-  if (kind === 'fire' || kind === 'short') token.scale.set(1.6, 1.2, 1.6);   // (a flame: filling its bubble)
+  token.scale.set(...(GROWN[kind] ?? [1, 1, 1]));   // (some grown to fill their bubble)
   gem.add(new THREE.Mesh(new THREE.SphereGeometry(s * BALL, 32, 20), mat(ITEM_COLOR[kind], { emissive: ITEM_COLOR[kind], emissiveIntensity: 0.3, roughness: 0.1, transparent: true, opacity: 0.35, depthWrite: false })));
   gem.add(token);
   g.add(gem, shadow(s * (BALL - 0.02)));
@@ -602,7 +614,7 @@ const hex = (c) => '#' + c.toString(16).padStart(6, '0');
 let hudText = '';
 function showHud() {
   const text = game.players.map((p) => `<div class="row${p.alive ? '' : ' out'}"><i style="background:${hex(p.color)}"></i>${p.name}`
-    + `<span>💣${p.bombs} 🔥${p.fire} 👟${p.speed}${p.climb ? ' 🪜' : ''}${p.curse ? ` ${CURSE_ICON[p.curse.kind]}${Math.ceil(p.curse.t)}` : ''}</span></div>`).join('');
+    + `<span>💣${p.bombs} 🔥${p.fire} 👟${p.speed}${p.climb > 0 ? ` 🪜${Math.ceil(p.climb)}` : ''}${p.punch > 0 ? ` 🥊${Math.ceil(p.punch)}` : ''}${p.curse ? ` ${CURSE_ICON[p.curse.kind]}${Math.ceil(p.curse.t)}` : ''}</span></div>`).join('');
   if (text !== hudText) hud.innerHTML = hudText = text;
   const zoom = `×${(1 / view.zoom).toFixed(1)}`;   // (closer: more)
   if (zoomText.textContent !== zoom) zoomText.textContent = zoom;
@@ -637,6 +649,7 @@ function frame() {
   for (const [b, m] of bombs) {
     if (!game.bombs.includes(b)) { world.remove(m); bombs.delete(b); continue; }
     // (its beat: faint and slow when dropped, strong and fast as it nears its end; its phase carried on, never jumping)
+    if (b.slide) stand(m, cells[b.cell].center.clone().lerp(cells[b.slide.to].center, b.slide.u).normalize(), cells[b.slide.to].center);   // (pushed: sliding)
     const due = 1 - b.t / FUSE;
     m.userData.phase = (m.userData.phase ?? 0) + dt * 2 * Math.PI * (2 + 14 * due * due);
     m.scale.setScalar(1 + (0.02 + 0.12 * due * due) * Math.sin(m.userData.phase));
