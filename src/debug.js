@@ -18,20 +18,22 @@ button(row, 'Items', 'One of each item round you, and a dummy standing still bes
   const spot = free.reduce((a, b) => (b.center.dot(mine.center) > a.center.dot(mine.center) ? b : a));
   addBuddy(game.addPlayer({ name: 'Dummy', color: 0xb8b8c8, bot: true, idle: true }, spot.id));
 });
-// solo: a new board bared, to walk every way, you alone on it, no crate, item nor bomb: Empty, no wall nor pipe; Walls
-// only, the pillars; Walls + Pipes, the pillars and the pipes (none on: a board as played, after New game)
+// solo: a new board bared, to walk every way, you alone on it, no item nor bomb: Empty, no wall nor pipe; Walls only,
+// the pillars; Walls + Pipes, the pillars and the pipes; Half crates, those and the crates on your half of the planet
+// (none on: a board as played, after New game)
 let bared = null;
 const bare = !ROOM && tabs(row, [
   { value: 'empty', label: 'Empty', title: 'No wall nor pipe' },
   { value: 'walls', label: 'Walls only', title: 'The pillars, no pipe' },
-  { value: 'pipes', label: 'Walls + Pipes', title: 'The pillars and the pipes' }], '', (v) => {
+  { value: 'pipes', label: 'Walls + Pipes', title: 'The pillars and the pipes' },
+  { value: 'half', label: 'Half crates', title: 'The pillars, the pipes, and the crates on your half of the planet' }], '', (v) => {
   newGame(0);
-  const { cells, wall, players } = game;
+  const { cells, wall, players } = game, pipes = v === 'pipes' || v === 'half', mine = cells[players[0].cell].center;
   for (const c of cells) {
-    if (v === 'empty' || wall[c.id] !== 'pillar') wall[c.id] = null;
-    if (v !== 'pipes') c.pent = false;   // (a pipe's cell: plain ground)
+    if (v === 'empty' || (wall[c.id] !== 'pillar' && !(v === 'half' && wall[c.id] === 'crate' && c.center.dot(mine) > 0))) wall[c.id] = null;
+    if (!pipes) c.pent = false;   // (a pipe's cell: plain ground)
   }
-  if (v !== 'pipes') game.twin.clear();
+  if (!pipes) game.twin.clear();
   game.item.fill(null);
   players.length = 1;
   drawBoard();
