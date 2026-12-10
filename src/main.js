@@ -5,7 +5,7 @@ import { FLAME, FUSE, RISE, SINK, TRAVEL, makeGame } from './game.js';
 import { button, tabs } from './ui.js';
 import { setMusic, sound } from './sound.js';
 
-const VERSION = '0.1.41';   // (the only source: set by tools/ship.sh at each commit, never by hand)
+const VERSION = '0.1.42';   // (the only source: set by tools/ship.sh at each commit, never by hand)
 const R = 100;                       // the globe's radius
 const query = new URLSearchParams(location.search);
 let F = 2 * Math.max(2, Math.round((Number(query.get('f')) || 12) / 2));   // the icosahedron's faces cut into F × F (even: the pillars need it)
@@ -306,23 +306,26 @@ function boom(b) {
 }
 const flash = new THREE.PointLight(0xffb060, 0, 1, 0);   // (no fall with distance: a soft edge at its distance)
 scene.add(flash);
-// a crate blown: chips of wood flying out and falling back
+// a crate blown: its planks, one off each side at a height drawn, flung out and up, spinning, falling back and fading
+const PLANK = new THREE.MeshStandardMaterial({ map: WOOD, roughness: 0.9 }), CHIP = 1.1;   // (CHIP: a plank's seconds)
 const chips = [];
 function splinter(cell) {
-  for (let k = 0; k < 8; k++) {
-    const m = new THREE.Mesh(new THREE.BoxGeometry(s * 0.14, s * 0.05, s * 0.22), mat(0xc88a4e));
-    m.position.copy(cell.center).multiplyScalar(R + s * 0.4);
+  cell.corners.forEach((v, i) => {
+    const w = cell.corners[(i + 1) % cell.corners.length], side = v.clone().add(w).normalize();
+    const m = new THREE.Mesh(new THREE.BoxGeometry(s * 0.12, s * 0.05, s * 0.5), PLANK);
+    stand(m, side, w.clone().sub(v), s * (0.1 + Math.random() * 0.45));
     world.add(m);
-    chips.push({ m, v: jitter(s * 4).addScaledVector(cell.center, s * 3), spin: jitter(12), age: 0 });
-  }
+    const out = side.clone().sub(cell.center).normalize();
+    chips.push({ m, v: out.multiplyScalar(s * (2 + Math.random() * 2)).addScaledVector(cell.center, s * (3 + Math.random() * 2)), spin: jitter(10), age: 0 });
+  });
 }
 function fall(dt) {
   for (const c of [...chips]) {
-    if ((c.age += dt) > 0.9) { world.remove(c.m); chips.splice(chips.indexOf(c), 1); continue; }
+    if ((c.age += dt) > CHIP) { world.remove(c.m); chips.splice(chips.indexOf(c), 1); continue; }
     c.v.addScaledVector(c.m.position.clone().normalize(), -s * 14 * dt);
     c.m.position.addScaledVector(c.v, dt);
-    c.m.rotation.x += c.spin.x * dt; c.m.rotation.y += c.spin.y * dt;
-    c.m.scale.setScalar(1 - c.age / 0.9);
+    c.m.rotation.x += c.spin.x * dt; c.m.rotation.y += c.spin.y * dt; c.m.rotation.z += c.spin.z * dt;
+    c.m.scale.setScalar(Math.min(1, (CHIP - c.age) / 0.3));   // (fading the last 0.3 s)
   }
 }
 
