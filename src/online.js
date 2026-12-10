@@ -30,13 +30,18 @@ const pending = [];
 let made = 0;
 // (to watch it, debug.js: the way to the room and back, in ms, and the times your walker was put back elsewhere than
 // your page had it, the last ones told; lag: a far player's way, in ms there and back, played by holding the messages)
-export const timing = { ping: 0, parted: 0, log: [] };
+export const timing = { ping: 0, parted: 0, log: [], drops: 0 };   // (drops: the times the room was out of reach)
 export const net = { lag: 0 };
 
 // in the room of size f: board(m) for each game it starts (its f, seed, people, walls, items and your seat), gone()
 // when the server is out of reach; current(): the page's game
 export function join(f, current, board, gone) {
   socket = new WebSocket(`${SERVER}/room/${ROOM}?f=${f}&name=${encodeURIComponent(NICKNAME)}`);
+  socket.onclose = () => {   // (out of reach, a network's hiccup: gone() told, in again a second later, a seat taken anew)
+    timing.drops++;
+    gone();
+    setTimeout(() => join(f, current, board, gone), 1000);
+  };
   socket.onmessage = (e) => (net.lag ? setTimeout(() => heard(e), net.lag / 2) : heard(e));
   function heard(e) {
     const m = JSON.parse(e.data);
@@ -61,7 +66,6 @@ export function join(f, current, board, gone) {
     mine = m.seat;
     board(m);
   }
-  socket.onclose = gone;
 }
 export function send(m) {
   const go = () => socket?.readyState === WebSocket.OPEN && socket.send(JSON.stringify(m));
