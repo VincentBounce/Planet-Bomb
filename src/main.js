@@ -5,7 +5,7 @@ import { CURSES, FLAME, FUSE, ITEMS, RISE, SINK, TRAVEL, makeGame } from './game
 import { button, tabs } from './ui.js';
 import { setMusic, sound } from './sound.js';
 
-const VERSION = '0.1.102';   // (the only source: set by tools/ship.sh at each commit, never by hand)
+const VERSION = '0.1.103';   // (the only source: set by tools/ship.sh at each commit, never by hand)
 const R = 100;                       // the globe's radius
 const query = new URLSearchParams(location.search);
 let F = 2 * Math.max(2, Math.round((Number(query.get('f')) || 12) / 2));   // the icosahedron's faces cut into F × F (even: the pillars need it)
@@ -352,8 +352,19 @@ function itemMesh(kind, s) {
   token.scale.set(...(GROWN[kind] ?? [1, 1, 1]));   // (some grown to fill their bubble)
   const bubble = new THREE.Mesh(new THREE.SphereGeometry(s * BALL, 32, 20), mat(ITEM_COLOR[kind], { emissive: ITEM_COLOR[kind], emissiveIntensity: 0.3, roughness: 0.1, transparent: true, opacity: 0.35, depthWrite: false }));
   gem.add(bubble, token);
+  // (a curse's bubble bristling with dark thorns, spread evenly over it: a sunflower's spiral)
+  if (CURSES.includes(kind)) {
+    const thorn = mat(0x3a0d18, { roughness: 0.5 });
+    for (let k = 0; k < 14; k++) {
+      const y = 1 - (2 * (k + 0.5)) / 14, r = Math.sqrt(1 - y * y), q = k * 2.39996, out = new THREE.Vector3(r * Math.cos(q), y, r * Math.sin(q));
+      const spike = new THREE.Mesh(new THREE.ConeGeometry(s * 0.05, s * 0.16, 8), thorn);
+      spike.position.copy(out).multiplyScalar(s * (BALL + 0.05));
+      spike.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), out);
+      gem.add(spike);
+    }
+  }
   g.add(gem, shadow(s * (BALL - 0.02)));
-  g.userData = { gem, token, bubble };
+  g.userData = { gem, token };
   return g;
 }
 
@@ -733,12 +744,6 @@ function frame() {
     if (!game.item[c]) { world.remove(m); items.delete(c); continue; }
     m.userData.gem.position.y = s * (BALL + 0.15 + 0.08 * Math.sin(t * 3 + c));
     m.userData.gem.rotation.y = t * 1.6;
-    // (a curse's bubble throbbing as a sick heart: two beats close together, a pause; its glow up with each beat)
-    if (CURSES.includes(game.item[c])) {
-      const phase = (t * 0.9 + c * 0.37) % 1, beat = Math.exp(-(((phase - 0.05) / 0.05) ** 2)) + 0.7 * Math.exp(-(((phase - 0.22) / 0.05) ** 2));
-      m.userData.bubble.scale.setScalar(1 + 0.08 * beat);
-      m.userData.bubble.material.emissiveIntensity = 0.3 + 0.7 * beat;
-    }
     // (a bonus flame twinkling: its body to its tongues' orange and back, its tongues the other way)
     if (game.item[c] === 'fire') {
       const { body, tongue } = m.userData.token.userData, k = 0.5 + 0.5 * Math.sin(t * 6 + c);
