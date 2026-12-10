@@ -5,7 +5,7 @@ import { CURSES, FLAME, FUSE, ITEMS, RISE, SINK, TRAVEL, makeGame } from './game
 import { button, tabs } from './ui.js';
 import { setMusic, sound } from './sound.js';
 
-const VERSION = '0.1.79';   // (the only source: set by tools/ship.sh at each commit, never by hand)
+const VERSION = '0.1.80';   // (the only source: set by tools/ship.sh at each commit, never by hand)
 const R = 100;                       // the globe's radius
 const query = new URLSearchParams(location.search);
 let F = 2 * Math.max(2, Math.round((Number(query.get('f')) || 12) / 2));   // the icosahedron's faces cut into F × F (even: the pillars need it)
@@ -539,7 +539,7 @@ function newGame(seed) {
   });
   // the camera's forward, a tangent at your place: along one of your cell's lines, to a free cell
   const mine = cells[game.players[0].cell], to = mine.nb.find((n) => !wall[n]);
-  view = { fwd: cells[to].center.clone().sub(mine.center).normalize(), line: null, zoom: 1, shake: 0 };
+  view = { fwd: cells[to].center.clone().sub(mine.center).normalize(), line: null, zoom: 1, shake: 0, goal: -1 };
   // (?items: one of each item laid round you on the free cells nearest, to look at them)
   if (query.has('items')) {
     const near = cells.filter((c) => !wall[c.id] && !c.pent && c !== mine).sort((a, b) => b.center.dot(mine.center) - a.center.dot(mine.center));
@@ -559,6 +559,18 @@ addEventListener('keydown', (e) => {
   e.preventDefault();
 });
 addEventListener('keyup', (e) => held.delete(e.code));
+// the mouse: a click on a cell, you walk there by the shortest way (if there is one; a key takes over); a right click
+// drops a bomb
+const pointer = new THREE.Raycaster(), hit = new THREE.Vector3();
+renderer.domElement.addEventListener('pointerdown', (e) => {
+  if (e.button === 2) return game.dropBomb(game.players[0]);
+  if (e.button) return;
+  pointer.setFromCamera(new THREE.Vector2((e.clientX / innerWidth) * 2 - 1, 1 - (e.clientY / innerHeight) * 2), camera);
+  if (!pointer.ray.intersectSphere(new THREE.Sphere(new THREE.Vector3(), R), hit)) return;
+  hit.normalize();
+  view.goal = game.cells.reduce((a, b) => (b.center.dot(hit) > a.center.dot(hit) ? b : a)).id;   // (the cell under it)
+});
+renderer.domElement.addEventListener('contextmenu', (e) => e.preventDefault());
 addEventListener('blur', () => held.clear());
 addEventListener('wheel', (e) => { view.zoom = THREE.MathUtils.clamp(view.zoom * Math.exp(e.deltaY * 0.001), 0.25, 1.5); }, { passive: true });
 
@@ -570,6 +582,16 @@ addEventListener('wheel', (e) => { view.zoom = THREE.MathUtils.clamp(view.zoom *
 function think(p) {
   let x = 0, y = 0;
   for (const k of held) { x += KEYS[k][0]; y += KEYS[k][1]; }
+  if (x || y) view.goal = -1;
+  // (a cell clicked: on along the shortest way, step by step, till there or no way left)
+  if (view.goal >= 0) {
+    if (p.to >= 0) { p.go = 1; return; }
+    const next = game.wayTo(p, view.goal);
+    if (next < 0 || next === p.cell) { view.goal = -1; return; }
+    game.move(p, next);
+    p.go = 1;
+    return;
+  }
   const { cells } = game, here = cells[p.cell].center, right = view.fwd.clone().cross(here).normalize();
   const way = view.fwd.clone().multiplyScalar(y).addScaledVector(right, x).normalize();
   if (p.to >= 0) {

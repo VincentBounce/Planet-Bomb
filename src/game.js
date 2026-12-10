@@ -221,5 +221,9 @@ export function makeGame(f, seed, people) {
     }
   }
 
-  return { cells, wall, item, bombs, flames, blasts, players, at, ahead, canStep, move, dropBomb, update };
+  // the first step of p's shortest way to the cell goal, through the cells it may step on, a pipe only as the goal
+  // (else it would warp on the way): itself there, -1 when there is none
+  const wayTo = (p, goal) => firstStep(p.cell, (c) => c === goal, (c) => canStep(p, c) && (!cells[c].pent || c === goal));
+
+  return { cells, wall, item, bombs, flames, blasts, players, at, ahead, canStep, move, dropBomb, wayTo, update };
 }
