@@ -113,10 +113,11 @@ export function makeGame(f, seed, people) {
     const c = at(p);
     if (p.alive && !wall[c] && !bombAt(c) && bombs.filter((b) => b.owner === p.id).length < p.bombs) bombs.push({ cell: c, t: FUSE, fire: p.curse?.kind === 'short' ? 1 : p.fire, owner: p.id });   // (none on a crate)
   }
+  // (the item on the cell it stands on: past a step's middle, the one it enters)
   function pickUp(p) {
-    const it = item[p.cell];
+    const c = at(p), it = item[c];
     if (!it) return;
-    item[p.cell] = null;
+    item[c] = null;
     p.picked = it;   // (main.js reads it: a sound)
     if (it === 'bomb') p.bombs++;
     else if (it === 'fire') p.fire++;
@@ -213,9 +214,9 @@ export function makeGame(f, seed, people) {
         const by = p.cell;
         p.cell = p.to; p.to = -1; p.t = 0;
         if (twin.has(p.cell)) { p.warp = { from: p.cell, by, t: 0 }; p.cell = twin.get(p.cell); }   // (into a pipe from the cell by: a warp)
-        pickUp(p);
       }
       else if (p.to >= 0 && p.t <= 0) { p.to = -1; p.t = 0; }
+      pickUp(p);
       if (flames.has(at(p))) { p.alive = false; continue; }
       if (p.bot && p.to < 0) botThink(p, dt);
     }
