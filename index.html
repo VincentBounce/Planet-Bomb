@@ -10,8 +10,9 @@
   canvas { display: block; }
   [hidden] { display: none !important; }
   #bar { position: fixed; left: 12px; top: 12px; display: flex; gap: 8px; align-items: center; }
-  .panel { position: fixed; background: #ffffffcc; border-radius: 10px; padding: 8px 10px; box-shadow: 0 2px 10px #0002; }   /* (a light frame, read over the planet) */
-  #hud { right: 12px; top: 12px; }
+  .panel { background: #ffffffcc; border-radius: 10px; padding: 8px 10px; box-shadow: 0 2px 10px #0002; }   /* (a light frame, read over the planet) */
+  #hud { position: fixed; right: 12px; top: 12px; }
+  #panels { position: fixed; left: 12px; top: 56px; display: flex; gap: 8px; align-items: flex-start; }   /* (under the bar: the keys', debug.js's) */
   #hud .row { display: flex; gap: 8px; align-items: center; font-weight: 600; padding: 2px 0; }
   #hud .row span { margin-left: auto; font-weight: 400; padding-left: 14px; }
   #hud .row.out { opacity: 0.4; text-decoration: line-through; }
@@ -19,7 +20,7 @@
   #banner { position: fixed; left: 50%; top: 40%; transform: translate(-50%, -50%); font: 800 42px/1 system-ui, sans-serif;
     color: #fff; text-shadow: 0 3px 0 #6a5cff, 0 6px 18px #0005; pointer-events: none; }
   #version { position: fixed; right: 12px; bottom: 12px; font-size: 11px; color: #6f668f; }
-  #hint { left: 12px; top: 56px; line-height: 1.6; pointer-events: none; }
+  #hint { line-height: 1.6; }
   /* the components (src/ui.js) */
   .tabs { display: flex; border: 1px solid #8f86b8; border-radius: 7px; overflow: hidden; }
   .tab, .btn { font: 600 13px/1 system-ui, sans-serif; color: #2b2540; background: #ffffffcc; border: 0; padding: 8px 14px; cursor: pointer; }
@@ -37,9 +38,9 @@
 <div id="hud" class="panel"></div>
 <div id="banner" hidden></div>
 <div id="version"></div>
-<div id="hint" class="panel">Arrows, WASD or a click: walk · Space or a right click: bomb<br>Wheel: zoom <b id="zoom"></b> · R: new game<br>
+<div id="panels"><div id="hint" class="panel">Arrows, WASD or a click: walk · Space or a right click: bomb<br>Wheel: zoom <b id="zoom"></b> · R: new game<br>
   Items: 💣 one more bomb, 🔥 a longer blast, 🐇 faster<br>For 12 s: 🪜 climb crates, 🥊 push bombs · 🧪 a curse cured<br>
-  Curses (12 s): 🐌 slower, 💩 bombs on their own, 🕯️ blasts of one cell</div>
+  Curses (12 s): 🐌 slower, 💩 bombs on their own, 🕯️ blasts of one cell</div></div>
 <script type="module" src="src/main.js"></script>
 <script type="module" src="src/debug.js"></script>
 </body>

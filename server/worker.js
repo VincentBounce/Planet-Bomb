@@ -100,10 +100,10 @@ export class Room {
 
   // a tick: the game on by the time gone, then sent: the walkers, bombs, flames and blasts, the walls and items changed
   tick() {
-    const now = Date.now(), dt = Math.min(0.05, (now - this.last) / 1000), g = this.game;
+    const now = Date.now(), gone = (now - this.last) / 1000, dt = Math.min(0.05, gone), g = this.game;
     this.last = now;
     g.update(dt, null);   // (the people's steps: their commands, heard())
-    for (const p of g.players) if (!p.bot) p.clock = Math.min(0.5, p.clock + dt);   // (the time a person may walk)
+    for (const p of g.players) if (!p.bot) p.clock = Math.min(0.5, p.clock + gone);   // (the time a person may walk: all the time gone, a late tick's too)
     const changed = (was, is) => is.flatMap((v, c) => (v !== was[c] ? [[c, (was[c] = v)]] : []));
     const state = {
       at: now,   // (the page plays the states by it, a moment behind: evenly, however the network brings them)
