@@ -5,7 +5,7 @@ import { FLAME, FUSE, RISE, SINK, TRAVEL, makeGame } from './game.js';
 import { button, tabs } from './ui.js';
 import { setMusic, sound } from './sound.js';
 
-const VERSION = '0.1.39';   // (the only source: set by tools/ship.sh at each commit, never by hand)
+const VERSION = '0.1.40';   // (the only source: set by tools/ship.sh at each commit, never by hand)
 const R = 100;                       // the globe's radius
 const query = new URLSearchParams(location.search);
 let F = 2 * Math.max(2, Math.round((Number(query.get('f')) || 12) / 2));   // the icosahedron's faces cut into F × F (even: the pillars need it)
@@ -35,17 +35,17 @@ camera.add(sun);
 // its texture's coordinates: each side's from its edge (u) and its height (v); the top's at the sides' scale (an edge
 // across, the height up), laid along one of its edges drawn by its id (walls and crates not all turned alike)
 const bag = () => ({ pos: [], col: [], uv: [] });
-function prism(out, cell, r0, r1, color, shrink = 1) {
+function prism(out, cell, r0, r1, color, shrink = 1, lid = out) {   // (lid: another bag for its top)
   const k = cell.center, rim = cell.corners.map((v) => k.clone().lerp(v, shrink).normalize());
   const top = new THREE.Color(color), side = top.clone().multiplyScalar(0.72);
   const j = (cell.id * 7) % rim.length, along = rim[(j + 1) % rim.length].clone().sub(rim[j]), edge = along.length();
   along.addScaledVector(k, -along.dot(k)).normalize();
   const across = k.clone().cross(along), up = r1 / (r1 - r0);
   const flat = (v) => [v.clone().sub(k).dot(along) / edge, v.clone().sub(k).dot(across) * up];
-  const put = (v, r, c, uv) => { out.pos.push(v.x * r, v.y * r, v.z * r); out.col.push(c.r, c.g, c.b); out.uv.push(...uv); };
+  const put = (v, r, c, uv, to = out) => { to.pos.push(v.x * r, v.y * r, v.z * r); to.col.push(c.r, c.g, c.b); to.uv.push(...uv); };
   rim.forEach((v, i) => {
     const w = rim[(i + 1) % rim.length];
-    put(k, r1, top, [0, 0]); put(v, r1, top, flat(v)); put(w, r1, top, flat(w));
+    put(k, r1, top, [0, 0], lid); put(v, r1, top, flat(v), lid); put(w, r1, top, flat(w), lid);
     put(v, r1, side, [0, 1]); put(v, r0, side, [0, 0]); put(w, r1, side, [1, 1]);
     put(w, r1, side, [1, 1]); put(v, r0, side, [0, 0]); put(w, r0, side, [1, 0]);
   });
@@ -96,8 +96,8 @@ const BRICKS = drawn((g, n) => {
     }
   }
 });
-// a wooden crate: 4 planks, their grain, a darker frame
-const WOOD = drawn((g, n) => {
+// wood: 4 planks, their grain; a crate's side framed darker, its top not (repeated, frames would cross on it)
+const wood = (framed) => drawn((g, n) => {
   const p = n / 4;
   for (let i = 0; i < 4; i++) {
     g.fillStyle = ['#d49a5a', '#c98d4f', '#d9a265', '#c48a4c'][i]; g.fillRect(0, i * p, n, p);
@@ -109,10 +109,10 @@ const WOOD = drawn((g, n) => {
     }
     g.fillStyle = '#7d4f25'; g.fillRect(0, i * p, n, 3);
   }
-  g.strokeStyle = '#7d4f25'; g.lineWidth = n / 12; g.strokeRect(0, 0, n, n);
+  if (framed) { g.strokeStyle = '#7d4f25'; g.lineWidth = n / 12; g.strokeRect(0, 0, n, n); }
 });
 const textured = (map) => new THREE.MeshStandardMaterial({ map, vertexColors: true, flatShading: true, roughness: 0.9 });
-const BRICK = textured(BRICKS), CRATE = textured(WOOD);
+const BRICK = textured(BRICKS), CRATE = textured(wood(true)), LID = textured(wood(false));
 const SOLID = new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.8 });
 const mat = (color, more) => new THREE.MeshStandardMaterial({ color, roughness: 0.55, ...more });
 const ball = (r, material, x = 0, y = 0, z = 0) => {
@@ -350,11 +350,10 @@ function newGame(seed) {
   crates = new Map();
   for (const c of cells) {
     if (wall[c.id] !== 'crate') continue;
-    const out = bag();
-    prism(out, c, R, R + s * 0.62, 0xffffff);
-    const cap = bag();
+    const out = bag(), lid = bag(), cap = bag();
+    prism(out, c, R, R + s * 0.62, 0xffffff, 1, lid);
     rimmed(cap, c, R + s * 0.62, 0x5a3a1c, 0x8a5a2b);   // (a crate's darker rim)
-    crates.set(c.id, meshOf(out, CRATE).add(meshOf(cap, SOLID)));
+    crates.set(c.id, meshOf(out, CRATE).add(meshOf(lid, LID), meshOf(cap, SOLID)));
     world.add(crates.get(c.id));
   }
   items = new Map(); bombs = new Map(); emitters.clear(); chips.length = scorches.length = fire.list.length = smoke.list.length = 0;
