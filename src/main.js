@@ -5,7 +5,7 @@ import { FLAME, FUSE, ITEMS, RISE, SINK, TRAVEL, makeGame } from './game.js';
 import { button, tabs } from './ui.js';
 import { setMusic, sound } from './sound.js';
 
-const VERSION = '0.1.58';   // (the only source: set by tools/ship.sh at each commit, never by hand)
+const VERSION = '0.1.59';   // (the only source: set by tools/ship.sh at each commit, never by hand)
 const R = 100;                       // the globe's radius
 const query = new URLSearchParams(location.search);
 let F = 2 * Math.max(2, Math.round((Number(query.get('f')) || 12) / 2));   // the icosahedron's faces cut into F × F (even: the pillars need it)
@@ -167,12 +167,13 @@ function pipeMesh(s) {
   g.add(tube(s * 0.37, s * 0.02, s * PIPE, new THREE.MeshBasicMaterial({ color: 0x0d2a12 })), shadow(s * 0.5));
   return g;
 }
+const BALL = 0.46;   // a bomb's radius, in steps (an item's bubble as big)
 function bombMesh(s) {
-  const g = new THREE.Group(), body = ball(s * 0.4, mat(0x262338, { roughness: 0.25, metalness: 0.2 }), 0, s * 0.43, 0);
-  const fuse = new THREE.Mesh(new THREE.CylinderGeometry(s * 0.045, s * 0.045, s * 0.16), mat(0xb08a5a));
-  fuse.position.y = s * 0.88;
-  const spark = ball(s * 0.08, new THREE.MeshBasicMaterial({ color: 0xffd23a }), 0, s * 0.98, 0);
-  g.add(body, fuse, spark, shadow(s * 0.38));
+  const g = new THREE.Group(), body = ball(s * BALL, mat(0x262338, { roughness: 0.25, metalness: 0.2 }), 0, s * (BALL + 0.03), 0);
+  const fuse = new THREE.Mesh(new THREE.CylinderGeometry(s * 0.05, s * 0.05, s * 0.18), mat(0xb08a5a));
+  fuse.position.y = s * (2 * BALL + 0.1);
+  const spark = ball(s * 0.09, new THREE.MeshBasicMaterial({ color: 0xffd23a }), 0, s * (2 * BALL + 0.21), 0);
+  g.add(body, fuse, spark, shadow(s * (BALL - 0.02)));
   g.userData.spark = spark;
   return g;
 }
@@ -225,9 +226,9 @@ const TOKEN = {
 // an item: its token in a bubble of its colour as big as a bomb (userData.gem: the two, floating and turning)
 function itemMesh(kind, s) {
   const gem = new THREE.Group(), g = new THREE.Group();
-  const bubble = new THREE.Mesh(new THREE.SphereGeometry(s * 0.4, 32, 20), mat(ITEM_COLOR[kind], { emissive: ITEM_COLOR[kind], emissiveIntensity: 0.3, roughness: 0.1, transparent: true, opacity: 0.35, depthWrite: false }));
-  gem.add(TOKEN[kind]((s * 0.4) / 0.3), bubble);   // (the tokens drawn for a bubble of 0.3 step)
-  g.add(gem, shadow(s * 0.38));
+  const bubble = new THREE.Mesh(new THREE.SphereGeometry(s * BALL, 32, 20), mat(ITEM_COLOR[kind], { emissive: ITEM_COLOR[kind], emissiveIntensity: 0.3, roughness: 0.1, transparent: true, opacity: 0.35, depthWrite: false }));
+  gem.add(TOKEN[kind]((s * BALL) / 0.3), bubble);   // (the tokens drawn for a bubble of 0.3 step)
+  g.add(gem, shadow(s * (BALL - 0.02)));
   g.userData.gem = gem;
   return g;
 }
@@ -543,7 +544,7 @@ function frame() {
   });
   for (const [c, m] of items) {
     if (!game.item[c]) { world.remove(m); items.delete(c); continue; }
-    m.userData.gem.position.y = s * (0.55 + 0.08 * Math.sin(t * 3 + c));
+    m.userData.gem.position.y = s * (BALL + 0.15 + 0.08 * Math.sin(t * 3 + c));
     m.userData.gem.rotation.y = t * 1.6;
   }
   for (const b of game.bombs) {
