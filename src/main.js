@@ -5,7 +5,7 @@ import { CURSES, FLAME, FUSE, ITEMS, RISE, SINK, TRAVEL, makeGame } from './game
 import { button, tabs } from './ui.js';
 import { setMusic, sound } from './sound.js';
 
-const VERSION = '0.1.117';   // (the only source: set by tools/ship.sh at each commit, never by hand)
+const VERSION = '0.1.118';   // (the only source: set by tools/ship.sh at each commit, never by hand)
 const R = 100;                       // the globe's radius
 const query = new URLSearchParams(location.search);
 let F = 2 * Math.max(2, Math.round((Number(query.get('f')) || 12) / 2));   // the icosahedron's faces cut into F × F (even: the pillars need it)
@@ -764,7 +764,7 @@ function frame() {
     m.scale.setScalar(1 + (0.02 + 0.12 * due * due) * Math.sin(m.userData.phase));
     if ((m.userData.tick = (m.userData.tick ?? 0) - dt) <= 0) { m.userData.tick = 0.05 + (0.25 * b.t) / FUSE; sound.fuse(nearness(cells[b.cell], 10)); }   // (its fuse crackling faster)
     burn(m, b.t / FUSE);
-    const under = game.players.some((p) => p.alive && game.at(p) === b.cell);   // (someone on it: seen through it)
+    const under = game.players.some((p) => p.alive && (p.cell === b.cell || p.to === b.cell));   // (someone's step touching it, able to come back on it: seen through it)
     for (const mat of m.userData.solid) mat.opacity = under ? 0.4 : 1;
   }
   // the blasts: their fire runs out along their lines, burns, smokes
