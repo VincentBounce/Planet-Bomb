@@ -6,7 +6,7 @@ import { button, tabs } from './ui.js';
 import { setMusic, sound } from './sound.js';
 import { NICKNAME, ROOM, join, mine, newRoom, order, rooms, send, show } from './online.js';
 
-const VERSION = '0.1.158';   // (the only source: set by tools/ship.sh at each commit, never by hand)
+const VERSION = '0.1.159';   // (the only source: set by tools/ship.sh at each commit, never by hand)
 const R = 100;                       // the globe's radius
 export const query = new URLSearchParams(location.search);   // (the link as opened: newGame rewrites it; debug.js reads it)
 let F = 2 * Math.max(2, Math.round((Number(query.get('f')) || 12) / 2));   // the icosahedron's faces cut into F × F (even: the pillars need it)
@@ -175,6 +175,7 @@ function buddy(color, s) {
 // a pipe, on a pentagon: a green tube, its wider rim, its dark mouth at PIPE steps high (a buddy stands on it)
 const MOUTH = 0.37;   // a pipe's inside's radius, in steps
 const SLIM = (2 * MOUTH) / (0.85 * BUDDY);   // (a buddy squeezed through it: as wide as its inside)
+const SLIM_BOMB = MOUTH / 0.6;   // (a bomb's: its radius BALL, below)
 const PIPE = 0.65, WALL = 0.85, LID = WALL * 0.75;   // (WALL: a pillar's top, in steps, 4 rows of bricks; LID: a crate's, 3 of them: no sliver of a row above it)
 const LIP = 0x4ccf62;   // (a pipe's rim's green)
 function pipeMesh(s) {
@@ -383,6 +384,19 @@ function stand(obj, p, face, lift = 0) {
   const n = p.clone().normalize(), z = face.clone().addScaledVector(n, -face.dot(n)).normalize(), x = n.clone().cross(z);
   obj.quaternion.setFromRotationMatrix(basis.makeBasis(x, n, z));
   obj.position.copy(n).multiplyScalar(R + lift);
+}
+
+// a walker or a bomb through a pipe (warp { from, t }, cell: the far pipe's), slim: its width squeezed to the pipe's
+// inside: where it stands, how high above the ground, how tall and wide, seen or not: down the pipe squeezed, hidden
+// across, springing out of the other as wide again once half out
+function piped(warp, cell, slim) {
+  const w = warp.t, { cells } = game;
+  if (w < SINK) {
+    const k = w / SINK;
+    return { at: cells[warp.from].center, lift: s * PIPE - k * k * s * 1.4, tall: 1, wide: 1 + (slim - 1) * THREE.MathUtils.smoothstep(k, 0, 0.4), seen: true };
+  }
+  const k = Math.max(0, (w - SINK - TRAVEL) / RISE), back = 1 + 2.7 * (k - 1) ** 3 + 1.7 * (k - 1) ** 2;   // (an ease out, past its end and back)
+  return { at: cells[cell].center, lift: -s * 0.8 + (s * PIPE + s * 0.8) * back, tall: 1 + 0.3 * Math.sin(k * Math.PI), wide: slim + (1 - slim) * THREE.MathUtils.smoothstep(k, 0.5, 1), seen: w > SINK + TRAVEL };
 }
 
 // ── blasts: fire and smoke particles running along the lines, wood chips, a flash, a shake ──
@@ -858,13 +872,19 @@ function frame() {
     bombs.set(b, bombMesh(s)); world.add(bombs.get(b)); stand(bombs.get(b), cells[b.cell].center, cells[cells[b.cell].nb[0]].center);
     sound.drop(nearness(cells[b.cell], 14));
   }
+  const height = (c) => (cells[c].pent ? s * PIPE : wall[c] === 'crate' ? s * LID : 0);   // (a pipe's mouth, a crate's top: stood on)
   for (const [b, m] of bombs) {
     if (!game.bombs.includes(b)) { world.remove(m); bombs.delete(b); continue; }
+    // (pushed: sliding; through a pipe: as a walker; else on its cell, up on a pipe's mouth)
+    const way = b.warp && piped(b.warp, b.cell, SLIM_BOMB), face = cells[cells[b.cell].nb[0]].center;
+    if (b.warp && !m.userData.warping) sound.warp(nearness(cells[b.warp.from], 14), SINK + TRAVEL);
+    m.userData.warping = !!b.warp;
+    if (b.slide) stand(m, cells[b.cell].center.clone().lerp(cells[b.slide.to].center, b.slide.u).normalize(), cells[b.slide.to].center);
+    else stand(m, way?.at ?? cells[b.cell].center, face, way?.lift ?? height(b.cell));
+    m.visible = way?.seen ?? true;
     // (its beat: faint and slow when dropped, strong and fast as it nears its end; its phase carried on, never jumping)
-    if (b.slide) stand(m, cells[b.cell].center.clone().lerp(cells[b.slide.to].center, b.slide.u).normalize(), cells[b.slide.to].center);   // (pushed: sliding)
-    const due = 1 - b.t / FUSE;
-    m.userData.phase = (m.userData.phase ?? 0) + dt * 2 * Math.PI * (2 + 14 * due * due);
-    m.scale.setScalar(1 + (0.02 + 0.12 * due * due) * Math.sin(m.userData.phase));
+    const due = 1 - b.t / FUSE, beat = 1 + (0.02 + 0.12 * due * due) * Math.sin((m.userData.phase = (m.userData.phase ?? 0) + dt * 2 * Math.PI * (2 + 14 * due * due)));
+    m.scale.set(beat * (way?.wide ?? 1), beat * (way?.tall ?? 1), beat * (way?.wide ?? 1));
     if ((m.userData.tick = (m.userData.tick ?? 0) - dt) <= 0) { m.userData.tick = 0.05 + (0.25 * b.t) / FUSE; sound.fuse(nearness(cells[b.cell], 10)); }   // (its fuse crackling faster)
     burn(m, b.t / FUSE);
     const under = game.players.some((p) => p.alive && (p.cell === b.cell || p.to === b.cell));   // (someone's step touching it, able to come back on it: seen through it)
@@ -880,7 +900,6 @@ function frame() {
   flash.intensity *= Math.exp(-dt * 7);
   // the buddies: between the cells of their step, facing it, up on a pipe's mouth where there is one; through a pipe,
   // squeezed sinking into it, hidden across, stretched springing out of the other; one blown spins and shrinks away
-  const height = (c) => (cells[c].pent ? s * PIPE : wall[c] === 'crate' ? s * LID : 0);   // (a pipe's mouth, a crate's top: stood on)
   game.players.forEach((p, i) => {
     const b = buddies[i], w = p.warp?.t;
     if (p.warp && !b.warping) sound.warp(i ? nearness(cells[p.cell], 14) : 1, SINK + TRAVEL);
@@ -891,22 +910,13 @@ function frame() {
       b.face.applyAxisAngle(from.clone().cross(from.clone().sub(cells[p.warp.by].center)).normalize(), Math.PI);
     }
     b.warping = p.warp ? (w >= SINK ? 'across' : 'down') : null;
-    b.g.visible = !p.warp || w < SINK || w > SINK + TRAVEL;
     b.aura.visible = p.shield > 2 || (p.shield > 0 && Math.floor(t * 8) % 2 === 0);
     b.aura.userData.lune.rotation.y = t * 5;   // (its sweep: a turn about every 1.3 s)
-    // (into the pipe squeezed to its inside's width as it sinks, out of the other as wide again once out)
-    let lift = height(p.cell), tall = 1, wide = 1;
-    if (p.warp && w < SINK) {
-      const k = w / SINK;
-      pos.copy(cells[p.warp.from].center);
-      lift = s * PIPE - k * k * s * 1.4;
-      wide = 1 + (SLIM - 1) * THREE.MathUtils.smoothstep(k, 0, 0.4);
-    } else if (p.warp) {
-      const k = Math.max(0, (w - SINK - TRAVEL) / RISE), back = 1 + 2.7 * (k - 1) ** 3 + 1.7 * (k - 1) ** 2;   // (an ease out, past its end and back)
-      pos.copy(cells[p.cell].center);
-      lift = -s * 0.8 + (s * PIPE + s * 0.8) * back;
-      tall = 1 + 0.3 * Math.sin(k * Math.PI);
-      wide = SLIM + (1 - SLIM) * THREE.MathUtils.smoothstep(k, 0.5, 1);
+    let lift = height(p.cell), tall = 1, wide = 1, seen = true;
+    if (p.warp) {
+      const way = piped(p.warp, p.cell, SLIM);
+      pos.copy(way.at);
+      ({ lift, tall, wide, seen } = way);
     } else {
       if (p.to >= 0) b.face.copy(cells[p.to].center).sub(cells[p.cell].center);
       pos.copy(cells[p.cell].center);
@@ -914,6 +924,7 @@ function frame() {
     }
     stand(b.g, pos, b.face, lift);
     b.g.scale.set(wide, tall, wide);
+    b.g.visible = seen;
     // (legs swung while it steps, at rest standing straight)
     b.stride = p.to >= 0 && (p.bot || p.go) ? b.stride + dt * 14 * p.speed : 0;
     b.g.userData.legs.forEach((hip, k) => { hip.rotation.x = 0.6 * Math.sin(b.stride + k * Math.PI); });

@@ -117,7 +117,14 @@ export function makeGame(f, seed, people) {
   }
   function dropBomb(p) {
     const c = at(p);
-    if (p.alive && !wall[c] && !bombAt(c) && bombs.filter((b) => b.owner === p.id).length < p.bombs) bombs.push({ id: made++, cell: c, t: FUSE, fire: p.curse?.kind === 'short' ? 1 : p.fire, owner: p.id });   // (none on a crate)
+    if (!p.alive || wall[c] || bombAt(c) || bombs.filter((b) => b.owner === p.id).length >= p.bombs) return;   // (none on a crate)
+    bombs.push({ id: made++, cell: c, t: FUSE, fire: p.curse?.kind === 'short' ? 1 : p.fire, owner: p.id });
+    piped(bombs.at(-1));
+  }
+  // (a bomb on a pipe, dropped or pushed in: through it at once, its fuse burning on, out of the other; warp: its way,
+  // for main.js to draw, as a walker's)
+  function piped(b) {
+    if (twin.has(b.cell)) { b.warp = { from: b.cell, t: 0 }; b.cell = twin.get(b.cell); b.slide = null; }
   }
   // (the item on the cell it stands on: past a step's middle, the one it enters)
   function pickUp(p) {
@@ -199,7 +206,9 @@ export function makeGame(f, seed, people) {
         b.cell = b.slide.to;
         const to = slideTo(by, b.cell);
         b.slide = to >= 0 ? { by, to, u: b.slide.u - 1 } : null;
+        piped(b);
       }
+      if (b.warp && (b.warp.t += dt) >= SINK + TRAVEL + RISE) b.warp = null;
     }
     for (let b; (b = bombs.find((x) => x.t <= 0)); ) explode(b);
     for (const [c, t] of flames) {
