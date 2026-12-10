@@ -20,8 +20,11 @@ const DELAY = 60;            // (ms)
 const queue = [];
 let shown = null, behind = Infinity;   // (behind: the least a state has taken to come, the server's clock apart)
 // your seat (−1: a room full, watching): your walker not played behind but ahead, by your own page (main.js), its place
-// taken from the server's only when they part: neither on the cells of the other's step
+// taken from the server's only when they part: the server's step on none of the cells your page went by lately (the
+// server a way-and-back behind it: far, a step or more)
 export let mine = -1;
+const way = [];   // (the cells your page went by lately, the last one its own)
+const WAY = 6;
 const WHERE = ['cell', 'to', 't', 'warp', 'go', 'next'];
 // (to watch it, debug.js: the way to the room and back, in ms, and the times your walker was put back where the room has it)
 export const timing = { ping: 0, parted: 0 };
@@ -37,13 +40,14 @@ export function join(f, current, board, gone) {
       queue.push(m);
       behind = Math.min(behind, Date.now() - m.at);
       const p = current().players[mine], q = m.players[mine];
-      if (p && !p.warp && ![q.cell, q.to].some((c) => c >= 0 && (c === p.cell || c === p.to))) {
+      if (p && way.at(-1) !== p.cell) way.splice(0, way.push(p.cell) - WAY);
+      if (p && !p.warp && ![q.cell, q.to].some((c) => c >= 0 && (c === p.to || way.includes(c)))) {
         for (const k of WHERE) p[k] = structuredClone(q[k]);   // (parted)
         timing.parted++;
       }
       return;
     }
-    queue.length = 0;
+    queue.length = way.length = 0;
     shown = null;
     mine = m.seat;
     board(m);

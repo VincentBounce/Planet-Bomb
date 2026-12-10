@@ -6,7 +6,7 @@ import { button, tabs } from './ui.js';
 import { setMusic, sound } from './sound.js';
 import { NICKNAME, ROOM, join, mine, newRoom, send, show } from './online.js';
 
-const VERSION = '0.1.130';   // (the only source: set by tools/ship.sh at each commit, never by hand)
+const VERSION = '0.1.131';   // (the only source: set by tools/ship.sh at each commit, never by hand)
 const R = 100;                       // the globe's radius
 export const query = new URLSearchParams(location.search);   // (the link as opened: newGame rewrites it; debug.js reads it)
 let F = 2 * Math.max(2, Math.round((Number(query.get('f')) || 12) / 2));   // the icosahedron's faces cut into F × F (even: the pillars need it)
@@ -716,6 +716,7 @@ function roomGame(m) {
   F = m.f;
   seat = Math.max(0, m.seat);   // (a room full: you watch the first seat)
   newGame(m.seed, m.people, m);
+  m.players.forEach((q, i) => Object.assign(game.players[i], q));
   const { move } = game;
   game.move = (p, c) => { send({ move: c }); move(p, c); };
   game.dropBomb = (p) => send({ bomb: game.at(p) });

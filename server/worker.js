@@ -14,6 +14,7 @@ const TICK = 1000 / 60;   // (ms)
 const AGAIN = 4;          // a game over: the next one in so many seconds
 // (a player's own, sent each tick; the rest of it known by the page from the start)
 const SHOWN = ['cell', 'to', 't', 'alive', 'bombs', 'fire', 'speed', 'curse', 'climb', 'punch', 'warp', 'go', 'bot', 'name', 'picked'];
+const shown = (p) => Object.fromEntries(SHOWN.map((k) => [k, p[k] ?? null]));
 // the pages allowed: the published game, the developer's
 const allowed = (origin) => origin === 'https://vincentbounce.github.io' || /^http:\/\/localhost:\d+$/.test(origin ?? '');
 
@@ -66,10 +67,11 @@ export class Room {
     if (seat >= 0) Object.assign(this.game.players[seat], name ? { bot: false, name, go: 0 } : { bot: true, name: SEATS[seat].name });
   }
 
-  // the game as a page makes it again: its size, its seed, its seats; the walls and items as they are now
+  // the game as a page makes it again: its size, its seed, its seats; the walkers, walls and items as they are now (a
+  // game going on: the walkers away from their spawns)
   board() {
     const { players, wall, item } = this.game;
-    return { f: this.f, seed: this.seed, people: players.map(({ name, color, bot }) => ({ name, color, bot })), wall, item };
+    return { f: this.f, seed: this.seed, people: players.map(({ name, color, bot }) => ({ name, color, bot })), players: players.map(shown), wall, item };
   }
 
   heard(socket, m) {
@@ -101,7 +103,7 @@ export class Room {
     const changed = (was, is) => is.flatMap((v, c) => (v !== was[c] ? [[c, (was[c] = v)]] : []));
     const state = {
       at: now,   // (the page plays the states by it, a moment behind: evenly, however the network brings them)
-      players: g.players.map((p) => Object.fromEntries(SHOWN.map((k) => [k, p[k] ?? null]))),
+      players: g.players.map(shown),
       bombs: g.bombs, flames: [...g.flames], blasts: g.blasts,
       wall: changed(this.wall, g.wall), item: changed(this.item, g.item),
     };
