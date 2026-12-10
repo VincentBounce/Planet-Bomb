@@ -5,7 +5,7 @@ import { CURSES, FLAME, FUSE, ITEMS, RISE, SINK, TRAVEL, makeGame } from './game
 import { button, tabs } from './ui.js';
 import { setMusic, sound } from './sound.js';
 
-const VERSION = '0.1.94';   // (the only source: set by tools/ship.sh at each commit, never by hand)
+const VERSION = '0.1.95';   // (the only source: set by tools/ship.sh at each commit, never by hand)
 const R = 100;                       // the globe's radius
 const query = new URLSearchParams(location.search);
 let F = 2 * Math.max(2, Math.round((Number(query.get('f')) || 12) / 2));   // the icosahedron's faces cut into F × F (even: the pillars need it)
@@ -155,11 +155,17 @@ function buddy(color, s) {
     g.add(hip);
     return hip;
   });
+  // (a helmet of its colour, brighter: a dome over the head down to above the eyes, a rolled brim; the sprout out of it)
+  const bright = new THREE.Color(color).offsetHSL(0, 0.25, 0.05), shiny = mat(bright, { roughness: 0.2, metalness: 0.1 });
+  const dome = new THREE.Mesh(new THREE.SphereGeometry(s * 0.36, 28, 14, 0, 2 * Math.PI, 0, 1.05), shiny), brim = new THREE.Mesh(new THREE.TorusGeometry(s * 0.31, s * 0.03, 8, 28), shiny);
+  dome.position.y = s * 0.38;
+  brim.rotation.x = Math.PI / 2;
+  brim.position.y = s * 0.56;
   const stem = new THREE.Mesh(new THREE.CylinderGeometry(s * 0.015, s * 0.015, s * 0.14), mat(0x3f8a3a));
-  stem.position.y = s * 0.74;
-  const leaf = ball(s * 0.06, mat(0x6cc04a), s * 0.04, s * 0.8, 0);
+  stem.position.y = s * 0.8;
+  const leaf = ball(s * 0.06, mat(0x6cc04a), s * 0.04, s * 0.86, 0);
   leaf.scale.set(1.4, 0.5, 0.8);
-  top.add(body, stem, leaf);
+  top.add(body, dome, brim, stem, leaf);
   top.scale.setScalar(1.25);
   top.position.y = s * (LEG - 0.02);
   g.add(top, shadow(s * 0.4));
