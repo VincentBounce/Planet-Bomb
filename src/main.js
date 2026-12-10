@@ -5,7 +5,7 @@ import { CURSES, FLAME, FUSE, ITEMS, RISE, SINK, TRAVEL, makeGame } from './game
 import { button, tabs } from './ui.js';
 import { setMusic, sound } from './sound.js';
 
-const VERSION = '0.1.107';   // (the only source: set by tools/ship.sh at each commit, never by hand)
+const VERSION = '0.1.108';   // (the only source: set by tools/ship.sh at each commit, never by hand)
 const R = 100;                       // the globe's radius
 const query = new URLSearchParams(location.search);
 let F = 2 * Math.max(2, Math.round((Number(query.get('f')) || 12) / 2));   // the icosahedron's faces cut into F × F (even: the pillars need it)
@@ -330,16 +330,33 @@ const TOKEN = {
 };
 // the tokens grown in their bubble: the flames, the ladder
 const GROWN = { fire: [1.2, 1, 1.2], short: [1.6, 1.6, 1.6], climb: [1.6, 1.6, 1.6] };
+// a cut diamond of radius r, its facets flat: an octagonal table on top, the girdle (the widest) an octagon turned half a
+// step from it, the two joined by 16 triangles (points up and down in turn); below, 8 triangles down to a point deeper
+// than the top is high; its middle at 0
+function diamond(r) {
+  const ring = (radius, y, turn) => Array.from({ length: 8 }, (_, i) => new THREE.Vector3(Math.cos(((i + turn) * Math.PI) / 4) * radius, y, Math.sin(((i + turn) * Math.PI) / 4) * radius));
+  const table = ring(0.58, 0.72, 0), girdle = ring(1, 0.36, 0.5), top = new THREE.Vector3(0, 0.72, 0), point = new THREE.Vector3(0, -0.84, 0), pos = [];
+  const face = (...v) => v.forEach((p) => pos.push(p.x * r, p.y * r, p.z * r));
+  for (let i = 0; i < 8; i++) {
+    const j = (i + 1) % 8;
+    face(top, table[j], table[i]);
+    face(table[i], table[j], girdle[i]);
+    face(girdle[i], table[j], girdle[j]);
+    face(girdle[i], girdle[j], point);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.computeVertexNormals();
+  return g;
+}
 // an item: its token in a bubble of its colour as big as a bomb, a diamond for a bonus (userData.gem: the two,
 // floating and turning)
 function itemMesh(kind, s) {
   const gem = new THREE.Group(), g = new THREE.Group();
   const token = TOKEN[kind]((s * BALL) / 0.3);   // (the tokens drawn for a bubble of 0.3 step)
   token.scale.set(...(GROWN[kind] ?? [1, 1, 1]));   // (some grown to fill their bubble)
-  // (a bonus's: a cut diamond, 8 faces round, its profile from the point below to the girdle, the crown, the table
-  // flat on top; a curse's a round bubble)
-  const cut = [[0, -1.05], [1, -0.15], [1, 0], [0.62, 0.45], [0, 0.45]].map(([x, y]) => new THREE.Vector2(x, y).multiplyScalar(s * BALL));
-  const shape = CURSES.includes(kind) ? new THREE.SphereGeometry(s * BALL, 32, 20) : new THREE.LatheGeometry(cut, 8).translate(0, s * BALL * 0.2, 0);
+  // (a bonus's: a cut diamond; a curse's a round bubble)
+  const shape = CURSES.includes(kind) ? new THREE.SphereGeometry(s * BALL, 32, 20) : diamond(s * BALL);
   const bubble = new THREE.Mesh(shape, mat(ITEM_COLOR[kind], { emissive: ITEM_COLOR[kind], emissiveIntensity: 0.3, roughness: 0.1, transparent: true, opacity: 0.35, depthWrite: false, flatShading: true }));
   gem.add(bubble, token);
   // (a curse's bubble bristling with thorns spread evenly over it, a sunflower's spiral; of the bubble's own stuff,
