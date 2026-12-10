@@ -5,7 +5,7 @@ import { CURSES, FLAME, FUSE, ITEMS, RISE, SINK, TRAVEL, makeGame } from './game
 import { button, tabs } from './ui.js';
 import { setMusic, sound } from './sound.js';
 
-const VERSION = '0.1.104';   // (the only source: set by tools/ship.sh at each commit, never by hand)
+const VERSION = '0.1.105';   // (the only source: set by tools/ship.sh at each commit, never by hand)
 const R = 100;                       // the globe's radius
 const query = new URLSearchParams(location.search);
 let F = 2 * Math.max(2, Math.round((Number(query.get('f')) || 12) / 2));   // the icosahedron's faces cut into F × F (even: the pillars need it)
@@ -220,27 +220,6 @@ function teardrop(r, material) {
   return new THREE.Mesh(new THREE.LatheGeometry(profile, 24), material);
 }
 const glow = (color, more) => mat(color, { emissive: color, emissiveIntensity: 0.5, roughness: 0.4, ...more });
-// rings of a colour running over a token, again and again, their height the distance from the planet's centre (the
-// way up where it lies), a ring 0.4 step from the next: a curse's vomit green running down (sick)
-const SWEEP = { value: 0 }, SWEEP_STEP = { value: 1 };   // (the time; a step's length, set with each board)
-const SICK = { name: 'sick', color: '0.35, 0.55, 0.08', light: '0.12, 0.3, 0.02', speed: 6, part: 1 };
-function sweep(token, look) {
-  token.traverse((m) => {
-    if (!m.isMesh) return;
-    m.material = m.material.clone();
-    m.material.onBeforeCompile = (shader) => {
-      Object.assign(shader.uniforms, { sweepTime: SWEEP, sweepStep: SWEEP_STEP });
-      shader.vertexShader = 'varying float vSweepUp;\n' + shader.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>
-        vSweepUp = length((modelMatrix * vec4(transformed, 1.0)).xyz);`);
-      shader.fragmentShader = 'uniform float sweepTime, sweepStep;\nvarying float vSweepUp;\n' + shader.fragmentShader.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-        float sweepBand = smoothstep(0.2, 0.9, 0.5 + 0.5 * sin(vSweepUp / sweepStep * 15.7 + sweepTime * ${look.speed.toFixed(1)}));
-        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(${look.color}), sweepBand * ${look.part.toFixed(2)});
-        totalEmissiveRadiance = mix(totalEmissiveRadiance, vec3(${look.light}), sweepBand * ${look.part.toFixed(2)});`);
-    };
-    m.material.customProgramCacheKey = () => look.name;
-  });
-  return token;
-}
 // a flame: tall, three tongues leaning out round it (a flame from above too)
 const FLAME_BODY = new THREE.Color(0xff7a1c), FLAME_TONGUE = new THREE.Color(0xff4a1c);
 function flame(s) {
@@ -268,8 +247,8 @@ function rod(s, a, b, r, material) {
   return m;
 }
 // each item's token, about a third of a step high, its middle at 0, as the HUD shows it: a little bomb 💣 (one more),
-// a flame 🔥 (a longer blast), a rabbit 🐇 (faster), a ladder 🪜 (crates climbed), a glove 🥊 (bombs pushed); the curses: a snail 🐌 (slower), the
-// bomb sick 💩 (bombs dropped on their own), a candle 🕯️ (blasts of one cell)
+// a flame 🔥 (a longer blast), a rabbit 🐇 (faster), a ladder 🪜 (crates climbed), a glove 🥊 (bombs pushed); the curses: a snail 🐌 (slower), a
+// brown bomb with three fuses 💩 (bombs dropped on their own), a candle 🕯️ (blasts of one cell)
 const TOKEN = {
   // (a dark ball 0.15 high round its middle, a short collar on its top, the fuse out of it, bending over to the side;
   // userData: the fuse's curve and its mesh, a bomb's to burn down)
@@ -326,7 +305,13 @@ const TOKEN = {
     for (const z of [-0.03, 0.03]) g.add(rod(s, [0.14, -0.05, z], [0.18, 0.08, z * 1.6], 0.01, skin), ball(s * 0.022, mat(0x1d1b2e), s * 0.18, s * 0.09, s * z * 1.6));
     return g;
   },
-  spew: (s) => sweep(TOKEN.bomb(s), SICK),
+  // (the bomb token gone brown, three fuses out of its collar a third of a turn apart)
+  spew(s) {
+    const g = TOKEN.bomb(s), [body, collar, fuse] = g.children;
+    body.material = collar.material = mat(0x6b3e1e, { roughness: 0.4 });
+    for (const k of [1, 2]) g.add(fuse.clone().rotateY((k * 2 * Math.PI) / 3));
+    return g;
+  },
   // (a short candle melting, drips down its side, its wick, a tiny flame)
   short(s) {
     const g = new THREE.Group(), wax = mat(0xf3ead2, { roughness: 0.6 }), candle = new THREE.Mesh(new THREE.CylinderGeometry(s * 0.08, s * 0.085, s * 0.1, 20), wax);
@@ -555,7 +540,6 @@ function newGame(seed) {
   game = makeGame(F, seed, PEOPLE);
   const { cells, wall } = game;
   s = R * cells[0].center.distanceTo(cells[cells[0].nb[0]].center);   // a step, center to center
-  SWEEP_STEP.value = s;
   world = new THREE.Group();
   scene.add(world);
   const ground = bag(), pillars = bag(), caps = bag();
@@ -735,7 +719,6 @@ const pos = new THREE.Vector3(), clock = new THREE.Clock();
 function frame() {
   const dt = Math.min(clock.getDelta(), 0.05), t = clock.elapsedTime, { cells, wall } = game;
   game.update(dt, think);
-  SWEEP.value = t;
   for (const [id, m] of crates) if (wall[id] !== 'crate') { world.remove(m); crates.delete(id); splinter(cells[id]); sound.crack(nearness(cells[id], 14)); }
   // items, bombs: added and removed as the game's own change
   game.item.forEach((kind, c) => {
