@@ -5,7 +5,7 @@ import { CURSES, FLAME, FUSE, ITEMS, RISE, SINK, TRAVEL, makeGame } from './game
 import { button, tabs } from './ui.js';
 import { setMusic, sound } from './sound.js';
 
-const VERSION = '0.1.77';   // (the only source: set by tools/ship.sh at each commit, never by hand)
+const VERSION = '0.1.78';   // (the only source: set by tools/ship.sh at each commit, never by hand)
 const R = 100;                       // the globe's radius
 const query = new URLSearchParams(location.search);
 let F = 2 * Math.max(2, Math.round((Number(query.get('f')) || 12) / 2));   // the icosahedron's faces cut into F × F (even: the pillars need it)
@@ -229,10 +229,12 @@ function sweep(token, look) {
   });
   return token;
 }
-// a flame: tall, three tongues leaning out round it, a yellow heart, a white core (a flame from above too)
+// a flame: tall, three tongues leaning out round it (a flame from above too)
 function flame(s) {
-  const g = new THREE.Group(), red = glow(0xff4a1c), parts = [[teardrop(s * 0.12, glow(0xff7a1c)), 0, 0], [teardrop(s * 0.075, glow(0xffd23a)), -0.02, 0.05], [teardrop(s * 0.035, glow(0xffffff)), -0.04, 0.09]];
-  for (const [m, y, z] of parts) { m.position.set(0, s * (y - 0.08), s * z); m.scale.y = 1.4; g.add(m); }
+  const g = new THREE.Group(), red = glow(0xff4a1c), body = teardrop(s * 0.12, glow(0xff7a1c));
+  body.position.y = -s * 0.08;
+  body.scale.y = 1.4;
+  g.add(body);
   for (let k = 0; k < 3; k++) {
     const tongue = teardrop(s * 0.06, red), turn = new THREE.Group();
     tongue.position.set(0, -s * 0.06, s * 0.1);
