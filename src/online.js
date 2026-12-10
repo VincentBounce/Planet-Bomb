@@ -3,11 +3,11 @@
 const SERVER = 'wss://planet-bomb.tessera-server.workers.dev';
 export const ROOM = new URLSearchParams(location.search).get('room');
 
-// a nickname: an adjective and an animal, drawn at random
+// a nickname: an adjective and an animal joined, drawn at random
 const ADJECTIVES = ['Brave', 'Sneaky', 'Fuzzy', 'Lucky', 'Grumpy', 'Swift', 'Sleepy', 'Jolly', 'Clumsy', 'Mighty', 'Tiny', 'Wild', 'Shy', 'Bold', 'Dizzy', 'Fancy'];
 const ANIMALS = ['Otter', 'Badger', 'Gecko', 'Panda', 'Moose', 'Ferret', 'Koala', 'Lynx', 'Puffin', 'Walrus', 'Yak', 'Newt', 'Hedgehog', 'Llama', 'Toucan', 'Wombat'];
 const pick = (list) => list[Math.floor(Math.random() * list.length)];
-export const NICKNAME = localStorage.getItem('planetbomb.name') ?? `${pick(ADJECTIVES)} ${pick(ANIMALS)}`;
+export const NICKNAME = (localStorage.getItem('planetbomb.name') ?? `${pick(ADJECTIVES)}${pick(ANIMALS)}`).replaceAll(' ', '');   // (one word, as a gamer's: an older one, two words, joined)
 localStorage.setItem('planetbomb.name', NICKNAME);
 
 // a new room's name, for a link
