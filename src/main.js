@@ -5,7 +5,7 @@ import { FLAME, FUSE, RISE, SINK, TRAVEL, makeGame } from './game.js';
 import { button, tabs } from './ui.js';
 import { setMusic, sound } from './sound.js';
 
-const VERSION = '0.1.48';   // (the only source: set by tools/ship.sh at each commit, never by hand)
+const VERSION = '0.1.49';   // (the only source: set by tools/ship.sh at each commit, never by hand)
 const R = 100;                       // the globe's radius
 const query = new URLSearchParams(location.search);
 let F = 2 * Math.max(2, Math.round((Number(query.get('f')) || 12) / 2));   // the icosahedron's faces cut into F × F (even: the pillars need it)
@@ -308,7 +308,7 @@ const flash = new THREE.PointLight(0xffb060, 0, 1, 0);   // (no fall with distan
 scene.add(flash);
 // a crate blown: its planks, a piece of four side by side off each side at a height drawn, blown straight up, spinning,
 // falling back, fading out as it falls (its size kept)
-const PLANK = new THREE.MeshStandardMaterial({ map: WOOD, roughness: 0.9, transparent: true }), GRAVITY = 14;   // (steps per s²)
+const PLANK = new THREE.MeshStandardMaterial({ map: WOOD, roughness: 0.9, transparent: true }), GRAVITY = 28;   // (steps per s²)
 const chips = [];
 function splinter(cell) {
   cell.corners.forEach((v, i) => {
