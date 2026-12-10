@@ -6,7 +6,7 @@ import { button, tabs } from './ui.js';
 import { setMusic, sound } from './sound.js';
 import { NICKNAME, ROOM, join, mine, newRoom, order, send, show } from './online.js';
 
-const VERSION = '0.1.145';   // (the only source: set by tools/ship.sh at each commit, never by hand)
+const VERSION = '0.1.146';   // (the only source: set by tools/ship.sh at each commit, never by hand)
 const R = 100;                       // the globe's radius
 export const query = new URLSearchParams(location.search);   // (the link as opened: newGame rewrites it; debug.js reads it)
 let F = 2 * Math.max(2, Math.round((Number(query.get('f')) || 12) / 2));   // the icosahedron's faces cut into F × F (even: the pillars need it)
@@ -173,6 +173,8 @@ function buddy(color, s) {
   return g;
 }
 // a pipe, on a pentagon: a green tube, its wider rim, its dark mouth at PIPE steps high (a buddy stands on it)
+const MOUTH = 0.37;   // a pipe's inside's radius, in steps
+const SLIM = (2 * MOUTH) / (0.85 * BUDDY);   // (a buddy squeezed through it: as wide as its inside)
 const PIPE = 0.65, WALL = 0.85, LID = WALL * 0.75;   // (WALL: a pillar's top, in steps, 4 rows of bricks; LID: a crate's, 3 of them: no sliver of a row above it)
 const LIP = 0x4ccf62;   // (a pipe's rim's green)
 function pipeMesh(s) {
@@ -184,7 +186,7 @@ function pipeMesh(s) {
   const lip = tube(s * 0.47, s * 0.18, s * 0.56, mat(LIP, { roughness: 0.35 }));
   g.add(tube(s * 0.38, s * 0.5, s * 0.25, green), lip);
   g.userData.lip = lip;   // (its rim: white or red when hovered)
-  g.add(tube(s * 0.37, s * 0.02, s * PIPE, new THREE.MeshBasicMaterial({ color: 0x0d2a12 })), shadow(s * 0.5));
+  g.add(tube(s * MOUTH, s * 0.02, s * PIPE, new THREE.MeshBasicMaterial({ color: 0x0d2a12 })), shadow(s * 0.5));
   return g;
 }
 const BALL = 0.6;   // a bomb's radius, in steps (an item's bubble as big)
@@ -846,24 +848,27 @@ function frame() {
     }
     b.warping = p.warp ? (w >= SINK ? 'across' : 'down') : null;
     b.g.visible = !p.warp || w < SINK || w > SINK + TRAVEL;
-    let lift = height(p.cell), tall = 1;
+    // (into the pipe squeezed to its inside's width as it sinks, out of the other as wide again once out)
+    let lift = height(p.cell), tall = 1, wide = 1;
     if (p.warp && w < SINK) {
       const k = w / SINK;
       pos.copy(cells[p.warp.from].center);
       lift = s * PIPE - k * k * s * 1.4;
       tall = 1 - 0.35 * k;
+      wide = 1 + (SLIM - 1) * THREE.MathUtils.smoothstep(k, 0, 0.4);
     } else if (p.warp) {
       const k = Math.max(0, (w - SINK - TRAVEL) / RISE), back = 1 + 2.7 * (k - 1) ** 3 + 1.7 * (k - 1) ** 2;   // (an ease out, past its end and back)
       pos.copy(cells[p.cell].center);
       lift = -s * 0.8 + (s * PIPE + s * 0.8) * back;
       tall = 1 + 0.3 * Math.sin(k * Math.PI);
+      wide = SLIM + (1 - SLIM) * THREE.MathUtils.smoothstep(k, 0.5, 1);
     } else {
       if (p.to >= 0) b.face.copy(cells[p.to].center).sub(cells[p.cell].center);
       pos.copy(cells[p.cell].center);
       if (p.to >= 0) { pos.lerp(cells[p.to].center, p.t); lift += (height(p.to) - lift) * THREE.MathUtils.smoothstep(p.t, 0.4, 0.6); }   // (up or down at the cells' edge: steep)
     }
     stand(b.g, pos, b.face, lift);
-    b.g.scale.set(1, tall, 1);
+    b.g.scale.set(wide, tall, wide);
     // (legs swung while it steps, at rest standing straight)
     b.stride = p.to >= 0 && (p.bot || p.go) ? b.stride + dt * 14 * p.speed : 0;
     b.g.userData.legs.forEach((hip, k) => { hip.rotation.x = 0.6 * Math.sin(b.stride + k * Math.PI); });
