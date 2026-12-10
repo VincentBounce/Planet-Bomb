@@ -11,8 +11,11 @@ board (crates and items), `&items`: one of each item laid straight ahead of you,
 user comes with its link: http://localhost:8360/?f=8&seed=7
 
 ## Local server
-`tools/serve.py` on port 8360 (no cache: a reload gets every module as it is), started by `preview_start` with its
-`.claude/launch.json` entry `planet-bomb`. Branches kept apart run from worktrees in `.claude/worktrees/` on 8361, 8362.
+`tools/serve.py` on port 8360 (no cache: a reload gets every module as it is), run by the macOS agent
+`~/Library/LaunchAgents/com.planetbomb.server-8360.plist` (up with the Mac, back by itself, in the menu bar's server
+list); down: `launchctl kickstart -k gui/$(id -u)/com.planetbomb.server-8360`. The `.claude/launch.json` entry
+`planet-bomb` only opens the browser pane on it. The pixel-art branch `v2-pixel` runs from its worktree
+`.claude/worktrees/v2` on 8362.
 
 ## Versions
 - `const VERSION = '0.1.N'` (src/main.js, its top) is the only source, shown at the page's bottom right; every commit's
