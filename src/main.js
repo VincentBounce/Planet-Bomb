@@ -6,7 +6,7 @@ import { button, tabs } from './ui.js';
 import { setMusic, sound } from './sound.js';
 import { NICKNAME, ROOM, join, mine, newRoom, order, send, show } from './online.js';
 
-const VERSION = '0.1.142';   // (the only source: set by tools/ship.sh at each commit, never by hand)
+const VERSION = '0.1.143';   // (the only source: set by tools/ship.sh at each commit, never by hand)
 const R = 100;                       // the globe's radius
 export const query = new URLSearchParams(location.search);   // (the link as opened: newGame rewrites it; debug.js reads it)
 let F = 2 * Math.max(2, Math.round((Number(query.get('f')) || 12) / 2));   // the icosahedron's faces cut into F × F (even: the pillars need it)
@@ -558,7 +558,7 @@ export let seat = 0;   // (yours among the players: online, the room's seat you 
 export let view;      // (the camera's way, the cell clicked: debug.js's autoplay clicks)
 let world, s, crates, items, bombs, buddies, solids, pipes;   // (solids: the ground, the walls, the pipes, for the mouse)
 // a game from its seed; online, the room's people and its walls and items as they are (a game going on)
-function newGame(seed, people = PEOPLE, board) {
+export function newGame(seed, people = PEOPLE, board) {   // (debug.js: a board bared)
   history.replaceState(null, '', ROOM ? `?room=${ROOM}&f=${F}` : `?f=${F}&seed=${seed}${showcase ? '&items' : ''}`);
   game = makeGame(F, seed, people);
   if (board) { Object.assign(game.wall, board.wall); Object.assign(game.item, board.item); }
@@ -763,7 +763,7 @@ function showHud() {
   const zoom = `×${(1 / view.zoom).toFixed(1)}`;   // (closer: more)
   if (zoomText.textContent !== zoom) zoomText.textContent = zoom;
   const alive = game.players.filter((p) => p.alive);
-  if (banner.hidden && (!game.players[seat].alive || alive.length <= 1)) {
+  if (banner.hidden && (!game.players[seat].alive || (alive.length <= 1 && game.players.length > 1))) {   // (alone: no winner)
     banner.textContent = game.players[seat].alive ? 'You win!' : alive.length === 1 ? `${alive[0].name} wins` : 'Boom: you are out';
     banner.hidden = false;
   }

@@ -1,8 +1,8 @@
 // The developer's tools, never published (pages.yml and tools/bundle.py leave this file out), in a frame of their own
 // right of the keys': Items, one of each item round you and a dummy, a buddy standing still, on the free cell nearest
-// you; Empty, the planet bare (solo); You or AI, your seat played by you or by this page (a test player); online, the way to the room and back, the
+// you; Empty, Walls only, Walls + Pipes, a board bared (solo); You or AI, your seat played by you or by this page (a test player); online, the way to the room and back, the
 // put backs, Copy.
-import { addBuddy, drawBoard, game, layItems, query, seat, view } from './main.js';
+import { addBuddy, drawBoard, game, layItems, newGame, query, seat, view } from './main.js';
 import { ROOM, net, send, timing } from './online.js';
 import { button, tabs } from './ui.js';
 
@@ -18,13 +18,26 @@ button(row, 'Items', 'One of each item round you, and a dummy standing still bes
   const spot = free.reduce((a, b) => (b.center.dot(mine.center) > a.center.dot(mine.center) ? b : a));
   addBuddy(game.addPlayer({ name: 'Dummy', color: 0xb8b8c8, bot: true, idle: true }, spot.id));
 });
-// solo: the planet emptied, no pillar, crate, item nor bomb left, to walk every way
-if (!ROOM) button(row, 'Empty', 'No pillar, crate, item nor bomb left: every way free', () => {
-  game.wall.fill(null);
+// solo: a new board bared, to walk every way, you alone on it, no crate, item nor bomb: Empty, no wall nor pipe; Walls
+// only, the pillars; Walls + Pipes, the pillars and the pipes (none on: a board as played, after New game)
+let bared = null;
+const bare = !ROOM && tabs(row, [
+  { value: 'empty', label: 'Empty', title: 'No wall nor pipe' },
+  { value: 'walls', label: 'Walls only', title: 'The pillars, no pipe' },
+  { value: 'pipes', label: 'Walls + Pipes', title: 'The pillars and the pipes' }], '', (v) => {
+  newGame(0);
+  const { cells, wall, players } = game;
+  for (const c of cells) {
+    if (v === 'empty' || wall[c.id] !== 'pillar') wall[c.id] = null;
+    if (v !== 'pipes') c.pent = false;   // (a pipe's cell: plain ground)
+  }
+  if (v !== 'pipes') game.twin.clear();
   game.item.fill(null);
-  game.bombs.length = 0;
+  players.length = 1;
   drawBoard();
+  bared = game;
 });
+setInterval(() => { if (bared && game !== bared) { bare.set(''); bared = null; } }, 200);   // (another game: none on)
 // who plays your seat: you, or this page by itself (&autoplay: the AI from the start)
 let ai = query.has('autoplay');
 tabs(row, [{ value: 'you', label: 'You', title: 'Your keys and mouse' }, { value: 'ai', label: 'AI', title: 'This page by itself, as the bots play' }],
