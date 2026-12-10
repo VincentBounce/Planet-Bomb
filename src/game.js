@@ -136,12 +136,12 @@ export function makeGame(f, seed, people) {
     }
     return -1;
   }
-  // a bot, when it stands still: out of a blast's way first, then a bomb if it hits a crate or a foe and a way out stays
+  // a bot, when it stands still (never into a pipe: its ways know no warp): out of a blast's way first, then a bomb if it hits a crate or a foe and a way out stays
   // open, else toward an item, a crate or a foe, never into a blast's way
   function botThink(p, dt) {
     if ((p.wait -= dt) > 0) return;
     p.wait = 0.05 + rand() * 0.15;
-    const here = p.cell, D = danger(), free = (c) => canEnter(c) && !flames.has(c);
+    const here = p.cell, D = danger(), free = (c) => canEnter(c) && !flames.has(c) && !cells[c].pent;
     const go = (c) => c >= 0 && c !== here && move(p, c);
     if (D.has(here)) return go(firstStep(here, (c) => !D.has(c), free));
     const foes = players.filter((q) => q.alive && q !== p).map(at);
