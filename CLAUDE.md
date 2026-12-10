@@ -11,7 +11,9 @@ board (crates and items), `&items`: one of each item laid straight ahead of you,
 user comes with its link: http://localhost:8360/?f=8&seed=7
 
 ## Online
-`?room=<name>`: a room's game, run by Cloudflare (`server/worker.js`, a Durable Object per room, the same `src/game.js`)
+No link (no `?room`, `?seed` nor `?solo`): the busiest room watched (else `main`), solo when the server is out of
+reach; `?solo`: solo. `?room=<name>` (`&watch`: watching; Watch | Play): a room's game, its host (its first page) setting
+its size for the next round and starting new games; run by Cloudflare (`server/worker.js`, a Durable Object per room, the same `src/game.js`)
 at https://planet-bomb.tessera-server.workers.dev (Tessera's account); the page (`src/online.js`) draws the others 60 ms
 behind (states blended) and plays you ahead: each frame a numbered command (`game.js`'s `command`), walked at once,
 walked again by the room in order, the page replaying over each state what the room has not walked yet (the pros' way:
