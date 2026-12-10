@@ -5,7 +5,7 @@ import { CURSES, FLAME, FUSE, ITEMS, RISE, SINK, TRAVEL, makeGame } from './game
 import { button, tabs } from './ui.js';
 import { setMusic, sound } from './sound.js';
 
-const VERSION = '0.1.91';   // (the only source: set by tools/ship.sh at each commit, never by hand)
+const VERSION = '0.1.92';   // (the only source: set by tools/ship.sh at each commit, never by hand)
 const R = 100;                       // the globe's radius
 const query = new URLSearchParams(location.search);
 let F = 2 * Math.max(2, Math.round((Number(query.get('f')) || 12) / 2));   // the icosahedron's faces cut into F × F (even: the pillars need it)
@@ -643,12 +643,11 @@ function think(p) {
   const { cells } = game, here = cells[p.cell].center, right = view.fwd.clone().cross(here).normalize();
   const way = view.fwd.clone().multiplyScalar(y).addScaledVector(right, x).normalize();
   if (p.to >= 0) {
-    // (straight on or straight back: so; any other way: the step finished to its nearer end if a way out leads on from
-    // it, there turned, else to the other end)
-    const along = cells[p.to].center.clone().sub(here).normalize().dot(way), near = p.t >= 0.5 ? p.to : p.cell, far = near === p.to ? p.cell : p.to;
-    const exits = (c) => cells[c].nb.some((n) => game.canStep(p, n) && cells[n].center.clone().sub(cells[c].center).normalize().dot(way) > 0.45);
-    const end = along > 0.9 ? p.to : along < -0.9 ? p.cell : exits(near) || !exits(far) ? near : far;
-    p.go = !x && !y ? 0 : end === p.to ? 1 : -1;
+    // (past the step's middle, a way that is not straight back and leads on from the cell entered: the step finished,
+    // then on that way)
+    const along = cells[p.to].center.clone().sub(here).normalize().dot(way), to = cells[p.to];
+    const on = (x || y) && p.t >= 0.5 && along > -0.9 && to.nb.some((n) => game.canStep(p, n) && cells[n].center.clone().sub(to.center).normalize().dot(way) > 0.45);
+    p.go = !x && !y ? 0 : on || along > 0.3 ? 1 : along < -0.3 ? -1 : p.t >= 0.5 ? 1 : -1;
     return;
   }
   if (!x && !y) { view.line = null; return; }
