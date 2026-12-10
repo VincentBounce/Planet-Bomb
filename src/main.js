@@ -5,7 +5,7 @@ import { CURSES, FLAME, FUSE, ITEMS, RISE, SINK, TRAVEL, makeGame } from './game
 import { button, tabs } from './ui.js';
 import { setMusic, sound } from './sound.js';
 
-const VERSION = '0.1.85';   // (the only source: set by tools/ship.sh at each commit, never by hand)
+const VERSION = '0.1.86';   // (the only source: set by tools/ship.sh at each commit, never by hand)
 const R = 100;                       // the globe's radius
 const query = new URLSearchParams(location.search);
 let F = 2 * Math.max(2, Math.round((Number(query.get('f')) || 12) / 2));   // the icosahedron's faces cut into F × F (even: the pillars need it)
@@ -168,13 +168,16 @@ function buddy(color, s) {
 }
 // a pipe, on a pentagon: a green tube, its wider rim, its dark mouth at PIPE steps high (a buddy stands on it)
 const PIPE = 0.65, LID = 0.62, WALL = 0.85;   // (LID: a crate's top, WALL: a pillar's, in steps)
+const LIP = 0x4ccf62;   // (a pipe's rim's green)
 function pipeMesh(s) {
   const g = new THREE.Group(), green = mat(0x34b04a, { roughness: 0.35 }), tube = (r, h, y, m) => {
     const t = new THREE.Mesh(new THREE.CylinderGeometry(r, r, h, 28), m);
     t.position.y = y;
     return t;
   };
-  g.add(tube(s * 0.38, s * 0.5, s * 0.25, green), tube(s * 0.47, s * 0.18, s * 0.56, mat(0x4ccf62, { roughness: 0.35 })));
+  const lip = tube(s * 0.47, s * 0.18, s * 0.56, mat(LIP, { roughness: 0.35 }));
+  g.add(tube(s * 0.38, s * 0.5, s * 0.25, green), lip);
+  g.userData.lip = lip;   // (its rim: white or red when hovered)
   g.add(tube(s * 0.37, s * 0.02, s * PIPE, new THREE.MeshBasicMaterial({ color: 0x0d2a12 })), shadow(s * 0.5));
   return g;
 }
@@ -511,7 +514,7 @@ function fall(dt) {
 }
 
 // ── a game ───────────────────────────────────────────────────
-let game, world, s, crates, items, bombs, buddies, view, solids;   // (solids: the ground, the walls, the pipes, for the mouse)
+let game, world, s, crates, items, bombs, buddies, view, solids, pipes;   // (solids: the ground, the walls, the pipes, for the mouse)
 function newGame(seed) {
   history.replaceState(null, '', `?f=${F}&seed=${seed}${query.has('items') ? '&items' : ''}`);
   if (world) scene.remove(world);
@@ -531,7 +534,8 @@ function newGame(seed) {
   }
   solids = [meshOf(ground, SOLID), meshOf(pillars, BRICK)];
   world.add(...solids, meshOf(caps, CAP));
-  for (const c of cells) if (c.pent) { const m = pipeMesh(s); world.add(m); stand(m, c.center, c.corners[0]); solids.push(m); }
+  pipes = new Map();
+  for (const c of cells) if (c.pent) { const m = pipeMesh(s); world.add(m); stand(m, c.center, c.corners[0]); solids.push(m); pipes.set(c.id, m); }
   crates = new Map();
   for (const c of cells) {
     if (wall[c.id] !== 'crate') continue;
@@ -589,20 +593,31 @@ renderer.domElement.addEventListener('pointerdown', (e) => {
 // the cell hovered: a glowing rim round its top, white if you can get there, red if not (found again when the mouse
 // moves to another cell)
 // (laid on the top, over its rim, as wide; drawn over it by a deeper depth offset than CAP's: raised, it slid off the edge)
-const hover = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.9, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
+// (a pipe: its own rim turned white or red)
+const hover = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.9, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
 hover.renderOrder = 4;
 scene.add(hover);
+const lipOf = (c) => pipes.get(c)?.userData.lip.material.color;
+function unhover() {
+  hover.visible = false;
+  lipOf(hover.userData.cell)?.set(LIP);
+}
 renderer.domElement.addEventListener('pointermove', (e) => {
   const c = under(e);
-  hover.visible = c >= 0;
-  if (c < 0 || c === hover.userData.cell) return;
+  if (c === hover.userData.cell) return;
+  unhover();
   hover.userData.cell = c;
-  const { cells, wall } = game, cell = cells[c], top = wall[c] === 'pillar' ? WALL : wall[c] === 'crate' ? LID : 0, out = bag();   // (a pipe, round and narrower: on the ground round its foot)
-  band(out, cell, R + s * top, 1, 0.8, game.wayTo(game.players[0], c) >= 0 ? 0xffffff : 0xff3b3b);
+  if (c < 0) return;
+  const { cells, wall } = game, color = game.wayTo(game.players[0], c) >= 0 ? 0xffffff : 0xff3b3b;
+  if (cells[c].pent) return lipOf(c).set(color);
+  const top = wall[c] === 'pillar' ? WALL : wall[c] === 'crate' ? LID : 0, out = bag();
+  band(out, cells[c], R + s * top, 1, 0.8, 0xffffff);
   hover.geometry.dispose();
   hover.geometry = meshOf(out, hover.material).geometry;
+  hover.material.color.set(color);
+  hover.visible = true;
 });
-renderer.domElement.addEventListener('pointerleave', () => { hover.visible = false; });
+renderer.domElement.addEventListener('pointerleave', () => { unhover(); hover.userData.cell = -1; });
 renderer.domElement.addEventListener('contextmenu', (e) => e.preventDefault());
 addEventListener('blur', () => held.clear());
 addEventListener('wheel', (e) => { view.zoom = THREE.MathUtils.clamp(view.zoom * Math.exp(e.deltaY * 0.001), 0.25, 1.5); }, { passive: true });
