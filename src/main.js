@@ -5,7 +5,7 @@ import { CURSES, FLAME, FUSE, ITEMS, RISE, SINK, TRAVEL, makeGame } from './game
 import { button, tabs } from './ui.js';
 import { setMusic, sound } from './sound.js';
 
-const VERSION = '0.1.116';   // (the only source: set by tools/ship.sh at each commit, never by hand)
+const VERSION = '0.1.117';   // (the only source: set by tools/ship.sh at each commit, never by hand)
 const R = 100;                       // the globe's radius
 const query = new URLSearchParams(location.search);
 let F = 2 * Math.max(2, Math.round((Number(query.get('f')) || 12) / 2));   // the icosahedron's faces cut into F × F (even: the pillars need it)
@@ -189,6 +189,9 @@ const FUSE_BITS = 12;   // (the fuse's tube in so many pieces: it shortens by th
 function bombMesh(s) {
   const g = new THREE.Group(), body = TOKEN.bomb((s * BALL) / 0.15), spark = new THREE.Group();
   body.position.y = s * (BALL + 0.03);
+  // (its ball, collar and fuse see-through when needed: see-through while someone stands on its cell)
+  const solid = [...new Set(body.children.map((m) => m.material))];
+  for (const m of solid) m.transparent = true;
   const glowing = new THREE.Sprite(new THREE.SpriteMaterial({ map: BLOB, color: 0xff9a2a, blending: THREE.AdditiveBlending, depthWrite: false }));
   glowing.scale.setScalar(s * 0.7);
   const rays = Array.from({ length: 7 }, () => {
@@ -199,7 +202,7 @@ function bombMesh(s) {
   spark.add(ball(s * 0.06, new THREE.MeshBasicMaterial({ color: 0xfffbe0 })), glowing);
   body.add(spark);
   g.add(body, shadow(s * (BALL - 0.02)));
-  g.userData = { ...body.userData, spark, rays };
+  g.userData = { ...body.userData, spark, rays, solid };
   return g;
 }
 // a bomb's fuse burnt down to its share left (1 dropped, 0 blowing): the spark at its end, sputtering, its rays shot
@@ -761,6 +764,8 @@ function frame() {
     m.scale.setScalar(1 + (0.02 + 0.12 * due * due) * Math.sin(m.userData.phase));
     if ((m.userData.tick = (m.userData.tick ?? 0) - dt) <= 0) { m.userData.tick = 0.05 + (0.25 * b.t) / FUSE; sound.fuse(nearness(cells[b.cell], 10)); }   // (its fuse crackling faster)
     burn(m, b.t / FUSE);
+    const under = game.players.some((p) => p.alive && game.at(p) === b.cell);   // (someone on it: seen through it)
+    for (const mat of m.userData.solid) mat.opacity = under ? 0.4 : 1;
   }
   // the blasts: their fire runs out along their lines, burns, smokes
   for (const b of game.blasts) { if (!emitters.has(b)) boom(b); emit(b, dt); }
