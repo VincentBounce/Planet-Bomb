@@ -5,7 +5,7 @@ import { CURSES, FLAME, FUSE, ITEMS, RISE, SINK, TRAVEL, makeGame } from './game
 import { button, tabs } from './ui.js';
 import { setMusic, sound } from './sound.js';
 
-const VERSION = '0.1.113';   // (the only source: set by tools/ship.sh at each commit, never by hand)
+const VERSION = '0.1.114';   // (the only source: set by tools/ship.sh at each commit, never by hand)
 const R = 100;                       // the globe's radius
 const query = new URLSearchParams(location.search);
 let F = 2 * Math.max(2, Math.round((Number(query.get('f')) || 12) / 2));   // the icosahedron's faces cut into F × F (even: the pillars need it)
@@ -295,12 +295,11 @@ const TOKEN = {
     cuff.position.x = -s * 0.15;
     return g.add(fist, thumb, cuff);
   },
-  // (two wooden rails, four rungs, leaning a little)
+  // (two wooden rails, four rungs)
   climb(s) {
     const g = new THREE.Group(), wood = mat(0xd9a265, { roughness: 0.8 });
     for (const x of [-0.08, 0.08]) g.add(rod(s, [x, -0.2, 0], [x, 0.2, 0], 0.02, wood));
     for (const y of [-0.13, -0.045, 0.045, 0.13]) g.add(rod(s, [-0.08, y, 0], [0.08, y, 0], 0.015, wood));
-    g.rotation.z = 0.25;
     return g;
   },
   // (a grey-green body, a round shell its spiral raised on its side, two eye stalks)
@@ -343,6 +342,7 @@ function itemMesh(kind, s) {
   const gem = new THREE.Group(), g = new THREE.Group();
   const token = TOKEN[kind]((s * BALL) / 0.3);   // (the tokens drawn for a bubble of 0.3 step)
   token.scale.set(...(GROWN[kind] ?? [1, 1, 1]));   // (some grown to fill their bubble)
+  if (['climb', 'cure', 'bomb', 'spew'].includes(kind)) token.rotation.z = 0.25;   // (leaning a little: turning, it sways)
   const bubble = new THREE.Mesh(new THREE.SphereGeometry(s * BALL, 32, 20), mat(ITEM_COLOR[kind], { emissive: ITEM_COLOR[kind], emissiveIntensity: 0.3, roughness: 0.1, transparent: true, opacity: CURSES.includes(kind) ? CURSED : 0.35, depthWrite: false }));
   gem.add(bubble, token);
   g.add(gem, shadow(s * (BALL - 0.02)));
