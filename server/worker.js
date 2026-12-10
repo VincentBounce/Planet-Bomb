@@ -81,7 +81,8 @@ export class Room {
       else this.game.move(p, m.move);
     }
     if (m.go !== undefined) p.go = Math.max(-1, Math.min(1, Number(m.go) || 0));
-    if (m.bomb) this.game.dropBomb(p);
+    // (on the cell its page had it on, if this step's or the next's: here a moment behind)
+    if (m.bomb !== undefined) this.game.dropBomb(p, [p.cell, p.to, p.next].includes(m.bomb) && m.bomb >= 0 ? m.bomb : undefined);
   }
 
   left(socket) {

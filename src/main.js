@@ -6,7 +6,7 @@ import { button, tabs } from './ui.js';
 import { setMusic, sound } from './sound.js';
 import { NICKNAME, ROOM, join, mine, newRoom, send, show } from './online.js';
 
-const VERSION = '0.1.128';   // (the only source: set by tools/ship.sh at each commit, never by hand)
+const VERSION = '0.1.129';   // (the only source: set by tools/ship.sh at each commit, never by hand)
 const R = 100;                       // the globe's radius
 const query = new URLSearchParams(location.search);
 let F = 2 * Math.max(2, Math.round((Number(query.get('f')) || 12) / 2));   // the icosahedron's faces cut into F × F (even: the pillars need it)
@@ -710,14 +710,14 @@ function think(p) {
 const another = () => (ROOM ? send({ new: F }) : newGame(Math.floor(Math.random() * 1e6)));
 
 // online: a game from the room (its server runs it), drawn a moment behind; yours ahead: your steps made by this page
-// as the rules make them, and sent (your bombs only sent: the room drops them)
+// as the rules make them, and sent (your bombs only sent, with the cell your page has you on: the room drops them)
 function roomGame(m) {
   F = m.f;
   seat = Math.max(0, m.seat);   // (a room full: you watch the first seat)
   newGame(m.seed, m.people, m);
   const { move } = game;
   game.move = (p, c) => { send({ move: c }); move(p, c); };
-  game.dropBomb = () => send({ bomb: 1 });
+  game.dropBomb = (p) => send({ bomb: game.at(p) });
 }
 function play(dt) {
   show(game);

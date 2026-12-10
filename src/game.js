@@ -110,8 +110,8 @@ export function makeGame(f, seed, people) {
     if (b) b.slide = { by: p.cell, to: slideTo(p.cell, c), u: 0 };
     else { p.to = c; p.t = 0; }
   }
-  function dropBomb(p) {
-    const c = at(p);
+  // (on c: online, the cell its page had it on, a moment ahead)
+  function dropBomb(p, c = at(p)) {
     if (p.alive && !wall[c] && !bombAt(c) && bombs.filter((b) => b.owner === p.id).length < p.bombs) bombs.push({ id: made++, cell: c, t: FUSE, fire: p.curse?.kind === 'short' ? 1 : p.fire, owner: p.id });   // (none on a crate)
   }
   // (the item on the cell it stands on: past a step's middle, the one it enters)
