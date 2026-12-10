@@ -4,9 +4,9 @@ import * as THREE from 'three';
 import { CURSES, FLAME, FUSE, ITEMS, RISE, SINK, TRAVEL, makeGame } from './game.js';
 import { button, tabs } from './ui.js';
 import { setMusic, sound } from './sound.js';
-import { NICKNAME, ROOM, join, mine, newRoom, send, show } from './online.js';
+import { NICKNAME, ROOM, join, mine, newRoom, order, send, show } from './online.js';
 
-const VERSION = '0.1.135';   // (the only source: set by tools/ship.sh at each commit, never by hand)
+const VERSION = '0.1.136';   // (the only source: set by tools/ship.sh at each commit, never by hand)
 const R = 100;                       // the globe's radius
 export const query = new URLSearchParams(location.search);   // (the link as opened: newGame rewrites it; debug.js reads it)
 let F = 2 * Math.max(2, Math.round((Number(query.get('f')) || 12) / 2));   // the icosahedron's faces cut into F × F (even: the pillars need it)
@@ -710,25 +710,25 @@ function think(p) {
 // another game: online, the room's (for everyone in it)
 const another = () => (ROOM ? send({ new: F }) : newGame(Math.floor(Math.random() * 1e6)));
 
-// online: a game from the room (its server runs it), drawn a moment behind; yours ahead: your steps made by this page
-// as the rules make them, and sent (your bombs only sent, with the cell your page has you on: the room drops them)
+// online: a game from the room (its server runs it), drawn a moment behind; yours ahead: each frame your step asked and
+// how it goes, and a bomb asked, a command (online.js's order), walked here at once and by the server as it comes
+let aim = { move: -1, bomb: false };
 function roomGame(m) {
   F = m.f;
   seat = Math.max(0, m.seat);   // (a room full: you watch the first seat)
   newGame(m.seed, m.people, m);
   m.players.forEach((q, i) => Object.assign(game.players[i], q));
-  const { move } = game;
-  game.move = (p, c) => { send({ move: c }); move(p, c); };
-  game.dropBomb = (p) => send({ bomb: game.at(p) });
+  game.move = (p, c) => { aim.move = c; };
+  game.dropBomb = () => { aim.bomb = true; };
 }
 function play(dt) {
   show(game);
   const p = game.players[seat];
-  if (mine < 0 || !p.alive || game.warping(p, dt)) return;
-  const was = p.go;
-  think(p);
-  if (p.go !== was) send({ go: p.go });
-  game.step(p, dt);
+  if (mine < 0 || !p.alive) return;
+  if (!p.warp) think(p);
+  const k = { dt, move: aim.move, go: p.go ?? 0, bomb: aim.bomb };
+  aim = { move: -1, bomb: false };
+  if (k.move >= 0 || k.bomb || p.to >= 0 || p.warp) order(game, p, k);   // (standing still, nothing asked: nothing sent)
 }
 
 // ── the HUD ──────────────────────────────────────────────────

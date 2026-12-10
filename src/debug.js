@@ -2,7 +2,7 @@
 // game, laying one of each item round you and a dummy, a buddy standing still, on the free cell nearest you; online,
 // the way to the room and back shown, and &autoplay: a page playing by itself, a test player.
 import { addBuddy, game, layItems, query, seat, view } from './main.js';
-import { ROOM, send, timing } from './online.js';
+import { ROOM, net, send, timing } from './online.js';
 import { button } from './ui.js';
 
 button(document.getElementById('bar'), 'Debug', 'One of each item round you, and a dummy standing still beside you', () => {
@@ -16,6 +16,7 @@ button(document.getElementById('bar'), 'Debug', 'One of each item round you, and
 // online: the way to the room and back (ms), its middle and its most over the last 10 s, and the times your walker was
 // put back where the room has it
 if (ROOM) {
+  net.lag = Number(query.get('lag')) || 0;   // (&lag=200: a far player's way, ms there and back)
   const shown = document.getElementById('hint').appendChild(document.createElement('div')), pings = [];   // (under the keys, in their frame)
   setInterval(() => {
     if (timing.ping) pings.splice(0, pings.push(timing.ping) - 10);

@@ -13,7 +13,7 @@ const SEATS = [
 const TICK = 1000 / 60;   // (ms)
 const AGAIN = 4;          // a game over: the next one in so many seconds
 // (a player's own, sent each tick; the rest of it known by the page from the start)
-const SHOWN = ['cell', 'to', 't', 'alive', 'bombs', 'fire', 'speed', 'curse', 'climb', 'punch', 'warp', 'go', 'bot', 'name', 'picked'];
+const SHOWN = ['cell', 'to', 't', 'alive', 'bombs', 'fire', 'speed', 'curse', 'climb', 'punch', 'warp', 'go', 'bot', 'name', 'picked', 'ack'];   // (ack: a person's last command walked)
 const shown = (p) => Object.fromEntries(SHOWN.map((k) => [k, p[k] ?? null]));
 // the pages allowed: the published game, the developer's
 const allowed = (origin) => origin === 'https://vincentbounce.github.io' || /^http:\/\/localhost:\d+$/.test(origin ?? '');
@@ -64,7 +64,7 @@ export class Room {
   }
   // (a seat a person's, or back to a bot's: name null)
   seated(seat, name) {
-    if (seat >= 0) Object.assign(this.game.players[seat], name ? { bot: false, name, go: 0 } : { bot: true, name: SEATS[seat].name });
+    if (seat >= 0) Object.assign(this.game.players[seat], name ? { bot: false, name, go: 0, clock: 0.2 } : { bot: true, name: SEATS[seat].name });
   }
 
   // the game as a page makes it again: its size, its seed, its seats; the walkers, walls and items as they are now (a
@@ -78,14 +78,16 @@ export class Room {
     const p = this.game?.players[this.people.get(socket)?.seat];
     if (m.new) return this.start(Number(m.new) || this.f);
     if (m.ping) return this.send(socket, { pong: m.ping });   // (a page timing its way here and back)
-    if (!p) return;
-    if (m.move !== undefined) {
-      if (p.to >= 0) p.next = m.move;   // (its page a moment ahead: this step's end not here yet)
-      else this.game.move(p, m.move);
+    if (!p || p.bot) return;
+    // a page's frames, in its order (game.js's command), each walked for its own time as long as the time gone here
+    // allows (no walker faster than this clock), its bomb dropped where its frame left it
+    for (const k of Array.isArray(m.do) ? m.do : []) {
+      const dt = Math.min(Math.max(0, Number(k.dt) || 0), 0.05, p.clock);
+      p.clock -= dt;
+      this.game.command(p, { dt, move: Number.isInteger(k.move) ? k.move : -1, go: Math.sign(Number(k.go) || 0) });
+      if (k.bomb) this.game.dropBomb(p);
+      p.ack = k.n;
     }
-    if (m.go !== undefined) p.go = Math.max(-1, Math.min(1, Number(m.go) || 0));
-    // (on the cell its page had it on, if this step's or the next's: here a moment behind)
-    if (m.bomb !== undefined) this.game.dropBomb(p, [p.cell, p.to, p.next].includes(m.bomb) && m.bomb >= 0 ? m.bomb : undefined);
   }
 
   left(socket) {
@@ -99,7 +101,8 @@ export class Room {
   tick() {
     const now = Date.now(), dt = Math.min(0.05, (now - this.last) / 1000), g = this.game;
     this.last = now;
-    g.update(dt, () => {});   // (the people's steps: as their pages said)
+    g.update(dt, null);   // (the people's steps: their commands, heard())
+    for (const p of g.players) if (!p.bot) p.clock = Math.min(0.5, p.clock + dt);   // (the time a person may walk)
     const changed = (was, is) => is.flatMap((v, c) => (v !== was[c] ? [[c, (was[c] = v)]] : []));
     const state = {
       at: now,   // (the page plays the states by it, a moment behind: evenly, however the network brings them)

@@ -60,7 +60,7 @@ export function makeGame(f, seed, people) {
   }
 
   // (a person may start with more: { bombs: 2 })
-  const players = people.map((p, id) => ({ bombs: 1, fire: 2, speed: 1, ...p, id, cell: spawns[id], to: -1, t: 0, next: -1, alive: true, wait: 0 }));
+  const players = people.map((p, id) => ({ bombs: 1, fire: 2, speed: 1, ...p, id, cell: spawns[id], to: -1, t: 0, alive: true, wait: 0 }));
   // the cell a player stands on: the one it leaves, past the step's middle the one it enters
   const at = (p) => (p.to >= 0 && p.t >= 0.5 ? p.to : p.cell);
   const bombAt = (c) => bombs.find((b) => b.cell === c);
@@ -110,8 +110,8 @@ export function makeGame(f, seed, people) {
     if (b) b.slide = { by: p.cell, to: slideTo(p.cell, c), u: 0 };
     else { p.to = c; p.t = 0; }
   }
-  // (on c: online, the cell its page had it on, a moment ahead)
-  function dropBomb(p, c = at(p)) {
+  function dropBomb(p) {
+    const c = at(p);
     if (p.alive && !wall[c] && !bombAt(c) && bombs.filter((b) => b.owner === p.id).length < p.bombs) bombs.push({ id: made++, cell: c, t: FUSE, fire: p.curse?.kind === 'short' ? 1 : p.fire, owner: p.id });   // (none on a crate)
   }
   // (the item on the cell it stands on: past a step's middle, the one it enters)
@@ -181,7 +181,8 @@ export function makeGame(f, seed, people) {
     if (safe.length) go(safe[Math.floor(rand() * safe.length)]);
   }
 
-  // think(p, dt): a human's, called each update (bots: botThink, while they stand still)
+  // think(p, dt): a human's, called each update (bots: botThink, while they stand still); none online, on the server: a
+  // person walks by its commands (command, below), not by the update
   function update(dt, think) {
     for (const b of bombs) {
       b.t -= dt;
@@ -201,12 +202,13 @@ export function makeGame(f, seed, people) {
     }
     for (const b of [...blasts]) if ((b.t -= dt) <= 0) blasts.splice(blasts.indexOf(b), 1);
     for (const p of players) {
-      if (!p.alive || warping(p, dt)) continue;
+      const driven = !p.bot && !think;
+      if (!p.alive || (driven ? p.warp : warping(p, dt))) continue;
       if (p.curse && (p.curse.t -= dt) <= 0) p.curse = null;
       for (const power of ['climb', 'punch']) if (p[power] > 0) p[power] = Math.max(0, p[power] - dt);
       if (p.curse?.kind === 'spew') dropBomb(p);   // (whenever it may)
-      if (!p.bot) think(p, dt);
-      step(p, dt);
+      if (!p.bot && !driven) think(p, dt);
+      if (!driven) step(p, dt);
       pickUp(p);
       if (flames.has(at(p))) { p.alive = false; continue; }
       if (p.bot && p.to < 0 && !p.idle) botThink(p, dt);   // (idle: a dummy, standing still)
@@ -220,18 +222,24 @@ export function makeGame(f, seed, people) {
     return false;
   }
   // a step goes on (go 1), stops (0) or turns back to its cell (−1): a human's as its keys say, a bot's always on;
-  // cursed slow, at half its speed. Its end: into a pipe from the cell by, a warp; a step asked meanwhile (next: online,
-  // a step that came before this one's end), begun
+  // cursed slow, at half its speed; at its end, into a pipe from the cell by: a warp
   function step(p, dt) {
     const pace = p.speed * (p.curse?.kind === 'slow' ? 0.5 : 1);
     if (p.to >= 0 && (p.t += ((p.bot ? 1 : p.go) * dt * pace) / STEP) >= 1) {
       const by = p.cell;
       p.cell = p.to; p.to = -1; p.t = 0;
       if (twin.has(p.cell)) { p.warp = { from: p.cell, by, t: 0 }; p.cell = twin.get(p.cell); }
-      else if (p.next >= 0) move(p, p.next);
-      p.next = -1;
     }
     else if (p.to >= 0 && p.t <= 0) { p.to = -1; p.t = 0; }
+  }
+
+  // a person's frame online, k: { dt, move (a cell, −1 none), go }: on the server as its page sent it, in its order; by
+  // its page at once, and again over the server's place till the server has it (the same steps on both)
+  function command(p, k) {
+    if (!p.alive || warping(p, k.dt)) return;
+    if (k.move >= 0) move(p, k.move);
+    p.go = k.go;
+    step(p, k.dt);
   }
 
   // the first step of p's shortest way to the cell goal, through the cells it may step on, a pipe only as the goal
@@ -240,9 +248,9 @@ export function makeGame(f, seed, people) {
 
   // a walker added on the cell c, after the game's start (debug.js's dummy)
   function addPlayer(p, c) {
-    players.push({ bombs: 1, fire: 2, speed: 1, ...p, id: players.length, cell: c, to: -1, t: 0, next: -1, alive: true, wait: 0 });
+    players.push({ bombs: 1, fire: 2, speed: 1, ...p, id: players.length, cell: c, to: -1, t: 0, alive: true, wait: 0 });
     return players.at(-1);
   }
 
-  return { cells, wall, item, bombs, flames, blasts, players, at, ahead, canStep, move, dropBomb, wayTo, addPlayer, warping, step, update };
+  return { cells, wall, item, bombs, flames, blasts, players, at, ahead, canStep, move, dropBomb, wayTo, addPlayer, command, update };
 }
