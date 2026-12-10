@@ -6,7 +6,7 @@ import { button, tabs } from './ui.js';
 import { setMusic, sound } from './sound.js';
 import { NICKNAME, ROOM, join, mine, newRoom, order, rooms, send, show } from './online.js';
 
-const VERSION = '0.1.159';   // (the only source: set by tools/ship.sh at each commit, never by hand)
+const VERSION = '0.1.160';   // (the only source: set by tools/ship.sh at each commit, never by hand)
 const R = 100;                       // the globe's radius
 export const query = new URLSearchParams(location.search);   // (the link as opened: newGame rewrites it; debug.js reads it)
 let F = 2 * Math.max(2, Math.round((Number(query.get('f')) || 12) / 2));   // the icosahedron's faces cut into F × F (even: the pillars need it)
@@ -523,11 +523,11 @@ function nearness(cell, far) {
 // a blast begins: its lines' points, its scorch, a flash on its cell, the camera shaken the more the nearer you are
 function boom(b) {
   const { cells, wall, bombs: all } = game, c = cells[b.cell];
-  // (a line's fire on half a cell past its last, but for a crate it blew or a bomb it reached: there it stops; a line
-  // stopped at once by a pillar: half a cell toward it)
+  // (a line's fire on half a cell past its last, but for what stopped it there, as the rules stop it: a crate it blew,
+  // a bomb it reached, a pipe; a line stopped at once by a pillar: half a cell toward it)
   const lines = b.lines.map((line, k) => {
     const pts = [b.cell, ...line].map((id) => cells[id].center), end = line.at(-1);
-    if (line.length && (wall[end] || all.some((x) => x.cell === end))) return pts;
+    if (line.length && (wall[end] || cells[end].pent || all.some((x) => x.cell === end))) return pts;
     const last = pts[pts.length - 1], before = line.length ? pts[pts.length - 2] : cells[c.nb[k]].center.clone().lerp(c.center, 2);
     return [...pts, last.clone().lerp(before, -0.45).normalize()];
   });
