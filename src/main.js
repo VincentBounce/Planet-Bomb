@@ -6,7 +6,7 @@ import { button, tabs } from './ui.js';
 import { setMusic, sound } from './sound.js';
 import { NICKNAME, ROOM, join, mine, newRoom, order, rooms, send, show } from './online.js';
 
-const VERSION = '0.1.153';   // (the only source: set by tools/ship.sh at each commit, never by hand)
+const VERSION = '0.1.154';   // (the only source: set by tools/ship.sh at each commit, never by hand)
 const R = 100;                       // the globe's radius
 export const query = new URLSearchParams(location.search);   // (the link as opened: newGame rewrites it; debug.js reads it)
 let F = 2 * Math.max(2, Math.round((Number(query.get('f')) || 12) / 2));   // the icosahedron's faces cut into F × F (even: the pillars need it)
@@ -560,9 +560,12 @@ function fall(dt) {
 // a player's buddy drawn, facing a neighbour of its cell
 export function addBuddy(p) {
   const { cells } = game, g = buddy(p.color, s * BUDDY), nb = cells[cells[p.cell].nb[0]].center;
-  // (shielded: a bluish bubble round it, as an item's, blinking its last seconds)
+  // (shielded: a bluish bubble round it, as an item's, blinking its last seconds; a lune of light, a slice of the sphere
+  // between two meridians, sweeping round it)
   const aura = new THREE.Mesh(new THREE.SphereGeometry(s * BUDDY * 0.62, 32, 20), mat(ITEM_COLOR.shield, { emissive: ITEM_COLOR.shield, emissiveIntensity: 0.3, roughness: 0.1, transparent: true, opacity: 0.3, depthWrite: false }));
   aura.position.y = s * BUDDY * 0.55;
+  aura.userData.lune = new THREE.Mesh(new THREE.SphereGeometry(s * BUDDY * 0.63, 12, 20, 0, 0.7), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.35, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
+  aura.add(aura.userData.lune);
   world.add(g.add(aura));
   buddies.push({ g, aura, face: nb.clone().sub(cells[p.cell].center), gone: 0, stride: 0 });
 }
@@ -890,6 +893,7 @@ function frame() {
     b.warping = p.warp ? (w >= SINK ? 'across' : 'down') : null;
     b.g.visible = !p.warp || w < SINK || w > SINK + TRAVEL;
     b.aura.visible = p.shield > 2 || (p.shield > 0 && Math.floor(t * 8) % 2 === 0);
+    b.aura.userData.lune.rotation.y = t * 5;   // (its sweep: a turn about every 1.3 s)
     // (into the pipe squeezed to its inside's width as it sinks, out of the other as wide again once out)
     let lift = height(p.cell), tall = 1, wide = 1;
     if (p.warp && w < SINK) {
