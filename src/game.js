@@ -8,11 +8,11 @@ export const SINK = 0.3, TRAVEL = 0.8, RISE = 0.3;   // a warp through a pipe: d
 const STEP = 0.2;             // a step's seconds at speed 1
 const CRATES = 0.6;           // the share of free cells under a crate
 const LOOT = 0.3;             // the share of crates hiding an item
-// the items: bonuses (one more bomb, a longer blast, faster; for a while, crates climbed, bombs pushed; a curse cured) and curses
+// the items: bonuses (one more bomb, a longer blast, faster, bombs pushed; for a while, crates climbed; a curse cured) and curses
 // (slower, bombs dropped on their own, blasts of one cell), each as likely
 export const CURSES = ['slow', 'spew', 'short'];
 export const ITEMS = ['bomb', 'fire', 'speed', 'climb', 'punch', 'cure', ...CURSES];
-const LASTS = 12;             // a curse's seconds, or a power's (climb, punch)
+const LASTS = 12;             // a curse's seconds, or climbing's
 const SLIDE = 0.08;           // a pushed bomb's seconds a cell
 const CHAIN = 0.1;            // a bomb's seconds once a blast reaches it
 const TETRA = [[1, 1, 1], [1, -1, -1], [-1, 1, -1], [-1, -1, 1]];   // the spawns: a tetrahedron's corners, far apart
@@ -72,8 +72,8 @@ export function makeGame(f, seed, people) {
     const c = ahead(by, b);
     return c >= 0 && canEnter(c) && !players.some((q) => q.alive && at(q) === c) ? c : -1;
   };
-  // (climb: crates from the ground too; punch: a bomb pushed on, if it can slide)
-  const canStep = (p, c) => canEnter(c) || ((high(p) || p.climb > 0) && wall[c] === 'crate') || (p.punch > 0 && bombAt(c) && !bombAt(c).slide && slideTo(p.cell, c) >= 0);
+  // (climb: crates from the ground too; punch, for good: a bomb pushed on, if it can slide)
+  const canStep = (p, c) => canEnter(c) || ((high(p) || p.climb > 0) && wall[c] === 'crate') || (p.punch && bombAt(c) && !bombAt(c).slide && slideTo(p.cell, c) >= 0);
   // the cell after b on the straight line from a: through the edge facing the one a came in by (a pentagon: none)
   function ahead(a, b) {
     const c = cells[b];
@@ -123,7 +123,8 @@ export function makeGame(f, seed, people) {
     if (it === 'bomb') p.bombs++;
     else if (it === 'fire') p.fire++;
     else if (it === 'speed') p.speed = Math.min(p.speed + 0.25, 2);
-    else if (it === 'climb' || it === 'punch') p[it] = LASTS;   // (its seconds left)
+    else if (it === 'punch') p.punch = true;
+    else if (it === 'climb') p.climb = LASTS;   // (its seconds left)
     else if (it === 'cure') p.curse = null;
     else p.curse = { kind: it, t: LASTS };   // (a curse: it replaces the one before)
   }
@@ -206,7 +207,7 @@ export function makeGame(f, seed, people) {
       const driven = !p.bot && !think;
       if (!p.alive || (driven ? p.warp : warping(p, dt))) continue;
       if (p.curse && (p.curse.t -= dt) <= 0) p.curse = null;
-      for (const power of ['climb', 'punch']) if (p[power] > 0) p[power] = Math.max(0, p[power] - dt);
+      if (p.climb > 0) p.climb = Math.max(0, p.climb - dt);
       if (p.curse?.kind === 'spew') dropBomb(p);   // (whenever it may)
       if (!p.bot && !driven) think(p, dt);
       if (!driven) step(p, dt);
