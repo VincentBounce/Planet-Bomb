@@ -5,7 +5,7 @@ import { CURSES, FLAME, FUSE, ITEMS, RISE, SINK, TRAVEL, makeGame } from './game
 import { button, tabs } from './ui.js';
 import { setMusic, sound } from './sound.js';
 
-const VERSION = '0.1.68';   // (the only source: set by tools/ship.sh at each commit, never by hand)
+const VERSION = '0.1.69';   // (the only source: set by tools/ship.sh at each commit, never by hand)
 const R = 100;                       // the globe's radius
 const query = new URLSearchParams(location.search);
 let F = 2 * Math.max(2, Math.round((Number(query.get('f')) || 12) / 2));   // the icosahedron's faces cut into F × F (even: the pillars need it)
@@ -16,7 +16,7 @@ const PEOPLE = [
   { name: 'Yellow', color: 0xffc94a, bot: true },
 ];
 // the items' bubbles: the bonuses bright, the curses dark red
-const ITEM_COLOR = { bomb: 0x6a5cff, speed: 0x2ad4e8, climb: 0x5cc95a, slow: 0x6a2238, spew: 0x6a2238 };   // (the flames: none)
+const ITEM_COLOR = { bomb: 0x6a5cff, fire: 0xff7a2a, speed: 0x2ad4e8, climb: 0x5cc95a, slow: 0x6a2238, spew: 0x6a2238, short: 0x6a2238 };
 
 // ── renderer, scene, camera, light ───────────────────────────
 const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
@@ -129,7 +129,7 @@ const shadow = (r) => {
 // a buddy, round and cute, facing +z: a body of its color, two eyes, cheeks, a sprout, on two legs (each from its hip,
 // a foot at its end, swung as it walks: userData.legs)
 const LEG = 0.3;   // a leg's length, in steps
-const BUDDY = 1.15;   // a buddy's size, as drawn below at 1: 0.85 step wide, 1.28 high (sprout's tip)
+const BUDDY = 1.3;   // a buddy's size, as drawn below at 1: 0.85 step wide, 1.28 high (sprout's tip)
 function buddy(color, s) {
   const g = new THREE.Group(), top = new THREE.Group(), body = ball(s * 0.34, mat(color), 0, s * 0.38, 0);
   body.scale.set(1, 0.92, 1);
@@ -169,7 +169,7 @@ function pipeMesh(s) {
   g.add(tube(s * 0.37, s * 0.02, s * PIPE, new THREE.MeshBasicMaterial({ color: 0x0d2a12 })), shadow(s * 0.5));
   return g;
 }
-const BALL = 0.52;   // a bomb's radius, in steps (an item's bubble as big)
+const BALL = 0.6;   // a bomb's radius, in steps (an item's bubble as big)
 function bombMesh(s) {
   const g = new THREE.Group(), body = ball(s * BALL, mat(0x262338, { roughness: 0.25, metalness: 0.2 }), 0, s * (BALL + 0.03), 0);
   const fuse = new THREE.Mesh(new THREE.CylinderGeometry(s * 0.05, s * 0.05, s * 0.18), mat(0xb08a5a));
@@ -278,12 +278,12 @@ const TOKEN = {
   spew: (s) => sweep(TOKEN.bomb(s), SICK),
   short: (s) => sweep(flame(s), SICK),
 };
-// an item: its token in a bubble of its colour as big as a bomb, a flame bare (userData.gem: floating and turning)
+// an item: its token in a bubble of its colour as big as a bomb (userData.gem: the two, floating and turning)
 function itemMesh(kind, s) {
   const gem = new THREE.Group(), g = new THREE.Group();
   const token = TOKEN[kind]((s * BALL) / 0.3);   // (the tokens drawn for a bubble of 0.3 step)
-  if (!ITEM_COLOR[kind]) token.scale.set(2.5, 1.5, 2.5);   // (a flame: as wide as a bomb)
-  else gem.add(new THREE.Mesh(new THREE.SphereGeometry(s * BALL, 32, 20), mat(ITEM_COLOR[kind], { emissive: ITEM_COLOR[kind], emissiveIntensity: 0.3, roughness: 0.1, transparent: true, opacity: 0.35, depthWrite: false })));
+  if (kind === 'fire' || kind === 'short') token.scale.set(1.6, 1.2, 1.6);   // (a flame: filling its bubble)
+  gem.add(new THREE.Mesh(new THREE.SphereGeometry(s * BALL, 32, 20), mat(ITEM_COLOR[kind], { emissive: ITEM_COLOR[kind], emissiveIntensity: 0.3, roughness: 0.1, transparent: true, opacity: 0.35, depthWrite: false })));
   gem.add(token);
   g.add(gem, shadow(s * (BALL - 0.02)));
   g.userData.gem = gem;
