@@ -6,7 +6,7 @@ import { button, tabs } from './ui.js';
 import { setMusic, sound } from './sound.js';
 import { NICKNAME, ROOM, join, mine, newRoom, order, rooms, send, show } from './online.js';
 
-const VERSION = '0.1.165';   // (the only source: set by tools/ship.sh at each commit, never by hand)
+const VERSION = '0.1.166';   // (the only source: set by tools/ship.sh at each commit, never by hand)
 const R = 100;                       // the globe's radius
 export const query = new URLSearchParams(location.search);   // (the link as opened: newGame rewrites it; debug.js reads it)
 let F = 2 * Math.max(2, Math.round((Number(query.get('f')) || 12) / 2));   // the icosahedron's faces cut into F × F (even: the pillars need it)
@@ -652,6 +652,7 @@ addEventListener('keydown', (e) => {
   if (KEYS[e.code]) held.add(e.code);
   else if (e.code === 'Space') game.dropBomb(game.players[seat]);
   else if (e.code === 'KeyR') another();
+  else if (e.code === 'Minus' || e.code === 'Equal') zoomBy(e.code === 'Minus' ? 0.25 : -0.25);
   else return;
   e.preventDefault();
 });
@@ -703,7 +704,9 @@ renderer.domElement.addEventListener('pointerleave', () => { unhover(); hover.us
 renderer.domElement.addEventListener('contextmenu', (e) => e.preventDefault());
 renderer.domElement.addEventListener('dblclick', (e) => { if (under(e) < 0) view.zoom = 1; });   // (off the planet: the zoom back as it starts)
 addEventListener('blur', () => held.clear());
-addEventListener('wheel', (e) => { view.zoom = THREE.MathUtils.clamp(view.zoom * Math.exp(e.deltaY * 0.001), 0.25, 1 / 0.3); }, { passive: true });   // (×4 in, ×0.3 out)
+// the zoom by a step k (out: more than 0), ×4 in to ×0.3 out: the wheel, the keys - and =
+const zoomBy = (k) => { view.zoom = THREE.MathUtils.clamp(view.zoom * Math.exp(k), 0.25, 1 / 0.3); };
+addEventListener('wheel', (e) => zoomBy(e.deltaY * 0.001), { passive: true });
 
 // you: the keys held give a way on screen. Between two cells, as on a 2D grid: on along the step when the way leads
 // ahead, back when behind, else on to the nearer end; no key, you stop there. On a cell: you keep to the great circle the
