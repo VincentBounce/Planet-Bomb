@@ -5,7 +5,7 @@ import { CURSES, FLAME, FUSE, ITEMS, RISE, SINK, TRAVEL, makeGame } from './game
 import { button, tabs } from './ui.js';
 import { setMusic, sound } from './sound.js';
 
-const VERSION = '0.1.80';   // (the only source: set by tools/ship.sh at each commit, never by hand)
+const VERSION = '0.1.81';   // (the only source: set by tools/ship.sh at each commit, never by hand)
 const R = 100;                       // the globe's radius
 const query = new URLSearchParams(location.search);
 let F = 2 * Math.max(2, Math.round((Number(query.get('f')) || 12) / 2));   // the icosahedron's faces cut into F × F (even: the pillars need it)
@@ -158,7 +158,7 @@ function buddy(color, s) {
   return g;
 }
 // a pipe, on a pentagon: a green tube, its wider rim, its dark mouth at PIPE steps high (a buddy stands on it)
-const PIPE = 0.65, LID = 0.62;   // (LID: a crate's top, in steps)
+const PIPE = 0.65, LID = 0.62, WALL = 0.85;   // (LID: a crate's top, WALL: a pillar's, in steps)
 function pipeMesh(s) {
   const g = new THREE.Group(), green = mat(0x34b04a, { roughness: 0.35 }), tube = (r, h, y, m) => {
     const t = new THREE.Mesh(new THREE.CylinderGeometry(r, r, h, 28), m);
@@ -517,8 +517,8 @@ function newGame(seed) {
     const tint = 0.03 * ((c.id * 7919) % 5);
     prism(ground, c, R - s, R, new THREE.Color(0x8fd16a).offsetHSL(0, 0, tint));
     if (wall[c.id] !== 'pillar') continue;
-    prism(pillars, c, R, R + s * 0.85, 0xffffff);
-    rimmed(caps, c, R + s * 0.85, 0x4b505e, 0xc9d0de);   // (a stone cap)
+    prism(pillars, c, R, R + s * WALL, 0xffffff);
+    rimmed(caps, c, R + s * WALL, 0x4b505e, 0xc9d0de);   // (a stone cap)
   }
   world.add(meshOf(ground, SOLID), meshOf(pillars, BRICK), meshOf(caps, SOLID));
   for (const c of cells) if (c.pent) { const m = pipeMesh(s); world.add(m); stand(m, c.center, c.corners[0]); }
@@ -540,6 +540,7 @@ function newGame(seed) {
   // the camera's forward, a tangent at your place: along one of your cell's lines, to a free cell
   const mine = cells[game.players[0].cell], to = mine.nb.find((n) => !wall[n]);
   view = { fwd: cells[to].center.clone().sub(mine.center).normalize(), line: null, zoom: 1, shake: 0, goal: -1 };
+  hover.visible = false; hover.userData.cell = -1;   // (another board: the hovered cell found anew)
   // (?items: one of each item laid round you on the free cells nearest, to look at them)
   if (query.has('items')) {
     const near = cells.filter((c) => !wall[c.id] && !c.pent && c !== mine).sort((a, b) => b.center.dot(mine.center) - a.center.dot(mine.center));
@@ -562,14 +563,33 @@ addEventListener('keyup', (e) => held.delete(e.code));
 // the mouse: a click on a cell, you walk there by the shortest way (if there is one; a key takes over); a right click
 // drops a bomb
 const pointer = new THREE.Raycaster(), hit = new THREE.Vector3();
+// the cell under the mouse, -1 off the planet
+function under(e) {
+  pointer.setFromCamera(new THREE.Vector2((e.clientX / innerWidth) * 2 - 1, 1 - (e.clientY / innerHeight) * 2), camera);
+  if (!pointer.ray.intersectSphere(new THREE.Sphere(new THREE.Vector3(), R), hit)) return -1;
+  hit.normalize();
+  return game.cells.reduce((a, b) => (b.center.dot(hit) > a.center.dot(hit) ? b : a)).id;
+}
 renderer.domElement.addEventListener('pointerdown', (e) => {
   if (e.button === 2) return game.dropBomb(game.players[0]);
-  if (e.button) return;
-  pointer.setFromCamera(new THREE.Vector2((e.clientX / innerWidth) * 2 - 1, 1 - (e.clientY / innerHeight) * 2), camera);
-  if (!pointer.ray.intersectSphere(new THREE.Sphere(new THREE.Vector3(), R), hit)) return;
-  hit.normalize();
-  view.goal = game.cells.reduce((a, b) => (b.center.dot(hit) > a.center.dot(hit) ? b : a)).id;   // (the cell under it)
+  if (!e.button && under(e) >= 0) view.goal = under(e);
 });
+// the cell hovered: a glowing rim round its top, white if you can get there, red if not (found again when the mouse
+// moves to another cell)
+const hover = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.9, depthWrite: false }));
+hover.renderOrder = 4;
+scene.add(hover);
+renderer.domElement.addEventListener('pointermove', (e) => {
+  const c = under(e);
+  hover.visible = c >= 0;
+  if (c < 0 || c === hover.userData.cell) return;
+  hover.userData.cell = c;
+  const { cells, wall } = game, cell = cells[c], top = cell.pent ? PIPE : wall[c] === 'pillar' ? WALL : wall[c] === 'crate' ? LID : 0, out = bag();
+  band(out, cell, R + s * (top + 0.02), 1, 0.82, game.wayTo(game.players[0], c) >= 0 ? 0xffffff : 0xff3b3b);
+  hover.geometry.dispose();
+  hover.geometry = meshOf(out, hover.material).geometry;
+});
+renderer.domElement.addEventListener('pointerleave', () => { hover.visible = false; });
 renderer.domElement.addEventListener('contextmenu', (e) => e.preventDefault());
 addEventListener('blur', () => held.clear());
 addEventListener('wheel', (e) => { view.zoom = THREE.MathUtils.clamp(view.zoom * Math.exp(e.deltaY * 0.001), 0.25, 1.5); }, { passive: true });
