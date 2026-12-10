@@ -6,7 +6,7 @@ import { tangentFrame } from './hexsphere.js';
 import { button, tabs } from './ui.js';
 import { setMusic, sound } from './sound.js';
 
-const VERSION = '0.1.37';   // (the only source: set by tools/ship.sh at each commit, never by hand)
+const VERSION = '0.1.38';   // (the only source: set by tools/ship.sh at each commit, never by hand)
 const R = 100;                       // the globe's radius
 const query = new URLSearchParams(location.search);
 let F = 2 * Math.max(2, Math.round((Number(query.get('f')) || 12) / 2));   // the icosahedron's faces cut into F × F (even: the pillars need it)
@@ -47,6 +47,22 @@ function prism(out, cell, r0, r1, color, shrink = 1) {
     put(v, r1, side, [0, 1]); put(v, r0, side, [0, 0]); put(w, r1, side, [1, 1]);
     put(w, r1, side, [1, 1]); put(v, r0, side, [0, 0]); put(w, r0, side, [1, 0]);
   });
+}
+// a band on a cell's top at radius r, following its edges: from `from` to `to` of the way out from its center (1: its
+// rim), pushed into out (bag(); no texture)
+function band(out, cell, r, from, to, color) {
+  const k = cell.center, c = new THREE.Color(color), at = (v, f) => k.clone().lerp(v, f).normalize().multiplyScalar(r);
+  const put = (v) => { out.pos.push(v.x, v.y, v.z); out.col.push(c.r, c.g, c.b); out.uv.push(0, 0); };
+  cell.corners.forEach((v, i) => {
+    const w = cell.corners[(i + 1) % cell.corners.length];
+    const [ai, ao, bo, bi] = [at(v, to), at(v, from), at(w, from), at(w, to)];
+    [ai, ao, bo, ai, bo, bi].forEach(put);
+  });
+}
+// a wall's or a crate's top marked round its edges: a dark line at the rim, a lighter frame inside it
+function rimmed(out, cell, r, line, inside) {
+  band(out, cell, r + 0.02, 1, 0.94, line);
+  band(out, cell, r + 0.02, 0.94, 0.8, inside);
 }
 function meshOf(out, material) {
   const g = new THREE.BufferGeometry();
@@ -318,20 +334,24 @@ function newGame(seed) {
   s = R * cells[0].center.distanceTo(cells[cells[0].nb[0]].center);   // a step, center to center
   world = new THREE.Group();
   scene.add(world);
-  const ground = bag(), pillars = bag();
+  const ground = bag(), pillars = bag(), caps = bag();
   for (const c of cells) {
     const tint = 0.03 * ((c.id * 7919) % 5);
     prism(ground, c, R - s, R, new THREE.Color(0x8fd16a).offsetHSL(0, 0, tint));
-    if (wall[c.id] === 'pillar') prism(pillars, c, R, R + s * 0.85, 0xffffff);
+    if (wall[c.id] !== 'pillar') continue;
+    prism(pillars, c, R, R + s * 0.85, 0xffffff);
+    rimmed(caps, c, R + s * 0.85, 0x4b505e, 0xc9d0de);   // (a stone cap)
   }
-  world.add(meshOf(ground, SOLID), meshOf(pillars, BRICK));
+  world.add(meshOf(ground, SOLID), meshOf(pillars, BRICK), meshOf(caps, SOLID));
   for (const c of cells) if (c.pent) { const m = pipeMesh(s); world.add(m); stand(m, c.center, c.corners[0]); }
   crates = new Map();
   for (const c of cells) {
     if (wall[c.id] !== 'crate') continue;
     const out = bag();
     prism(out, c, R, R + s * 0.62, 0xffffff);
-    crates.set(c.id, meshOf(out, CRATE));
+    const cap = bag();
+    rimmed(cap, c, R + s * 0.62, 0x5a3a1c, 0x8a5a2b);   // (a crate's darker rim)
+    crates.set(c.id, meshOf(out, CRATE).add(meshOf(cap, SOLID)));
     world.add(crates.get(c.id));
   }
   items = new Map(); bombs = new Map(); emitters.clear(); chips.length = scorches.length = fire.list.length = smoke.list.length = 0;
