@@ -44,6 +44,7 @@ else:
               "await import(URL.createObjectURL(new Blob([code], { type: 'text/javascript' })));\n"
               '</script>\n')
 html = re.sub(r'[ \t]*<script type="module" src="src/main\.js"></script>\n?', lambda _: loader, html)
+html = re.sub(r'[ \t]*<script type="module" src="src/debug\.js"></script>\n?', '', html)   # (the developer's tools: left out)
 os.makedirs(os.path.dirname(os.path.abspath(out)), exist_ok=True)
 open(out, 'w', encoding='utf-8').write(html)
 print(out)

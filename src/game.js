@@ -219,7 +219,7 @@ export function makeGame(f, seed, people) {
       else if (p.to >= 0 && p.t <= 0) { p.to = -1; p.t = 0; }
       pickUp(p);
       if (flames.has(at(p))) { p.alive = false; continue; }
-      if (p.bot && p.to < 0) botThink(p, dt);
+      if (p.bot && p.to < 0 && !p.idle) botThink(p, dt);   // (idle: a dummy, standing still)
     }
   }
 
@@ -227,5 +227,11 @@ export function makeGame(f, seed, people) {
   // (else it would warp on the way): itself there, -1 when there is none
   const wayTo = (p, goal) => firstStep(p.cell, (c) => c === goal, (c) => canStep(p, c) && (!cells[c].pent || c === goal));
 
-  return { cells, wall, item, bombs, flames, blasts, players, at, ahead, canStep, move, dropBomb, wayTo, update };
+  // a walker added on the cell c, after the game's start (debug.js's dummy)
+  function addPlayer(p, c) {
+    players.push({ bombs: 1, fire: 2, speed: 1, ...p, id: players.length, cell: c, to: -1, t: 0, alive: true, wait: 0 });
+    return players.at(-1);
+  }
+
+  return { cells, wall, item, bombs, flames, blasts, players, at, ahead, canStep, move, dropBomb, wayTo, addPlayer, update };
 }

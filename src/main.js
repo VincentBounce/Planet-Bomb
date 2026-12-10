@@ -5,7 +5,7 @@ import { CURSES, FLAME, FUSE, ITEMS, RISE, SINK, TRAVEL, makeGame } from './game
 import { button, tabs } from './ui.js';
 import { setMusic, sound } from './sound.js';
 
-const VERSION = '0.1.118';   // (the only source: set by tools/ship.sh at each commit, never by hand)
+const VERSION = '0.1.119';   // (the only source: set by tools/ship.sh at each commit, never by hand)
 const R = 100;                       // the globe's radius
 const query = new URLSearchParams(location.search);
 let F = 2 * Math.max(2, Math.round((Number(query.get('f')) || 12) / 2));   // the icosahedron's faces cut into F × F (even: the pillars need it)
@@ -533,8 +533,22 @@ function fall(dt) {
   }
 }
 
+// a player's buddy drawn, facing a neighbour of its cell
+export function addBuddy(p) {
+  const { cells } = game, g = buddy(p.color, s * BUDDY), nb = cells[cells[p.cell].nb[0]].center;
+  world.add(g);
+  buddies.push({ g, face: nb.clone().sub(cells[p.cell].center), gone: 0, stride: 0 });
+}
+// one of each item laid round you, on the free cells nearest (&items, debug.js)
+export function layItems() {
+  const { cells, wall } = game, mine = cells[game.players[0].cell];
+  const near = cells.filter((c) => !wall[c.id] && !c.pent && c !== mine).sort((a, b) => b.center.dot(mine.center) - a.center.dot(mine.center));
+  ITEMS.forEach((kind, i) => { game.item[near[i].id] = kind; });
+}
+
 // ── a game ───────────────────────────────────────────────────
-let game, world, s, crates, items, bombs, buddies, view, solids, pipes;   // (solids: the ground, the walls, the pipes, for the mouse)
+export let game;   // (debug.js reads it)
+let world, s, crates, items, bombs, buddies, view, solids, pipes;   // (solids: the ground, the walls, the pipes, for the mouse)
 function newGame(seed) {
   history.replaceState(null, '', `?f=${F}&seed=${seed}${query.has('items') ? '&items' : ''}`);
   if (world) scene.remove(world);
@@ -565,20 +579,14 @@ function newGame(seed) {
     world.add(crates.get(c.id));
   }
   items = new Map(); bombs = new Map(); emitters.clear(); chips.length = scorches.length = fire.list.length = smoke.list.length = 0;
-  buddies = game.players.map((p) => {
-    const g = buddy(p.color, s * BUDDY), nb = cells[cells[p.cell].nb[0]].center;
-    world.add(g);
-    return { g, face: nb.clone().sub(cells[p.cell].center), gone: 0, stride: 0 };
-  });
+  buddies = [];
+  game.players.forEach(addBuddy);
   // the camera's forward, a tangent at your place: along one of your cell's lines, to a free cell
   const mine = cells[game.players[0].cell], to = mine.nb.find((n) => !wall[n]);
   view = { fwd: cells[to].center.clone().sub(mine.center).normalize(), line: null, zoom: 1, shake: 0, goal: -1 };
   hover.visible = false; hover.userData.cell = -1;   // (another board: the hovered cell found anew)
   // (?items: one of each item laid round you on the free cells nearest, to look at them)
-  if (query.has('items')) {
-    const near = cells.filter((c) => !wall[c.id] && !c.pent && c !== mine).sort((a, b) => b.center.dot(mine.center) - a.center.dot(mine.center));
-    ITEMS.forEach((kind, i) => { game.item[near[i].id] = kind; });
-  }
+  if (query.has('items')) layItems();
   banner.hidden = true;
 }
 
