@@ -5,7 +5,7 @@ import { CURSES, FLAME, FUSE, ITEMS, RISE, SINK, TRAVEL, makeGame } from './game
 import { button, tabs } from './ui.js';
 import { setMusic, sound } from './sound.js';
 
-const VERSION = '0.1.103';   // (the only source: set by tools/ship.sh at each commit, never by hand)
+const VERSION = '0.1.104';   // (the only source: set by tools/ship.sh at each commit, never by hand)
 const R = 100;                       // the globe's radius
 const query = new URLSearchParams(location.search);
 let F = 2 * Math.max(2, Math.round((Number(query.get('f')) || 12) / 2));   // the icosahedron's faces cut into F × F (even: the pillars need it)
@@ -352,9 +352,10 @@ function itemMesh(kind, s) {
   token.scale.set(...(GROWN[kind] ?? [1, 1, 1]));   // (some grown to fill their bubble)
   const bubble = new THREE.Mesh(new THREE.SphereGeometry(s * BALL, 32, 20), mat(ITEM_COLOR[kind], { emissive: ITEM_COLOR[kind], emissiveIntensity: 0.3, roughness: 0.1, transparent: true, opacity: 0.35, depthWrite: false }));
   gem.add(bubble, token);
-  // (a curse's bubble bristling with dark thorns, spread evenly over it: a sunflower's spiral)
+  // (a curse's bubble bristling with thorns spread evenly over it, a sunflower's spiral; of its colour and see-through
+  // as it is, a little less: blended with it, those behind seen through it, dimmer still)
   if (CURSES.includes(kind)) {
-    const thorn = mat(0x3a0d18, { roughness: 0.5 });
+    const thorn = mat(ITEM_COLOR[kind], { emissive: ITEM_COLOR[kind], emissiveIntensity: 0.3, roughness: 0.1, transparent: true, opacity: 0.55, depthWrite: false });
     for (let k = 0; k < 14; k++) {
       const y = 1 - (2 * (k + 0.5)) / 14, r = Math.sqrt(1 - y * y), q = k * 2.39996, out = new THREE.Vector3(r * Math.cos(q), y, r * Math.sin(q));
       const spike = new THREE.Mesh(new THREE.ConeGeometry(s * 0.05, s * 0.16, 8), thorn);
