@@ -5,7 +5,7 @@ import { CURSES, FLAME, FUSE, ITEMS, RISE, SINK, TRAVEL, makeGame } from './game
 import { button, tabs } from './ui.js';
 import { setMusic, sound } from './sound.js';
 
-const VERSION = '0.1.72';   // (the only source: set by tools/ship.sh at each commit, never by hand)
+const VERSION = '0.1.73';   // (the only source: set by tools/ship.sh at each commit, never by hand)
 const R = 100;                       // the globe's radius
 const query = new URLSearchParams(location.search);
 let F = 2 * Math.max(2, Math.round((Number(query.get('f')) || 12) / 2));   // the icosahedron's faces cut into F × F (even: the pillars need it)
@@ -170,12 +170,13 @@ function pipeMesh(s) {
   return g;
 }
 const BALL = 0.6;   // a bomb's radius, in steps (an item's bubble as big)
+// a bomb: the bomb token's drawing grown to BALL, standing on the ground, a spark at its fuse's end
 function bombMesh(s) {
-  const g = new THREE.Group(), body = ball(s * BALL, mat(0x262338, { roughness: 0.25, metalness: 0.2 }), 0, s * (BALL + 0.03), 0);
-  const fuse = new THREE.Mesh(new THREE.CylinderGeometry(s * 0.05, s * 0.05, s * 0.18), mat(0xb08a5a));
-  fuse.position.y = s * (2 * BALL + 0.1);
-  const spark = ball(s * 0.09, new THREE.MeshBasicMaterial({ color: 0xffd23a }), 0, s * (2 * BALL + 0.21), 0);
-  g.add(body, fuse, spark, shadow(s * (BALL - 0.02)));
+  const g = new THREE.Group(), body = TOKEN.bomb((s * BALL) / 0.15);
+  body.position.y = s * (BALL + 0.03);
+  const spark = ball(s * 0.09, new THREE.MeshBasicMaterial({ color: 0xffd23a }));
+  spark.position.copy(body.userData.tip).add(body.position);
+  g.add(body, spark, shadow(s * (BALL - 0.02)));
   g.userData.spark = spark;
   return g;
 }
@@ -242,12 +243,15 @@ function rod(s, a, b, r, material) {
 // a flame 🔥 (a longer blast), a sneaker 👟 (faster), a ladder 🪜 (crates climbed); the curses: a snail 🐌 (slower), the
 // bomb sick 💩 (bombs dropped on their own), the flame sick 🤏 (blasts of one cell)
 const TOKEN = {
-  // (a dark ball, a short collar on its top, the fuse out of it, bending over to the side)
+  // (a dark ball 0.15 high round its middle, a short collar on its top, the fuse out of it, bending over to the side;
+  // userData.tip: the fuse's end, where a bomb's spark burns)
   bomb(s) {
     const g = new THREE.Group(), dark = mat(0x262338, { roughness: 0.25, metalness: 0.2 }), collar = new THREE.Mesh(new THREE.CylinderGeometry(s * 0.055, s * 0.055, s * 0.05, 16), dark);
-    collar.position.y = s * 0.13;
-    const bend = new THREE.QuadraticBezierCurve3(...[[0, 0.15, 0], [0, 0.24, 0], [0.09, 0.25, 0]].map(([x, y, z]) => new THREE.Vector3(x, y, z).multiplyScalar(s)));
-    return g.add(ball(s * 0.15, dark, 0, -s * 0.03, 0), collar, new THREE.Mesh(new THREE.TubeGeometry(bend, 12, s * 0.018, 8), mat(0xb08a5a)));
+    collar.position.y = s * 0.16;
+    const bend = new THREE.QuadraticBezierCurve3(...[[0, 0.18, 0], [0, 0.27, 0], [0.09, 0.28, 0]].map(([x, y, z]) => new THREE.Vector3(x, y, z).multiplyScalar(s)));
+    g.add(ball(s * 0.15, dark), collar, new THREE.Mesh(new THREE.TubeGeometry(bend, 12, s * 0.018, 8), mat(0xb08a5a)));
+    g.userData.tip = bend.v2;
+    return g;
   },
   fire: flame,
   // (a white sole, a blue upper and toe, white laces, three speed lines behind)
