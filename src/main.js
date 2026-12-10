@@ -5,7 +5,7 @@ import { CURSES, FLAME, FUSE, ITEMS, RISE, SINK, TRAVEL, makeGame } from './game
 import { button, tabs } from './ui.js';
 import { setMusic, sound } from './sound.js';
 
-const VERSION = '0.1.110';   // (the only source: set by tools/ship.sh at each commit, never by hand)
+const VERSION = '0.1.111';   // (the only source: set by tools/ship.sh at each commit, never by hand)
 const R = 100;                       // the globe's radius
 const query = new URLSearchParams(location.search);
 let F = 2 * Math.max(2, Math.round((Number(query.get('f')) || 12) / 2));   // the icosahedron's faces cut into F × F (even: the pillars need it)
@@ -16,7 +16,7 @@ const PEOPLE = [
   { name: 'Yellow', color: 0xffc94a, bot: true },
 ];
 // the items' bubbles: the bonuses bright, the curses dark red
-const VOMIT = 0x8aa41e;   // (a curse's bubble, glitching)
+const VOMIT = 0x8aa41e, CURSED = 0.5;   // (a curse's bubble glitching; its opacity, more than a bonus's)
 const ITEM_COLOR = { bomb: 0x6a5cff, fire: 0xff7a2a, speed: 0x2ad4e8, climb: 0x5cc95a, punch: 0xff6b6b, slow: 0x6a2238, spew: 0x6a2238, short: 0x6a2238 };
 
 // ── renderer, scene, camera, light ───────────────────────────
@@ -336,7 +336,7 @@ function itemMesh(kind, s) {
   const gem = new THREE.Group(), g = new THREE.Group();
   const token = TOKEN[kind]((s * BALL) / 0.3);   // (the tokens drawn for a bubble of 0.3 step)
   token.scale.set(...(GROWN[kind] ?? [1, 1, 1]));   // (some grown to fill their bubble)
-  const bubble = new THREE.Mesh(new THREE.SphereGeometry(s * BALL, 32, 20), mat(ITEM_COLOR[kind], { emissive: ITEM_COLOR[kind], emissiveIntensity: 0.3, roughness: 0.1, transparent: true, opacity: 0.35, depthWrite: false }));
+  const bubble = new THREE.Mesh(new THREE.SphereGeometry(s * BALL, 32, 20), mat(ITEM_COLOR[kind], { emissive: ITEM_COLOR[kind], emissiveIntensity: 0.3, roughness: 0.1, transparent: true, opacity: CURSES.includes(kind) ? CURSED : 0.35, depthWrite: false }));
   gem.add(bubble, token);
   g.add(gem, shadow(s * (BALL - 0.02)));
   g.userData = { gem, token, bubble, kind };
@@ -726,7 +726,7 @@ function frame() {
       if (m.userData.next < -0.04 - Math.random() * 0.1) m.userData.next = 0.4 + Math.random() * 2;
       bubble.material.color.set(on ? VOMIT : ITEM_COLOR[kind]);
       bubble.material.emissive.set(on ? VOMIT : ITEM_COLOR[kind]);
-      bubble.material.opacity = on ? 0.75 : 0.35;
+      bubble.material.opacity = on ? 0.75 : CURSED;
       m.userData.gem.position.x = on ? (Math.random() - 0.5) * s * 0.25 : 0;
     }
     // (a bonus flame twinkling: its body to its tongues' orange and back, its tongues the other way)
