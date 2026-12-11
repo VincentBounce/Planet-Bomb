@@ -4,6 +4,7 @@
 // put backs, Copy.
 import * as THREE from 'three';
 import { addBuddy, aheads, buddies, drawBoard, game, layItems, newGame, query, s, seat, view, wick } from './main.js';
+import { ROUND } from './game.js';
 import { ROOM, net, send, timing } from './online.js';
 import { button, tabs } from './ui.js';
 
@@ -22,6 +23,8 @@ button(row, 'Items', 'One of each item round you, and a dummy standing still bes
   const spot = free.reduce((a, b) => (b.center.dot(mine.center) > a.center.dot(mine.center) ? b : a));
   addBuddy(game.addPlayer({ name: 'Dummy', color: 0xb8b8c8, bot: true, idle: true }, spot.id));
 });
+// solo: the round's end at once, the planet's fuse burnt down to its last 3 s (online: the room's time, untouched)
+if (!ROOM) button(row, 'End', 'The planet’s fuse burnt down to its last 3 s, then the planet blown off', () => { game.time = Math.max(game.time, ROUND - 3); });
 // solo: a new board bared, to walk every way, you alone on it, no item nor bomb: Empty, no wall nor pipe; Walls only,
 // the pillars; Walls + Pipes, the pillars and the pipes; Half crates, those and the crates on your half of the planet
 // (none on: a board as played, after New game)
