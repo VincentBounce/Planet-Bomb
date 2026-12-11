@@ -73,11 +73,15 @@ export function makeGame(f, seed, people) {
     }
     return seen;
   }
-  // the spawns: as many points spread evenly on the sphere as people (a Fibonacci spiral's round ZERO, from it to its
-  // far side: the first person's at ZERO), each the free cell nearest
+  // the spawns: as many points spread evenly on the sphere as people (a Fibonacci spiral's round ZERO, half a step in
+  // from its ends: evenly), all turned so that the first person's is at ZERO; each the free cell nearest
+  const spiral = (i) => {
+    const h = 1 - (2 * i + 1) / people.length, r = Math.sqrt(1 - h * h);
+    return ZERO.clone().multiplyScalar(h).addScaledVector(NORTH, Math.cos(i * GOLDEN) * r).addScaledVector(EAST, Math.sin(i * GOLDEN) * r);
+  };
+  const onZero = new THREE.Quaternion().setFromUnitVectors(spiral(0), ZERO);
   const spawns = people.map((_, i) => {
-    const h = 1 - (2 * i) / Math.max(1, people.length - 1), r = Math.sqrt(1 - h * h);
-    const at = ZERO.clone().multiplyScalar(h).addScaledVector(NORTH, Math.cos(i * GOLDEN) * r).addScaledVector(EAST, Math.sin(i * GOLDEN) * r);
+    const at = spiral(i).applyQuaternion(onZero);
     return cells.filter((c) => !wall[c.id] && !c.pent).reduce((a, b) => (b.center.dot(at) > a.center.dot(at) ? b : a)).id;
   });
   const room = new Set(spawns.flatMap((s) => [...within(s, 2)]));
