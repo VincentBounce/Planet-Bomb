@@ -6,7 +6,7 @@ import { button, tabs } from './ui.js';
 import { setMusic, sound } from './sound.js';
 import { NICKNAME, ROOM, join, mine, newRoom, order, room, rooms, send, show } from './online.js';
 
-const VERSION = '0.1.216';   // (the only source: set by tools/ship.sh at each commit, never by hand)
+const VERSION = '0.1.217';   // (the only source: set by tools/ship.sh at each commit, never by hand)
 const R = 100;                       // the globe's radius
 export const query = new URLSearchParams(location.search);   // (the link as opened: newGame rewrites it; debug.js reads it)
 let F = 2 * Math.max(2, Math.round((Number(query.get('f')) || 12) / 2));   // the icosahedron's faces cut into F × F (even: the pillars need it)
@@ -959,7 +959,7 @@ const SKY = [
 ];
 const mixed = [new THREE.Color(), new THREE.Color(), new THREE.Color()];
 let skyCss = '';   // (set again only as it changes)
-const stars = new THREE.Points(new THREE.BufferGeometry().setFromPoints(Array.from({ length: 700 }, () => new THREE.Vector3().randomDirection().multiplyScalar(R * 4))),   // (round the camera, at the far end of its view: at the sky's infinity)
+const stars = new THREE.Points(new THREE.BufferGeometry().setFromPoints(Array.from({ length: 1050 }, () => new THREE.Vector3().randomDirection().multiplyScalar(R * 4))),   // (round the camera, at the far end of its view: at the sky's infinity)
   new THREE.PointsMaterial({ color: 0xffffff, size: 2, sizeAttenuation: false, transparent: true, opacity: 0, depthWrite: false }));
 scene.add(stars);
 function night(over) {
