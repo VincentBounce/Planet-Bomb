@@ -6,7 +6,7 @@ import { button, tabs } from './ui.js';
 import { setMusic, sound } from './sound.js';
 import { NICKNAME, ROOM, join, mine, newRoom, order, room, rooms, send, show } from './online.js';
 
-const VERSION = '0.1.218';   // (the only source: set by tools/ship.sh at each commit, never by hand)
+const VERSION = '0.1.219';   // (the only source: set by tools/ship.sh at each commit, never by hand)
 const R = 100;                       // the globe's radius
 export const query = new URLSearchParams(location.search);   // (the link as opened: newGame rewrites it; debug.js reads it)
 let F = 2 * Math.max(2, Math.round((Number(query.get('f')) || 12) / 2));   // the icosahedron's faces cut into F × F (even: the pillars need it)
@@ -197,12 +197,19 @@ const BALL = 0.6;   // a bomb's radius, in steps (an item's bubble as big)
 // core, an orange glow, sparks shooting out (redrawn as it burns: burn)
 const FUSE_BITS = 12;   // (the fuse's tube in so many pieces: it shortens by them)
 function bombMesh(s) {
-  const g = new THREE.Group(), body = TOKEN.bomb((s * BALL) / 0.15), spark = new THREE.Group();
+  const g = new THREE.Group(), body = TOKEN.bomb((s * BALL) / 0.15), { spark, rays } = sparkOf(s);
   body.position.y = s * (BALL + 0.03);
   // (its ball, collar and fuse see-through when needed: see-through while someone stands on its cell)
   const solid = [...new Set(body.children.map((m) => m.material))];
   for (const m of solid) m.transparent = true;
-  const glowing = new THREE.Sprite(new THREE.SpriteMaterial({ map: BLOB, color: 0xff9a2a, blending: THREE.AdditiveBlending, depthWrite: false }));
+  body.add(spark);
+  g.add(body, shadow(s * (BALL - 0.02)));
+  g.userData = { ...body.userData, spark, rays, solid, bits: FUSE_BITS };
+  return g;
+}
+// a fuse's spark, of a bomb's size at s: a white-hot core, an orange glow, rays shot out (burn)
+function sparkOf(s) {
+  const spark = new THREE.Group(), glowing = new THREE.Sprite(new THREE.SpriteMaterial({ map: BLOB, color: 0xff9a2a, blending: THREE.AdditiveBlending, depthWrite: false }));
   glowing.scale.setScalar(s * 0.7);
   const rays = Array.from({ length: 7 }, () => {
     const ray = new THREE.Mesh(new THREE.CylinderGeometry(s * 0.008, s * 0.012, s * 0.25).translate(0, s * 0.125, 0), new THREE.MeshBasicMaterial({ color: 0xffe27a }));
@@ -210,17 +217,28 @@ function bombMesh(s) {
     return ray;
   });
   spark.add(ball(s * 0.06, new THREE.MeshBasicMaterial({ color: 0xfffbe0 })), glowing);
-  body.add(spark);
-  g.add(body, shadow(s * (BALL - 0.02)));
-  g.userData = { ...body.userData, spark, rays, solid };
+  return { spark, rays };
+}
+// the planet's own fuse, a bomb's as the planet is one: rooted on the pillar at midnight (the one nearest −SUN), a rope
+// curving up over the night side and hanging back a little, its spark burning down it the round's time long (ROUND),
+// a light round it lighting the night
+const ROUND = 180;   // (s)
+function planetFuse() {
+  const { cells, wall } = game, root = cells.filter((c) => wall[c.id] === 'pillar').reduce((a, b) => (b.center.dot(SUN) < a.center.dot(SUN) ? b : a)).center;
+  const side = POLE.clone().cross(root).normalize(), at = (h, k) => root.clone().multiplyScalar(R + s * h).addScaledVector(side, s * k);
+  const bend = new THREE.CubicBezierCurve3(at(WALL, 0), at(5, 0), at(8, 3), at(6, 7));   // (in steps: up, over, hanging back)
+  const fuse = new THREE.Mesh(new THREE.TubeGeometry(bend, 96, s * 0.15, 8), mat(0xb08a5a)), { spark, rays } = sparkOf(s * 3);
+  spark.add(new THREE.PointLight(0xffa040, 2.5, s * 30, 0));
+  const g = new THREE.Group().add(fuse, spark);
+  g.userData = { bend, fuse, spark, rays, bits: 96, lit: clock.elapsedTime };   // (lit: when its spark began)
   return g;
 }
 // a bomb's fuse burnt down to its share left (1 dropped, 0 blowing): the spark at its end, sputtering, its rays shot
 // out anew each frame
 function burn(m, left) {
-  const { bend, fuse, spark, rays } = m.userData, bits = Math.max(1, Math.ceil(FUSE_BITS * left));
+  const { bend, fuse, spark, rays, bits: all } = m.userData, bits = Math.max(1, Math.ceil(all * left));
   fuse.geometry.setDrawRange(0, bits * 8 * 6);   // (a piece: its 8 sides, 2 triangles each)
-  spark.position.copy(bend.getPoint(bits / FUSE_BITS));
+  spark.position.copy(bend.getPoint(bits / all));
   spark.scale.setScalar(0.7 + Math.random() * 0.6);
   for (const ray of rays) { ray.quaternion.random(); ray.scale.y = 0.3 + Math.random(); }
 }
@@ -597,7 +615,7 @@ let showcase = query.has('items');   // (&items: one of each item round you, the
 export let seat = 0;   // (yours among the players: online, the room's seat you took; debug.js reads it)
 export let view;      // (the camera's way, the cell clicked: debug.js's autoplay clicks)
 export let s, buddies;   // (a step's length, the walkers drawn: debug.js's marks)
-let world, crates, items, bombs, solids, pipes;   // (solids: the ground, the walls, the pipes, for the mouse)
+let world, crates, items, bombs, solids, pipes, wick;   // (solids: the ground, the walls, the pipes, for the mouse; wick: the planet's fuse)
 // a game from its seed; online, the room's people and its walls and items as they are (a game going on)
 export function newGame(seed, people = peopleOf(F), board) {   // (debug.js: a board bared)
   history.replaceState(null, '', ROOM ? `?room=${ROOM}&f=${F}${room.watching ? '&watch' : ''}` : `?f=${F}&seed=${seed}${showcase ? '&items' : ''}`);
@@ -651,6 +669,7 @@ export function drawBoard() {
     crates.set(c.id, meshOf(out, CRATE).add(meshOf(cap, CAP)));
     world.add(crates.get(c.id));
   }
+  world.add((wick = planetFuse()));
   items = new Map(); bombs = new Map(); emitters.clear(); chips.length = scorches.length = fire.list.length = smoke.list.length = 0;
   buddies = [];
   game.players.forEach(addBuddy);
@@ -1147,6 +1166,7 @@ function frame() {
   camera.position.applyQuaternion(turn);
   camera.quaternion.premultiply(turn);
   night(camera.position.clone().normalize());
+  burn(wick, Math.max(0, 1 - (clock.elapsedTime - wick.userData.lit) / ROUND));
   const you0 = game.players[seat];   // (an item you picked up: a sound, sour for a curse)
   if (you0.picked) { sound[CURSES.includes(you0.picked) ? 'curse' : 'pickup'](); you0.picked = null; }
   showHud();
