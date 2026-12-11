@@ -6,7 +6,7 @@ import { button, tabs } from './ui.js';
 import { setMusic, sound } from './sound.js';
 import { NICKNAME, ROOM, join, mine, newRoom, order, room, rooms, send, show } from './online.js';
 
-const VERSION = '0.1.307';   // (the only source: set by tools/ship.sh at each commit, never by hand)
+const VERSION = '0.1.308';   // (the only source: set by tools/ship.sh at each commit, never by hand)
 const R = 100;                       // the globe's radius
 export const query = new URLSearchParams(location.search);   // (the link as opened: newGame rewrites it; debug.js reads it)
 let F = 2 * Math.max(2, Math.round((Number(query.get('f')) || 12) / 2));   // the icosahedron's faces cut into F × F (even: the pillars need it)
@@ -38,6 +38,19 @@ camera.add(sun);
 // its texture's coordinates: each side's from its edge (u) and its height (v); the top's at the sides' scale (an edge
 // across, the height up), laid along one of its edges drawn by its id (walls and crates not all turned alike)
 const bag = () => ({ pos: [], col: [], uv: [] });
+// magma: a ball's colour by a noise moving through it, dark red crust, orange, white-hot veins
+const MAGMA = new THREE.ShaderMaterial({
+  uniforms: { time: { value: 0 } },
+  vertexShader: 'varying vec3 p; void main() { p = normalize(position) * 3.0; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+  fragmentShader: `uniform float time; varying vec3 p;
+    float h(vec3 q) { return fract(sin(dot(q, vec3(127.1, 311.7, 74.7))) * 43758.5453); }
+    float n(vec3 q) { vec3 i = floor(q), f = fract(q); f = f * f * (3.0 - 2.0 * f);
+      return mix(mix(mix(h(i), h(i + vec3(1, 0, 0)), f.x), mix(h(i + vec3(0, 1, 0)), h(i + vec3(1, 1, 0)), f.x), f.y),
+                 mix(mix(h(i + vec3(0, 0, 1)), h(i + vec3(1, 0, 1)), f.x), mix(h(i + vec3(0, 1, 1)), h(i + vec3(1, 1, 1)), f.x), f.y), f.z); }
+    void main() { vec3 q = p + vec3(0.0, time * 0.3, 0.0); float v = 0.55 * n(q) + 0.3 * n(q * 2.1 - time * 0.2) + 0.15 * n(q * 4.3);
+      vec3 c = mix(vec3(0.35, 0.03, 0.0), vec3(1.0, 0.35, 0.02), smoothstep(0.3, 0.55, v));
+      gl_FragColor = vec4(mix(c, vec3(1.0, 0.95, 0.6), smoothstep(0.6, 0.75, v)), 1.0); }`,
+});
 const HOT = new THREE.Color(0xffd02a);   // (the planet's inside, its cells' bottoms)
 function prism(out, cell, r0, r1, color, shrink = 1) {
   const k = cell.center, rim = cell.corners.map((v) => k.clone().lerp(v, shrink).normalize());
@@ -689,11 +702,12 @@ function blow(dt) {
   if (!heart) {
     world.remove(...blocks, wick);
     // (the magma end's: a ball of magma, beating faster and faster; else a bomb's spark, big)
-    const { spark, rays } = game.end === 'magma' ? { spark: new THREE.Mesh(new THREE.SphereGeometry(R * 0.4, 48, 24), new THREE.MeshBasicMaterial({ color: 0xff8a1c })) } : sparkOf(R * 0.6);
+    const { spark, rays } = game.end === 'magma' ? { spark: new THREE.Mesh(new THREE.SphereGeometry(R * 0.4, 48, 24), MAGMA) } : sparkOf(R * 0.6);
     spark.add(new THREE.PointLight(0xffa040, 8, R * 3, 0));
     world.add((heart = spark));
     Object.assign(heart.userData, { rays, beat: 0 });
   }
+  MAGMA.uniforms.time.value = clock.elapsedTime;
   if (game.end === 'magma') heart.scale.setScalar(1 + 0.06 * Math.sin((heart.userData.beat += dt * (4 + 12 * k))));
   else sputter(heart, heart.userData.rays, 0.5 + k);
   shoot(dt);
