@@ -2,7 +2,7 @@
 // right of the keys', hidden till G: Stop | Rec, a recording of your moves, and Copy, to paste it; Items, one of each item round you and a dummy, a buddy standing still, on the free cell nearest
 // you; Empty, Walls only, Walls + Pipes, a board bared (solo); You or AI, your seat played by you or by this page (a test player); online, the way to the room and back, the
 // put backs, Copy.
-import { addBuddy, drawBoard, game, layItems, newGame, query, seat, view } from './main.js';
+import { addBuddy, drawBoard, game, layItems, newGame, query, seat, steering, view } from './main.js';
 import { ROOM, net, send, timing } from './online.js';
 import { button, tabs } from './ui.js';
 
@@ -48,6 +48,9 @@ let ai = query.has('autoplay');
 tabs(row, [{ value: 'you', label: 'You', title: 'Your keys and mouse' }, { value: 'ai', label: 'AI', title: 'This page by itself, as the bots play' }],
   ai ? 'ai' : 'you', (v) => { ai = v === 'ai'; });
 
+// the arrows' steps measured on the ground or on screen (main.js's alongEdge), to compare
+tabs(row, [{ value: 'ground', label: 'Ground', title: 'The edges crossed as on the ground, the way of your keys laid there' }, { value: 'screen', label: 'Screen', title: 'The edges crossed as the screen shows them, your keys as pressed' }],
+  steering.by, (v) => { steering.by = v; });
 // a recording of your moves, to paste (Copy): from Rec, the keys pressed and let go, the cells clicked, and each change
 // of your walker's step (from a cell to another, going on 1, stopped 0, turning back −1, warping), each at its seconds
 // from Rec; Stop ends it, kept till the next Rec

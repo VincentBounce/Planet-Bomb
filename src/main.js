@@ -6,7 +6,7 @@ import { button, tabs } from './ui.js';
 import { setMusic, sound } from './sound.js';
 import { NICKNAME, ROOM, join, mine, newRoom, order, room, rooms, send, show } from './online.js';
 
-const VERSION = '0.1.188';   // (the only source: set by tools/ship.sh at each commit, never by hand)
+const VERSION = '0.1.189';   // (the only source: set by tools/ship.sh at each commit, never by hand)
 const R = 100;                       // the globe's radius
 export const query = new URLSearchParams(location.search);   // (the link as opened: newGame rewrites it; debug.js reads it)
 let F = 2 * Math.max(2, Math.round((Number(query.get('f')) || 12) / 2));   // the icosahedron's faces cut into F × F (even: the pillars need it)
@@ -712,20 +712,35 @@ function wayOn(cell, x, y) {
   const here = game.cells[cell].center, right = view.fwd.clone().cross(here).normalize(), way = view.fwd.clone().multiplyScalar(y).addScaledVector(right, x);
   return way.addScaledVector(here, -way.dot(here)).normalize();
 }
+// how far the way out of cell through its edge k leads the keys' way x, y (its cosine): the way square to the edge,
+// through its middle, into the neighbour, as steering.by says: on the ground, the keys' way there as the camera has it;
+// or on screen, the edge as the camera shows it, the keys' way as pressed (a diagonal at 45° there)
+export const steering = { by: 'screen' };   // (debug.js: ground or screen, to compare)
+const flat = (v) => v.clone().multiplyScalar(R).project(camera).multiply(new THREE.Vector3(innerWidth, innerHeight, 0));
+function alongEdge(cell, k, x, y) {
+  const c = game.cells[cell], a = c.corners[k], b = c.corners[(k + 1) % c.corners.length], to = game.cells[c.nb[k]].center;
+  if (steering.by === 'ground') {
+    const out = b.clone().sub(a).cross(c.center).normalize();
+    return (out.dot(to.clone().sub(c.center)) < 0 ? out.negate() : out).dot(wayOn(cell, x, y));
+  }
+  const [A, B, C, T] = [a, b, c.center, to].map(flat), e = B.sub(A), out = new THREE.Vector3(-e.y, e.x, 0).normalize();
+  return (out.dot(T.sub(C)) < 0 ? out.negate() : out).dot(new THREE.Vector3(x, y, 0).normalize());
+}
 // p's step under way with the keys x, y: on (1) when their way leads ahead, back (−1) when behind, else on to the
 // nearer end; no key, stopped (0) (the walk's, and the cells shown ahead of you)
 function goOn(p, x, y) {
-  const { cells } = game, along = cells[p.to].center.clone().sub(cells[p.cell].center).normalize().dot(wayOn(p.cell, x, y));
-  return !x && !y ? 0 : along > 0.3 ? 1 : along < -0.3 ? -1 : p.t >= 0.5 ? 1 : -1;
+  if (!x && !y) return 0;
+  const along = alongEdge(p.cell, game.cells[p.cell].nb.indexOf(p.to), x, y);
+  return along > 0.3 ? 1 : along < -0.3 ? -1 : p.t >= 0.5 ? 1 : -1;
 }
-// p's step from cell with the keys x, y: the free neighbour whose way makes the least angle with theirs, within 45°,
-// else 60° (a wall ahead slid round), a pipe as any cell; −1 none (the walk's, and the cells shown ahead of you)
+// p's step from cell with the keys x, y: the free neighbour whose way in (alongEdge) makes the least angle with theirs,
+// within 45°, else 60° (a wall ahead slid round), a pipe as any cell; −1 none (the walk's, and the cells shown ahead)
 function stepFrom(p, cell, x, y) {
-  const { cells } = game, here = cells[cell].center, way = wayOn(cell, x, y), at = { ...p, cell };
+  const { cells } = game, at = { ...p, cell };
   let best = -1, off = Infinity;
   for (const least of [0.7, 0.45]) {
-    for (const n of cells[cell].nb) {
-      const along = cells[n].center.clone().sub(here).normalize().dot(way);
+    for (const [k, n] of cells[cell].nb.entries()) {
+      const along = alongEdge(cell, k, x, y);
       if (along > least && game.canStep(at, n) && -along < off) { best = n; off = -along; }
     }
     if (best >= 0) return best;
