@@ -6,7 +6,7 @@ import { button, tabs } from './ui.js';
 import { setMusic, sound } from './sound.js';
 import { NICKNAME, ROOM, join, mine, newRoom, order, room, rooms, send, show } from './online.js';
 
-const VERSION = '0.1.275';   // (the only source: set by tools/ship.sh at each commit, never by hand)
+const VERSION = '0.1.276';   // (the only source: set by tools/ship.sh at each commit, never by hand)
 const R = 100;                       // the globe's radius
 export const query = new URLSearchParams(location.search);   // (the link as opened: newGame rewrites it; debug.js reads it)
 let F = 2 * Math.max(2, Math.round((Number(query.get('f')) || 12) / 2));   // the icosahedron's faces cut into F × F (even: the pillars need it)
@@ -355,21 +355,20 @@ const TOKEN = {
     cuff.position.x = -s * 0.15;
     return g.add(fist, thumb, cuff);
   },
-  // (a heater shield: flat on top, curved down to a point, silver, a blue face on its front, a little thick)
+  // (a heater shield: flat on top, curved down to a point, silver, a blue face on its front, bent round its up-down axis)
   shield(s) {
-    const outline = (k) => {
-      const sh = new THREE.Shape(), w = 0.14 * k, top = 0.15 * k, tip = -0.19 * k;
-      sh.moveTo(-w * s, top * s);
-      sh.lineTo(w * s, top * s);
-      sh.quadraticCurveTo(w * s, tip * 0.3 * s, 0, tip * s);
-      sh.quadraticCurveTo(-w * s, tip * 0.3 * s, -w * s, top * s);
-      return sh;
+    // (a shell curved round its up-down axis, 0.2 away behind it, as wide as k of it at its top, round down to a point:
+    // a sheet bent, its rows each as wide as the outline there)
+    const shell = (k, r, color, more) => {
+      const g = new THREE.PlaneGeometry(1, 1, 16, 16), p = g.attributes.position;
+      for (let i = 0; i < p.count; i++) {
+        const v = p.getY(i) + 0.5, a = (2 * p.getX(i) * 0.14 * k * Math.sqrt(1 - (1 - v) ** 2)) / 0.2;
+        p.setXYZ(i, r * Math.sin(a) * s, (-0.19 + 0.34 * v) * k * s, (r * Math.cos(a) - 0.2) * s);
+      }
+      g.computeVertexNormals();
+      return new THREE.Mesh(g, mat(color, { ...more, side: THREE.DoubleSide }));
     };
-    const rim = new THREE.Mesh(new THREE.ExtrudeGeometry(outline(1), { depth: s * 0.04, bevelSize: s * 0.012, bevelThickness: s * 0.012, bevelSegments: 2 }), mat(0xd7dde8, { roughness: 0.25, metalness: 0.6 }));
-    const face = new THREE.Mesh(new THREE.ExtrudeGeometry(outline(0.75), { depth: s * 0.02, bevelEnabled: false }), mat(0x2f6fe0, { roughness: 0.35 }));
-    rim.position.z = -s * 0.02;
-    face.position.z = s * 0.03;
-    return new THREE.Group().add(rim, face).rotateY(Math.PI / 2);   // (its face to +x, as the others face)
+    return new THREE.Group().add(shell(1, 0.2, 0xd7dde8, { roughness: 0.25, metalness: 0.6 }), shell(0.75, 0.215, 0x2f6fe0, { roughness: 0.35 })).rotateY(Math.PI / 2);   // (its face to +x, as the others face)
   },
   // (two wooden rails, four rungs)
   climb(s) {
