@@ -6,7 +6,7 @@ import { button, tabs } from './ui.js';
 import { setMusic, sound } from './sound.js';
 import { NICKNAME, ROOM, join, mine, newRoom, order, room, rooms, send, show } from './online.js';
 
-const VERSION = '0.1.173';   // (the only source: set by tools/ship.sh at each commit, never by hand)
+const VERSION = '0.1.174';   // (the only source: set by tools/ship.sh at each commit, never by hand)
 const R = 100;                       // the globe's radius
 export const query = new URLSearchParams(location.search);   // (the link as opened: newGame rewrites it; debug.js reads it)
 let F = 2 * Math.max(2, Math.round((Number(query.get('f')) || 12) / 2));   // the icosahedron's faces cut into F × F (even: the pillars need it)
@@ -705,10 +705,10 @@ const zoomBy = (k) => { view.zoom = THREE.MathUtils.clamp(view.zoom * Math.exp(k
 addEventListener('wheel', (e) => zoomBy(e.deltaY * 0.001), { passive: true });
 
 // you: the keys held give a way on screen. Between two cells, as on a 2D grid: on along the step when the way leads
-// ahead, back when behind, else on to the nearer end; no key, you stop there. On a cell: you keep to the great circle the
-// way starts while the keys stay the same, each step to the free neighbour nearest that circle among those ahead (within
-// 45°, else 60°), so that a way between two lines zigzags along them and a wall ahead is slid round; but two steps
-// straight on, you keep straight on
+// ahead, back when behind, else on to the nearer end; no key, you stop there. On a cell: a step to the free neighbour
+// nearest the way on screen from this cell, as the camera has it now (the great circle from it that way), among those
+// ahead (within 45°, else 60°), a wall ahead slid round; but two steps straight on with the same keys, you keep straight
+// on
 function think(p) {
   let x = 0, y = 0;
   for (const k of held) { x += KEYS[k][0]; y += KEYS[k][1]; }
@@ -736,12 +736,13 @@ function think(p) {
     return;
   }
   if (!x && !y) { view.line = null; return; }
-  if (view.line?.key !== `${x},${y}`) view.line = { key: `${x},${y}`, axis: here.clone().cross(way).normalize(), from: -1, run: 0 };
+  if (view.line?.key !== `${x},${y}`) view.line = { key: `${x},${y}`, from: -1, run: 0 };
+  const axis = here.clone().cross(way).normalize();
   // (the way ahead walled: the free neighbour nearest it within 60°, a slide round the wall)
   let best = -1, off = Infinity;
   for (const least of [0.7, 0.45]) {
     for (const n of cells[p.cell].nb) {
-      const c = cells[n].center, along = c.clone().sub(here).normalize().dot(way), o = Math.abs(c.dot(view.line.axis)) - along * 1e-3 - (cells[n].pent ? 1 : 0);   // (a pipe within 60°: taken)
+      const c = cells[n].center, along = c.clone().sub(here).normalize().dot(way), o = Math.abs(c.dot(axis)) - along * 1e-3 - (cells[n].pent ? 1 : 0);   // (a pipe within 60°: taken)
       if (along > (cells[n].pent ? 0.45 : least) && game.canStep(p, n) && o < off) { best = n; off = o; }
     }
     if (best >= 0) break;
