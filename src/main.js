@@ -6,7 +6,7 @@ import { button, tabs } from './ui.js';
 import { setMusic, sound } from './sound.js';
 import { NICKNAME, ROOM, join, mine, newRoom, order, room, rooms, send, show } from './online.js';
 
-const VERSION = '0.1.267';   // (the only source: set by tools/ship.sh at each commit, never by hand)
+const VERSION = '0.1.268';   // (the only source: set by tools/ship.sh at each commit, never by hand)
 const R = 100;                       // the globe's radius
 export const query = new URLSearchParams(location.search);   // (the link as opened: newGame rewrites it; debug.js reads it)
 let F = 2 * Math.max(2, Math.round((Number(query.get('f')) || 12) / 2));   // the icosahedron's faces cut into F × F (even: the pillars need it)
@@ -643,6 +643,7 @@ export function newGame(seed, people = peopleOf(F), board) {   // (debug.js: a b
   game = makeGame(F, seed, people);
   if (board) { Object.assign(game.wall, board.wall); Object.assign(game.item, board.item); }
   drawBoard();
+  home = true;   // (the view back on you, as a double click off the planet)
 }
 // the globe's lands, each: its ground (shade: how its cells' lightness varies), its walls' sides (a tint over their
 // bricks), their caps' rim and frame, its crates' sides, snow on the walls' and crates' tops (top) or none
