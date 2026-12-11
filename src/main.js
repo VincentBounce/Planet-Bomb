@@ -6,7 +6,7 @@ import { button, tabs } from './ui.js';
 import { setMusic, sound } from './sound.js';
 import { NICKNAME, ROOM, join, mine, newRoom, order, room, rooms, send, show } from './online.js';
 
-const VERSION = '0.1.176';   // (the only source: set by tools/ship.sh at each commit, never by hand)
+const VERSION = '0.1.177';   // (the only source: set by tools/ship.sh at each commit, never by hand)
 const R = 100;                       // the globe's radius
 export const query = new URLSearchParams(location.search);   // (the link as opened: newGame rewrites it; debug.js reads it)
 let F = 2 * Math.max(2, Math.round((Number(query.get('f')) || 12) / 2));   // the icosahedron's faces cut into F × F (even: the pillars need it)
@@ -704,6 +704,25 @@ addEventListener('blur', () => held.clear());
 const zoomBy = (k) => { view.zoom = THREE.MathUtils.clamp(view.zoom * Math.exp(k), 0.25, 1 / 0.3); };
 addEventListener('wheel', (e) => zoomBy(e.deltaY * 0.001), { passive: true });
 
+// the keys' way on screen (x, y: −1, 0 or 1 each, the arrows held) as the camera has it now, on the ground at cell
+function wayOn(cell, x, y) {
+  const here = game.cells[cell].center, right = view.fwd.clone().cross(here).normalize(), way = view.fwd.clone().multiplyScalar(y).addScaledVector(right, x);
+  return way.addScaledVector(here, -way.dot(here)).normalize();
+}
+// p's step from cell with the keys x, y: the free neighbour whose way makes the least angle with theirs, within 45°,
+// else 60° (a wall ahead slid round), a pipe within 60° first; −1 none (the walk's, and the cells shown ahead of you)
+function stepFrom(p, cell, x, y) {
+  const { cells } = game, here = cells[cell].center, way = wayOn(cell, x, y), at = { ...p, cell };
+  let best = -1, off = Infinity;
+  for (const least of [0.7, 0.45]) {
+    for (const n of cells[cell].nb) {
+      const along = cells[n].center.clone().sub(here).normalize().dot(way), o = -along - (cells[n].pent ? 1 : 0);
+      if (along > (cells[n].pent ? 0.45 : least) && game.canStep(at, n) && o < off) { best = n; off = o; }
+    }
+    if (best >= 0) return best;
+  }
+  return -1;
+}
 // you: the keys held give a way on screen. Between two cells, as on a 2D grid: on along the step when the way leads
 // ahead, back when behind, else on to the nearer end; no key, you stop there. On a cell: a step to the free neighbour
 // whose way from this cell makes the least angle with the way on screen, as the camera has it now (not the nearest the
@@ -727,23 +746,14 @@ function think(p) {
     p.go = 1;
     return;
   }
-  const { cells } = game, here = cells[p.cell].center, right = view.fwd.clone().cross(here).normalize();
-  const way = view.fwd.clone().multiplyScalar(y).addScaledVector(right, x).normalize();
+  const { cells } = game;
   if (p.to >= 0) {
-    const along = cells[p.to].center.clone().sub(here).normalize().dot(way);
+    const along = cells[p.to].center.clone().sub(cells[p.cell].center).normalize().dot(wayOn(p.cell, x, y));
     p.go = !x && !y ? 0 : along > 0.3 ? 1 : along < -0.3 ? -1 : p.t >= 0.5 ? 1 : -1;
     return;
   }
   if (!x && !y) return;
-  // (the way ahead walled: the free neighbour nearest it within 60°, a slide round the wall)
-  let best = -1, off = Infinity;
-  for (const least of [0.7, 0.45]) {
-    for (const n of cells[p.cell].nb) {
-      const along = cells[n].center.clone().sub(here).normalize().dot(way), o = -along - (cells[n].pent ? 1 : 0);   // (a pipe within 60°: taken)
-      if (along > (cells[n].pent ? 0.45 : least) && game.canStep(p, n) && o < off) { best = n; off = o; }
-    }
-    if (best >= 0) break;
-  }
+  const best = stepFrom(p, p.cell, x, y);
   if (best < 0) return;
   game.move(p, best);
   p.go = 1;
@@ -775,6 +785,31 @@ function play(dt) {
   const k = { dt, move: aim.move, go: p.go ?? 0, bomb: aim.bomb };
   aim = { move: -1, bomb: false };
   if (k.move >= 0 || k.bomb || p.to >= 0 || p.warp) order(game, p, k);   // (standing still, nothing asked: nothing sent)
+}
+
+// the cells ahead of you while you hold arrows, where they would take you: a rim round each, as the mouse's, fading
+// the farther (AHEAD: their opacities, the next first)
+const AHEAD = [0.6, 0.35, 0.15];
+const aheads = AHEAD.map((opacity) => scene.add(new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }))).children.at(-1));
+let aheadKey = '';
+function showAhead() {
+  let x = 0, y = 0;
+  for (const k of held) { x += KEYS[k][0]; y += KEYS[k][1]; }
+  const p = game.players[seat], { cells, wall } = game, way = [];
+  if ((x || y) && p.alive && !p.warp && view.goal < 0) {
+    for (let c = p.to >= 0 ? p.to : stepFrom(p, p.cell, x, y); c >= 0 && way.length < AHEAD.length; c = cells[c].pent ? -1 : stepFrom(p, c, x, y)) way.push(c);   // (a pipe: the last)
+  }
+  const key = way.join();
+  if (key === aheadKey) return;
+  aheadKey = key;
+  aheads.forEach((m, i) => {
+    m.visible = i < way.length;
+    if (!m.visible) return;
+    const c = way[i], out = bag();
+    band(out, cells[c], R + s * (cells[c].pent ? PIPE : wall[c] === 'crate' ? LID : 0), 1, 0.8, 0xffffff);
+    m.geometry.dispose();
+    m.geometry = meshOf(out, m.material).geometry;
+  });
 }
 
 // ── the HUD ──────────────────────────────────────────────────
@@ -861,6 +896,7 @@ function frame() {
   const dt = Math.min(clock.getDelta(), 0.05), t = clock.elapsedTime, { cells, wall } = game;
   if (ROOM) play(dt);
   else game.update(dt, think);
+  showAhead();
   for (const [id, m] of crates) if (wall[id] !== 'crate') { world.remove(m); crates.delete(id); splinter(cells[id]); sound.crack(nearness(cells[id], 14)); }
   // items, bombs: added and removed as the game's own change
   game.item.forEach((kind, c) => {
