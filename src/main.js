@@ -6,7 +6,7 @@ import { button, tabs } from './ui.js';
 import { setMusic, sound } from './sound.js';
 import { NICKNAME, ROOM, join, mine, newRoom, order, room, rooms, send, show } from './online.js';
 
-const VERSION = '0.1.280';   // (the only source: set by tools/ship.sh at each commit, never by hand)
+const VERSION = '0.1.281';   // (the only source: set by tools/ship.sh at each commit, never by hand)
 const R = 100;                       // the globe's radius
 export const query = new URLSearchParams(location.search);   // (the link as opened: newGame rewrites it; debug.js reads it)
 let F = 2 * Math.max(2, Math.round((Number(query.get('f')) || 12) / 2));   // the icosahedron's faces cut into F × F (even: the pillars need it)
@@ -355,24 +355,22 @@ const TOKEN = {
     cuff.position.x = -s * 0.15;
     return g.add(fist, thumb, cuff);
   },
-  // (a heater shield: flat on top, curved down to a point, silver, a blue face on its front, bent round its up-down axis)
+  // (a heater shield: flat on top, curved down to a point, silver, a blue face on each side, a little thick)
   shield(s) {
-    // (a shell curved round its up-down axis, 0.2 away behind it, as wide as k of it at its top, round down to a point:
-    // a sheet bent, its rows each as wide as the outline there)
-    // (at: a point of it, x across −0.5 to 0.5, v up 0 to 1; its rim a silver tube round its edge, its thickness)
-    const at = (x, v, k, r) => {
-      const a = (2 * x * 0.14 * k * Math.sqrt(1 - (1 - v) ** 2)) / 0.2;
-      return new THREE.Vector3(r * Math.sin(a) * s, (-0.19 + 0.34 * v) * k * s, (r * Math.cos(a) - 0.2) * s);
+    const outline = (k) => {
+      const sh = new THREE.Shape(), w = 0.14 * k, top = 0.15 * k, tip = -0.19 * k;
+      sh.moveTo(-w * s, top * s);
+      sh.lineTo(w * s, top * s);
+      sh.quadraticCurveTo(w * s, tip * 0.3 * s, 0, tip * s);
+      sh.quadraticCurveTo(-w * s, tip * 0.3 * s, -w * s, top * s);
+      return sh;
     };
-    const shell = (k, r, look) => {
-      const g = new THREE.PlaneGeometry(1, 1, 16, 16), p = g.attributes.position;
-      for (let i = 0; i < p.count; i++) p.setXYZ(i, ...at(p.getX(i), p.getY(i) + 0.5, k, r));
-      g.computeVertexNormals();
-      return new THREE.Mesh(g, look);
-    };
-    const silver = mat(0xd7dde8, { roughness: 0.25, metalness: 0.6, side: THREE.DoubleSide }), edge = Array.from({ length: 48 }, (_, i) => (i < 16 ? at(0.5, i / 16, 1, 0.2) : i < 32 ? at(1.5 - i / 16, 1, 1, 0.2) : at(-0.5, 3 - i / 16, 1, 0.2)));
-    const rim = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(edge, true), 96, s * 0.016, 8, true), silver);
-    return new THREE.Group().add(shell(1, 0.2, silver), shell(0.75, 0.215, mat(0x2f6fe0, { roughness: 0.35, side: THREE.DoubleSide })), rim).rotateY(Math.PI / 2);   // (its face to +x, as the others face)
+    const rim = new THREE.Mesh(new THREE.ExtrudeGeometry(outline(1), { depth: s * 0.04, bevelSize: s * 0.012, bevelThickness: s * 0.012, bevelSegments: 2 }), mat(0xd7dde8, { roughness: 0.25, metalness: 0.6 }));
+    const face = new THREE.Mesh(new THREE.ExtrudeGeometry(outline(0.75), { depth: s * 0.02, bevelEnabled: false }), mat(0x2f6fe0, { roughness: 0.35 })), back = face.clone();
+    rim.position.z = -s * 0.02;
+    face.position.z = s * 0.03;
+    back.position.z = -s * 0.05;   // (as far behind)
+    return new THREE.Group().add(rim, face, back).rotateY(Math.PI / 2);   // (its face to +x, as the others face)
   },
   // (two wooden rails, four rungs)
   climb(s) {
@@ -392,8 +390,8 @@ const TOKEN = {
     return g;
   },
 };
-// the tokens grown in their bubble: the flames, the ladder, the shield
-const GROWN = { fire: [1.2, 1, 1.2], climb: [1.6, 1.6, 1.6], shield: [1.15, 1.15, 1.15] };
+// the tokens grown in their bubble: the flames, the ladder
+const GROWN = { fire: [1.2, 1, 1.2], climb: [1.6, 1.6, 1.6] };
 // an item: its token in a bubble of its colour as big as a bomb (userData.gem: the two, floating and turning)
 function itemMesh(kind, s) {
   const gem = new THREE.Group(), g = new THREE.Group();
