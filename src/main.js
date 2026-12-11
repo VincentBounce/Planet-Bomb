@@ -6,7 +6,7 @@ import { button, tabs } from './ui.js';
 import { setMusic, sound } from './sound.js';
 import { NICKNAME, ROOM, join, mine, newRoom, order, room, rooms, send, show } from './online.js';
 
-const VERSION = '0.1.256';   // (the only source: set by tools/ship.sh at each commit, never by hand)
+const VERSION = '0.1.257';   // (the only source: set by tools/ship.sh at each commit, never by hand)
 const R = 100;                       // the globe's radius
 export const query = new URLSearchParams(location.search);   // (the link as opened: newGame rewrites it; debug.js reads it)
 let F = 2 * Math.max(2, Math.round((Number(query.get('f')) || 12) / 2));   // the icosahedron's faces cut into F × F (even: the pillars need it)
@@ -807,7 +807,7 @@ function under(e) {
 }
 renderer.domElement.addEventListener('pointerdown', (e) => {
   if (e.button === 2) return game.dropBomb(game.players[seat]);
-  if (!e.button && under(e) >= 0) view.goal = under(e);
+  if (!e.button && under(e) >= 0) { view.goal = under(e); home = true; }   // (the view back on you, till a drag)
 });
 // the cell hovered: a glowing rim round its top, white if you can get there, red if not (found again when the mouse
 // moves to another cell)
@@ -846,8 +846,8 @@ renderer.domElement.addEventListener('pointermove', (e) => {
 renderer.domElement.addEventListener('pointerleave', () => mark(hover, []));
 renderer.domElement.addEventListener('contextmenu', (e) => e.preventDefault());
 // the view turned by hand, a drag off the planet, as a trackball: right, round the screen's up; down, round its right
-// (turn: round the planet's middle, over the camera that follows you); back to none as you walk or click a cell, or as
-// you double click off the planet (with the zoom)
+// (turn: round the planet's middle, over the camera that follows you); back to none as you walk by the keys, or once as
+// you click a cell or double click off the planet (with the zoom): a drag then yours again, even on your way
 const turn = new THREE.Quaternion(), eye = new THREE.Vector3();   // (eye: the camera following you, before the turn)
 let dragged = null, home = false;
 renderer.domElement.addEventListener('pointerdown', (e) => {
@@ -1261,9 +1261,9 @@ function frame() {
   const one = new THREE.Vector3(0, R + s * 13, -s * 9), down = edge(one, new THREE.Vector3(0, 0, 1), new THREE.Vector3(0, R, s * 1.2).sub(one));
   const { toward, side, grazing } = edge(eye, view.fwd), a = grazing - down;
   camera.lookAt(toward.multiplyScalar(Math.cos(a)).addScaledVector(side, Math.sin(a)).multiplyScalar(R).add(eye).add(shake));
-  // (the hand's turn over it, going back to none as you walk, a cell clicked, or a double click off the planet; out:
-  // none, the view yours)
-  if ((game.players[seat].alive && (held.size || view.goal >= 0)) || home) turn.slerp(new THREE.Quaternion(), 1 - Math.exp(-dt * 5));
+  // (the hand's turn over it, going back to none as you walk by the keys, or after a cell clicked or a double click off
+  // the planet till a drag; out: none, the view yours)
+  if ((game.players[seat].alive && held.size) || home) turn.slerp(new THREE.Quaternion(), 1 - Math.exp(-dt * 5));
   camera.position.applyQuaternion(turn);
   camera.quaternion.premultiply(turn);
   night(camera.position.clone().normalize());
