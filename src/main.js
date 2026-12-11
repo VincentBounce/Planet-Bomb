@@ -6,7 +6,7 @@ import { button, tabs } from './ui.js';
 import { setMusic, sound } from './sound.js';
 import { NICKNAME, ROOM, join, mine, newRoom, order, room, rooms, send, show } from './online.js';
 
-const VERSION = '0.1.223';   // (the only source: set by tools/ship.sh at each commit, never by hand)
+const VERSION = '0.1.224';   // (the only source: set by tools/ship.sh at each commit, never by hand)
 const R = 100;                       // the globe's radius
 export const query = new URLSearchParams(location.search);   // (the link as opened: newGame rewrites it; debug.js reads it)
 let F = 2 * Math.max(2, Math.round((Number(query.get('f')) || 12) / 2));   // the icosahedron's faces cut into F × F (even: the pillars need it)
@@ -228,7 +228,7 @@ function planetFuse() {
   const side = POLE.clone().addScaledVector(root, -POLE.dot(root)).normalize(), at = (h, k) => root.clone().multiplyScalar(R + s * h).addScaledVector(side, s * k);
   const bend = new THREE.CubicBezierCurve3(at(WALL, 0), at(5, 0), at(8, 3), at(6, 7));   // (in steps: up, over, hanging back)
   const fuse = new THREE.Mesh(new THREE.TubeGeometry(bend, 360, s * 0.15, 8), mat(0xb08a5a)), { spark, rays } = sparkOf(s * 3);
-  spark.add(new THREE.PointLight(0xffa040, 2.5, s * 30, 0));
+  spark.add(new THREE.PointLight(0xffa040, 6, s * 8, 0));   // (its glow on the ground round it, 8 steps out)
   const g = new THREE.Group().add(fuse, spark);
   g.userData = { bend, fuse, spark, rays, bits: 360, lit: clock.elapsedTime };   // (lit: when its spark began)
   return g;
@@ -968,7 +968,7 @@ function showHud() {
 // the sky as the camera sees it (over: its way up from the planet's middle, over you or where a turned view looks): its
 // colours (its gradient's middle, halfway, edge) by the sun's height there, h, from −1 at midnight to 1 at noon, each
 // between the two of SKY round it, mixed in proportion: the night, the blue hour, dusk, the golden hour, the day; the
-// stars as dark as it
+// stars and the camera's light as dark as it
 const SKY = [
   [-0.45, 0x2c3a78, 0x151c45, 0x070a1d],
   [-0.15, 0x5a6fa8, 0x355c7d, 0x1e2a5a],
@@ -989,6 +989,7 @@ function night(over) {
   const css = `radial-gradient(circle at 50% 30%, #${mixed[0].getHexString()} 0%, #${mixed[1].getHexString()} 45%, #${mixed[2].getHexString()} 100%)`;
   if (css !== skyCss) document.documentElement.style.background = skyCss = css;
   stars.material.opacity = THREE.MathUtils.smoothstep(-h, 0, 0.3);
+  sun.intensity = 1.8 * (1 - 0.65 * THREE.MathUtils.smoothstep(-h, -0.15, 0.3));   // (the night darker: the camera's light down to 35%)
 }
 
 // the camera at cam, ahead the way fwd: toward the planet's middle, the side ahead square to it, and the angle from the
