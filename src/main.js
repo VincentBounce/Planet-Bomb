@@ -6,7 +6,7 @@ import { button, tabs } from './ui.js';
 import { setMusic, sound } from './sound.js';
 import { NICKNAME, ROOM, join, mine, newRoom, order, room, rooms, send, show } from './online.js';
 
-const VERSION = '0.1.298';   // (the only source: set by tools/ship.sh at each commit, never by hand)
+const VERSION = '0.1.299';   // (the only source: set by tools/ship.sh at each commit, never by hand)
 const R = 100;                       // the globe's radius
 export const query = new URLSearchParams(location.search);   // (the link as opened: newGame rewrites it; debug.js reads it)
 let F = 2 * Math.max(2, Math.round((Number(query.get('f')) || 12) / 2));   // the icosahedron's faces cut into F × F (even: the pillars need it)
@@ -797,8 +797,8 @@ function under(e) {
   const c = game.cells.reduce((a, b) => (b.center.dot(hit) > a.center.dot(hit) ? b : a)).id;
   return gone(c) ? -1 : c;   // (a cell blown off: gone, the view turned by a drag there)
 }
-// you play: a seat of yours online (not watching), alive
-const playing = () => !(ROOM && mine < 0) && game.players[seat].alive;
+// watching a room's game (no seat of yours: a walker followed); you play: not watching, alive
+const watching = () => ROOM && mine < 0, playing = () => !watching() && game.players[seat].alive;
 // a cell you can walk to (its hover rim white, a click on it taken; red: out of reach; not playing: none, a drag
 // anywhere turning the planet)
 const reachable = (c) => playing() && game.wayTo(game.players[seat], c) >= 0;
@@ -967,8 +967,8 @@ function roomGame(m) {
 function play(dt) {
   show(game);
   const p = game.players[seat];
-  if (mine < 0 && !p.alive) seat = Math.max(0, game.players.findIndex((q) => q.alive));   // (watching: the next alive followed)
-  if (mine < 0 || !p.alive) return;
+  if (watching() && !p.alive) seat = Math.max(0, game.players.findIndex((q) => q.alive));   // (watching: the next alive followed)
+  if (watching() || !p.alive) return;
   if (!p.warp) think(p);
   const k = { dt, move: aim.move, go: p.go ?? 0, bomb: aim.bomb };
   aim = { move: -1, bomb: false };
@@ -981,7 +981,7 @@ const AHEAD = [0.6, 0.35, 0.15];
 export const aheads = AHEAD.map((opacity) => scene.add(new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }))).children.at(-1));
 function showAhead() {
   const [x, y] = arrows(), p = game.players[seat], { cells } = game, way = [];
-  if ((x || y) && p.alive && !p.warp && view.goal < 0) {
+  if ((x || y) && playing() && !p.warp && view.goal < 0) {
     // (from the cell the keys take you to next; the camera's way ahead carried along from cell to cell, as on each)
     let c = aimOf(p, x, y), fwd = c >= 0 && fwdAt(c);
     while (c >= 0 && way.length < AHEAD.length) {
@@ -1050,18 +1050,20 @@ tabs(foot, [{ value: 'off', label: '🔇', title: 'No music' }, { value: 'on', l
 button(document.getElementById('bar'), `Planet Bomb v${VERSION}`, 'How it plays, the credits', () => { info.hidden = !info.hidden; });
 const hex = (c) => '#' + c.toString(16).padStart(6, '0');
 let hudText = '';
+hud.addEventListener('click', (e) => { const i = e.target.closest('.follow')?.dataset.i; if (i) { seat = Number(i); home = true; } });
 function showHud() {
-  // (a row a player, a column each: its colour, its name, its lasting gains, the rabbits as levels, 1 at the start)
-  const text = game.players.map((p) => `<div class="row${p.alive ? '' : ' out'}"><i style="background:${hex(p.color)}"></i><b>${p.name}</b>`
+  // (a row a player, a column each: its colour, its name, its lasting gains, the rabbits as levels, 1 at the start;
+  // watching, a name alive clicked: that walker followed)
+  const text = game.players.map((p, i) => `<div class="row${p.alive ? '' : ' out'}"><i style="background:${hex(p.color)}"></i><b${watching() && p.alive ? ` class="follow" data-i="${i}" title="Follow it"` : ''}>${p.name}</b>`
     + `<span>💣${p.bombs}</span><span>🔥${p.fire}</span><span>🐇${Math.round((p.speed - 1) * 4) + 1}</span><span class="${p.punch ? '' : 'none'}">🥊</span></div>`).join('');
   if (text !== hudText) hud.innerHTML = hudText = text;
   const zoom = `Zoom ×${(1 / view.zoom).toFixed(1)}`;   // (closer: more)
   if (zoomText.textContent !== zoom) zoomText.textContent = zoom;
   hostOnly();
   // (the end told: yours, or, watching, the round's; alone: no winner)
-  const alive = game.players.filter((p) => p.alive), watching = ROOM && mine < 0, over = alive.length <= 1 && game.players.length > 1;
-  if (banner.hidden && (watching ? over : !game.players[seat].alive || over)) {
-    banner.textContent = !watching && game.players[seat].alive ? 'You win!' : alive.length === 1 ? `${alive[0].name} wins` : watching ? 'Nobody wins' : 'Boom: you are out';
+  const alive = game.players.filter((p) => p.alive), over = alive.length <= 1 && game.players.length > 1;
+  if (banner.hidden && (watching() ? over : !game.players[seat].alive || over)) {
+    banner.textContent = !watching() && game.players[seat].alive ? 'You win!' : alive.length === 1 ? `${alive[0].name} wins` : watching() ? 'Nobody wins' : 'Boom: you are out';
     banner.hidden = false;
   }
 }
