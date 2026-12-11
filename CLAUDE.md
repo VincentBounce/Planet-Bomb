@@ -22,7 +22,7 @@ people (`GET /rooms`, the Rooms menu); a dropped page comes back by itself. `too
 `server/`, `game.js` or `hexsphere.js` changed: reload the pages after.
 
 ## Debug
-`src/debug.js`, never published (Pages and bundles leave it out): its frame right of the keys': Items (one of each,
+`src/debug.js`, never published (Pages and bundles leave it out): its frame under the bar: Items (one of each,
 and a dummy), Empty | Walls only | Walls + Pipes | Half crates (solo), You | AI (your seat played by the bots' mind;
 `&autoplay`), and online the ping, put backs and drops, Copy. `&lag=200`: a far player's way, simulated. A far player
 for real: `Planet Bomb resources/_AI player in Brave[↵ demo].command` (Brave through NordVPN).

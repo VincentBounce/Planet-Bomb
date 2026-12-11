@@ -1,5 +1,5 @@
 // The developer's tools, never published (pages.yml and tools/bundle.py leave this file out), in a frame of their own
-// right of the keys', hidden till G: Stop | Rec, a recording of your moves, and Copy, to paste it; Items, one of each item round you and a dummy, a buddy standing still, on the free cell nearest
+// under the bar, hidden till G: Stop | Rec, a recording of your moves, and Copy, to paste it; Items, one of each item round you and a dummy, a buddy standing still, on the free cell nearest
 // you; Empty, Walls only, Walls + Pipes, a board bared (solo); You or AI, your seat played by you or by this page (a test player); online, the way to the room and back, the
 // put backs, Copy.
 import * as THREE from 'three';
@@ -8,7 +8,7 @@ import { ROUND } from './game.js';
 import { ROOM, net, send, timing } from './online.js';
 import { button, tabs } from './ui.js';
 
-// its frame, right of the keys': its buttons, then online its lines
+// its frame, under the bar: its buttons, then online its lines
 const frame = Object.assign(document.createElement('div'), { className: 'panel' });
 const row = Object.assign(frame.appendChild(document.createElement('div')), { style: 'display:flex;flex-direction:column;align-items:flex-start;gap:6px' });   // (a control a line)
 document.getElementById('panels').appendChild(frame);

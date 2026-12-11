@@ -13,7 +13,7 @@
   [hidden] { display: none !important; }
   #bar { position: fixed; left: 12px; top: 12px; display: flex; gap: 8px; align-items: center; }
   .panel { background: #ffffffcc; border-radius: 10px; padding: 8px 10px; box-shadow: 0 2px 10px #0002; }   /* (a light frame, read over the planet) */
-  #panels { position: fixed; left: 12px; top: 56px; display: flex; gap: 8px; align-items: flex-start; }   /* (under the bar: the keys', debug.js's) */
+  #panels { position: fixed; left: 12px; top: 56px; display: flex; gap: 8px; align-items: flex-start; }   /* (under the bar: Info's, the Rooms', debug.js's) */
   #hud { position: fixed; right: 12px; top: 12px; display: grid; grid-template-columns: auto auto repeat(4, auto); gap: 4px 8px; align-items: center; }   /* (a row a player, its cells in columns) */
   #hud .row { display: contents; }
   #hud .row b { padding-right: 6px; }
@@ -22,7 +22,7 @@
   #banner { position: fixed; left: 50%; top: 40%; transform: translate(-50%, -50%); font: 800 42px/1 system-ui, sans-serif;
     color: #fff; text-shadow: 0 3px 0 #6a5cff, 0 6px 18px #0005; pointer-events: none; }
   #version { position: fixed; right: 12px; bottom: 12px; font-size: 11px; color: #6f668f; }
-  #hint { line-height: 1.6; }
+  #zoom { position: fixed; right: 12px; bottom: 28px; font-size: 11px; color: #6f668f; }   /* (the zoom, over the version) */
   #info { max-width: 460px; line-height: 1.5; }   /* (Info: how it plays, the credits) */
   #info h3 { margin: 8px 0 2px; font-size: 13px; }
   #info p { margin: 0; }
@@ -46,6 +46,11 @@
 <div id="banner" hidden></div>
 <div id="version"></div>
 <div id="panels"><div id="info" class="panel" hidden>
+  <h3>Keys</h3>
+  <p>Arrows, WASD or a click: walk · Space or a right click: bomb<br>Wheel or - =: zoom, a drag off the planet: turn, a double
+  click off it: back · R: new game</p>
+  <h3>Items</h3>
+  <p>💣 one more bomb, 🔥 a longer blast, 🐇 faster, 🥊 push bombs, 🐌 slower<br>For 12 s: 🪜 climb crates, 🛡️ blasts harmless</p>
   <h3>How it plays</h3>
   <p>Drop bombs to blow up crates and the other players: the last one standing wins. A bomb blows after 2.4 s, its blast running
   along the cells in lines, stopped by the brick pillars; a crate blown may leave an item. Green pipes take you to their twin,
@@ -58,11 +63,9 @@
   new games; Rooms lists the rooms with people in them.</p>
   <h3>Credits</h3>
   <p>Made by <a href="https://github.com/VincentBounce" target="_blank">VincentBounce</a> with Claude Code
-  (<a href="https://github.com/VincentBounce/Planet-Bomb" target="_blank">its code</a>). Drawn with
-  <a href="https://threejs.org" target="_blank">three.js</a>; the hex planet from Tiny Earth's Hex world; every model and
-  sound made by code, no picture nor recording; the rooms run by Cloudflare Workers.</p>
-</div><div id="hint" class="panel">Arrows, WASD or a click: walk · Space or a right click: bomb<br>Wheel or - =: zoom <b id="zoom"></b>, a drag off the planet: turn, a double click off it: back · R: new game<br>
-  Items: 💣 one more bomb, 🔥 a longer blast, 🐇 faster, 🥊 push bombs, 🐌 slower<br>For 12 s: 🪜 climb crates, 🛡️ blasts harmless</div></div>
+  (<a href="https://github.com/VincentBounce/Planet-Bomb" target="_blank">its code</a>).</p>
+</div></div>
+<div id="zoom"></div>
 <script type="module" src="src/main.js"></script>
 <script type="module" src="src/debug.js"></script>
 </body>

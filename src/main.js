@@ -6,7 +6,7 @@ import { button, tabs } from './ui.js';
 import { setMusic, sound } from './sound.js';
 import { NICKNAME, ROOM, join, mine, newRoom, order, room, rooms, send, show } from './online.js';
 
-const VERSION = '0.1.269';   // (the only source: set by tools/ship.sh at each commit, never by hand)
+const VERSION = '0.1.270';   // (the only source: set by tools/ship.sh at each commit, never by hand)
 const R = 100;                       // the globe's radius
 export const query = new URLSearchParams(location.search);   // (the link as opened: newGame rewrites it; debug.js reads it)
 let F = 2 * Math.max(2, Math.round((Number(query.get('f')) || 12) / 2));   // the icosahedron's faces cut into F × F (even: the pillars need it)
@@ -1045,7 +1045,7 @@ function showHud() {
   const text = game.players.map((p) => `<div class="row${p.alive ? '' : ' out'}"><i style="background:${hex(p.color)}"></i><b>${p.name}</b>`
     + `<span>💣${p.bombs}</span><span>🔥${p.fire}</span><span>🐇${Math.round((p.speed - 1) * 4) + 1}</span><span>${p.punch ? '🥊' : ''}</span></div>`).join('');
   if (text !== hudText) hud.innerHTML = hudText = text;
-  const zoom = `×${(1 / view.zoom).toFixed(1)}`;   // (closer: more)
+  const zoom = `zoom ×${(1 / view.zoom).toFixed(1)}`;   // (closer: more)
   if (zoomText.textContent !== zoom) zoomText.textContent = zoom;
   hostOnly();
   // (the end told: yours, or, watching, the round's; alone: no winner)
