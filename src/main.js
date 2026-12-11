@@ -6,7 +6,7 @@ import { button, tabs } from './ui.js';
 import { setMusic, sound } from './sound.js';
 import { NICKNAME, ROOM, join, mine, newRoom, order, room, rooms, send, show } from './online.js';
 
-const VERSION = '0.1.272';   // (the only source: set by tools/ship.sh at each commit, never by hand)
+const VERSION = '0.1.273';   // (the only source: set by tools/ship.sh at each commit, never by hand)
 const R = 100;                       // the globe's radius
 export const query = new URLSearchParams(location.search);   // (the link as opened: newGame rewrites it; debug.js reads it)
 let F = 2 * Math.max(2, Math.round((Number(query.get('f')) || 12) / 2));   // the icosahedron's faces cut into F × F (even: the pillars need it)
@@ -996,9 +996,6 @@ const SIZES = [['Tiny', 4], ['Small', 6], ['Medium', 8], ['Large', 12], ['Huge',
 // (online, its host's: the room's size for its next round)
 const sizes = tabs(document.getElementById('bar'), SIZES.map(([label, f]) => ({ value: String(f), label, title: `${10 * f * f + 2} cells` })), String(F),
   (v) => { if (ROOM) send({ size: Number(v) }); else { F = Number(v); another(); } });
-// the music (the sound effects always on)
-tabs(document.getElementById('bar'), [{ value: 'off', label: '🔇', title: 'No music' }, { value: 'on', label: '🎵', title: 'An original chiptune loop' }], 'off',
-  (v) => setMusic(v === 'on'));
 const fresh = button(document.getElementById('bar'), 'New game', 'Another board, from another seed (R)', () => another());
 // solo or online: a room others join by its link (yours: its host), the seats nobody took played by bots
 tabs(document.getElementById('bar'), [{ value: 'solo', label: 'Solo', title: 'You and the bots' }, { value: 'online', label: 'Online', title: `A room of your own, its host: others join it by its link. You: ${NICKNAME}` }],
@@ -1039,9 +1036,11 @@ button(document.getElementById('bar'), 'Rooms', 'The rooms with people in them: 
   listRooms();
 });
 setInterval(() => roomList.hidden || listRooms(), 2000);
-// Planet Bomb (its version): how it plays and the credits (index.html's #info), it again or Close: away
-const info = document.getElementById('info');
-button(info, 'Close', 'Info away', () => { info.hidden = true; }).style.marginTop = '8px';
+// Planet Bomb (its version): how it plays and the credits (index.html's #info), it again or Close: away; the music
+// beside Close (the sound effects always on)
+const info = document.getElementById('info'), foot = info.appendChild(Object.assign(document.createElement('div'), { style: 'display:flex;gap:8px;margin-top:8px' }));
+button(foot, 'Close', 'Info away', () => { info.hidden = true; });
+tabs(foot, [{ value: 'off', label: '🔇', title: 'No music' }, { value: 'on', label: '🎵', title: 'An original chiptune loop' }], 'off', (v) => setMusic(v === 'on'));
 button(document.getElementById('bar'), `Planet Bomb v${VERSION}`, 'How it plays, the credits', () => { info.hidden = !info.hidden; });
 const hex = (c) => '#' + c.toString(16).padStart(6, '0');
 let hudText = '';
