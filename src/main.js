@@ -6,7 +6,7 @@ import { button, tabs } from './ui.js';
 import { setMusic, sound } from './sound.js';
 import { NICKNAME, ROOM, join, mine, newRoom, order, room, rooms, send, show } from './online.js';
 
-const VERSION = '0.1.257';   // (the only source: set by tools/ship.sh at each commit, never by hand)
+const VERSION = '0.1.258';   // (the only source: set by tools/ship.sh at each commit, never by hand)
 const R = 100;                       // the globe's radius
 export const query = new URLSearchParams(location.search);   // (the link as opened: newGame rewrites it; debug.js reads it)
 let F = 2 * Math.max(2, Math.round((Number(query.get('f')) || 12) / 2));   // the icosahedron's faces cut into F × F (even: the pillars need it)
@@ -805,9 +805,12 @@ function under(e) {
   const c = game.cells.reduce((a, b) => (b.center.dot(hit) > a.center.dot(hit) ? b : a)).id;
   return gone(c) ? -1 : c;   // (a cell blown off: gone, the view turned by a drag there)
 }
+// a cell you can walk to (its hover rim white, a click on it taken; red: out of reach)
+const reachable = (c) => game.wayTo(game.players[seat], c) >= 0;
 renderer.domElement.addEventListener('pointerdown', (e) => {
   if (e.button === 2) return game.dropBomb(game.players[seat]);
-  if (!e.button && under(e) >= 0) { view.goal = under(e); home = true; }   // (the view back on you, till a drag)
+  const c = e.button ? -1 : under(e);
+  if (c >= 0 && reachable(c)) { view.goal = c; home = true; }   // (the view back on you, till a drag; a cell out of reach: nothing)
 });
 // the cell hovered: a glowing rim round its top, white if you can get there, red if not (found again when the mouse
 // moves to another cell)
@@ -840,7 +843,7 @@ function lips() {
 renderer.domElement.addEventListener('pointermove', (e) => {
   const c = under(e);
   if (c === (hover.userData.cells[0] ?? -1)) return;
-  if (c >= 0) hover.material.color.set(game.wayTo(game.players[seat], c) >= 0 ? 0xffffff : 0xff3b3b);
+  if (c >= 0) hover.material.color.set(reachable(c) ? 0xffffff : 0xff3b3b);
   mark(hover, c >= 0 ? [c] : []);
 });
 renderer.domElement.addEventListener('pointerleave', () => mark(hover, []));
