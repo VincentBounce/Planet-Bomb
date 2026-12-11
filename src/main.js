@@ -6,7 +6,7 @@ import { button, tabs } from './ui.js';
 import { setMusic, sound } from './sound.js';
 import { NICKNAME, ROOM, join, mine, newRoom, order, room, rooms, send, show } from './online.js';
 
-const VERSION = '0.1.191';   // (the only source: set by tools/ship.sh at each commit, never by hand)
+const VERSION = '0.1.192';   // (the only source: set by tools/ship.sh at each commit, never by hand)
 const R = 100;                       // the globe's radius
 export const query = new URLSearchParams(location.search);   // (the link as opened: newGame rewrites it; debug.js reads it)
 let F = 2 * Math.max(2, Math.round((Number(query.get('f')) || 12) / 2));   // the icosahedron's faces cut into F × F (even: the pillars need it)
@@ -724,13 +724,17 @@ function alongEdge(cell, k, x, y) {
   const e = flat(b).sub(flat(a));
   return new THREE.Vector3(e.y, -e.x, 0).normalize().dot(new THREE.Vector3(x, y, 0).normalize());
 }
-// p's step under way with the keys x, y, chosen again from the cell it stands on (stepFrom): before the middle, the
-// cell it left: on (1) if the step goes where the keys would start it, else back (−1), to start the right one; past
-// it, the cell ahead: back if the keys would take it back to the cell it left, else on; no key, stopped (0) (the
-// walk's, and the cells shown ahead of you)
+// p's step under way with the keys x, y: as it was decided while they stay the same (view.step: their key and the way
+// decided, the camera turning as you go not deciding again: else back and forth between two cells about as near), else
+// decided again once, from the cell it stands on (stepFrom): before the middle, the cell it left: on (1) if the step
+// goes where the keys would start it, else back (−1), to start the right one; past it, the cell ahead: back if the keys
+// would take it back to the cell it left, else on; no key, stopped (0) (the walk's, and the cells shown ahead of you)
 function goOn(p, x, y) {
   if (!x && !y) return 0;
-  return p.t < 0.5 ? (stepFrom(p, p.cell, x, y) === p.to ? 1 : -1) : stepFrom(p, p.to, x, y) === p.cell ? -1 : 1;
+  if (view.step?.key === `${x},${y}`) return view.step.go;
+  const go = p.t < 0.5 ? (stepFrom(p, p.cell, x, y) === p.to ? 1 : -1) : stepFrom(p, p.to, x, y) === p.cell ? -1 : 1;
+  view.step = { key: `${x},${y}`, go };
+  return go;
 }
 // p's step from cell with the keys x, y: the free neighbour whose way in (alongEdge) makes the least angle with theirs,
 // within about 45°, else 63° (a wall ahead slid round), a pipe as any cell; −1 none (the walk's, and the cells ahead)
@@ -769,6 +773,7 @@ function think(p) {
     // (there: on it, or out of its twin when it is a pipe)
     const next = game.wayTo(p, view.goal);
     if (next < 0 || next === p.cell || game.twin.get(view.goal) === p.cell) { view.goal = -1; return; }
+    view.step = null;   // (a step the mouse started: decided again once by the keys)
     game.move(p, next);
     p.go = 1;
     return;
@@ -780,6 +785,7 @@ function think(p) {
   if (!x && !y) return;
   const best = stepFrom(p, p.cell, x, y);
   if (best < 0) return;
+  view.step = { key: `${x},${y}`, go: 1 };
   game.move(p, best);
   p.go = 1;
 }
