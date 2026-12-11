@@ -6,7 +6,7 @@ import { button, tabs } from './ui.js';
 import { setMusic, sound } from './sound.js';
 import { NICKNAME, ROOM, join, mine, newRoom, order, room, rooms, send, show } from './online.js';
 
-const VERSION = '0.1.212';   // (the only source: set by tools/ship.sh at each commit, never by hand)
+const VERSION = '0.1.213';   // (the only source: set by tools/ship.sh at each commit, never by hand)
 const R = 100;                       // the globe's radius
 export const query = new URLSearchParams(location.search);   // (the link as opened: newGame rewrites it; debug.js reads it)
 let F = 2 * Math.max(2, Math.round((Number(query.get('f')) || 12) / 2));   // the icosahedron's faces cut into F × F (even: the pillars need it)
@@ -612,6 +612,10 @@ export function newGame(seed, people = peopleOf(F), board) {   // (debug.js: a b
 const POLE = new THREE.Vector3(0, 0, 1), ICE = 0.78;
 const frozen = (c) => Math.abs(c.center.dot(POLE)) > ICE + 0.04 * ((c.id * 7919) % 5);
 const SNOW = 0xeef4ff, FROST = 0xb4ccff;   // (the snow near white, the frosted sides bluish)
+// the desert: a belt round the equator (square to POLE), its edge broken cell by cell as the caps': sand on the ground,
+// the pillars sandstone (their bricks yellowed, their caps ochre)
+const sandy = (c) => Math.abs(c.center.dot(POLE)) < 0.2 + 0.04 * ((c.id * 7919) % 5);
+const SAND = 0xe8c98a, SANDSTONE = 0xf2d39a;
 export function drawBoard() {
   if (world) scene.remove(world);
   const { cells, wall } = game;
@@ -621,10 +625,10 @@ export function drawBoard() {
   const ground = bag(), pillars = bag(), caps = bag();
   for (const c of cells) {
     const tint = 0.03 * ((c.id * 7919) % 5);
-    prism(ground, c, R - s, R, new THREE.Color(frozen(c) ? SNOW : 0x8fd16a).offsetHSL(0, 0, frozen(c) ? -tint / 3 : tint));
+    prism(ground, c, R - s, R, new THREE.Color(frozen(c) ? SNOW : sandy(c) ? SAND : 0x8fd16a).offsetHSL(0, 0, frozen(c) ? -tint / 3 : tint / 2));
     if (wall[c.id] !== 'pillar') continue;
-    prism(pillars, c, R, R + s * WALL, frozen(c) ? FROST : 0xffffff);
-    rimmed(caps, c, R + s * WALL, s * 0.04, 0x4b505e, 0xc9d0de);   // (a stone cap)
+    prism(pillars, c, R, R + s * WALL, frozen(c) ? FROST : sandy(c) ? SANDSTONE : 0xffffff);
+    rimmed(caps, c, R + s * WALL, s * 0.04, sandy(c) ? 0x6b5532 : 0x4b505e, sandy(c) ? 0xe2cc98 : 0xc9d0de);   // (a stone cap)
     if (frozen(c)) band(caps, c, R + s * WALL, BELT, 0, SNOW);   // (snow on it)
   }
   solids = [meshOf(ground, SOLID), meshOf(pillars, BRICK)];
