@@ -6,7 +6,7 @@ import { button, tabs } from './ui.js';
 import { setMusic, sound } from './sound.js';
 import { NICKNAME, ROOM, join, mine, newRoom, order, room, rooms, send, show } from './online.js';
 
-const VERSION = '0.1.291';   // (the only source: set by tools/ship.sh at each commit, never by hand)
+const VERSION = '0.1.292';   // (the only source: set by tools/ship.sh at each commit, never by hand)
 const R = 100;                       // the globe's radius
 export const query = new URLSearchParams(location.search);   // (the link as opened: newGame rewrites it; debug.js reads it)
 let F = 2 * Math.max(2, Math.round((Number(query.get('f')) || 12) / 2));   // the icosahedron's faces cut into F × F (even: the pillars need it)
@@ -657,13 +657,12 @@ const BIOMES = {
   grass: { ground: 0x8fd16a, shade: 1, wall: 0xffffff, rim: 0x4b505e, frame: 0xc9d0de, crate: 0xffffff },
   snow: { ground: 0xeef4ff, shade: -1 / 3, wall: 0xb4ccff, rim: 0x4b505e, frame: 0xc9d0de, crate: 0xb4ccff, top: 0xeef4ff },   // (frosted sides)
   sand: { ground: 0xe8c98a, shade: 1 / 2, wall: 0xf2d39a, rim: 0x6b5532, frame: 0xe2cc98, crate: 0xffffff },   // (sandstone)
-  water: { ground: 0x3f9fe0, shade: 1 / 2 },   // (game.js's river: no walls on it)
 };
-// a cell's land: game.js's river, else by its latitude from NORTH (square to ZERO: each pole half in the day, half in the
-// night): snow round the poles, sand round the equator, grass between; each edge put off a little cell by cell, not a circle
+// a cell's land by its latitude from NORTH (square to ZERO: each pole half in the day, half in the night): snow round
+// the poles, sand round the equator, grass between; each edge put off a little cell by cell, not a circle
 function biome(c) {
   const lat = Math.abs(c.center.dot(NORTH)), off = 0.04 * ((c.id * 7919) % 5);
-  return BIOMES[game.water[c.id] ? 'water' : lat > 0.78 + off ? 'snow' : lat < 0.1 + off / 2 ? 'sand' : 'grass'];
+  return BIOMES[lat > 0.78 + off ? 'snow' : lat < 0.1 + off / 2 ? 'sand' : 'grass'];
 }
 // a cell's column: its ground, and its pillar and cap if it has one, laid into the bags given
 function column(c, ground, pillars, caps) {
