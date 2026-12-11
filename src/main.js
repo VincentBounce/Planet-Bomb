@@ -6,7 +6,7 @@ import { button, tabs } from './ui.js';
 import { setMusic, sound } from './sound.js';
 import { NICKNAME, ROOM, join, mine, newRoom, order, room, rooms, send, show } from './online.js';
 
-const VERSION = '0.1.301';   // (the only source: set by tools/ship.sh at each commit, never by hand)
+const VERSION = '0.1.302';   // (the only source: set by tools/ship.sh at each commit, never by hand)
 const R = 100;                       // the globe's radius
 export const query = new URLSearchParams(location.search);   // (the link as opened: newGame rewrites it; debug.js reads it)
 let F = 2 * Math.max(2, Math.round((Number(query.get('f')) || 12) / 2));   // the icosahedron's faces cut into F × F (even: the pillars need it)
@@ -1050,9 +1050,9 @@ tabs(foot, [{ value: 'off', label: '🔇', title: 'No music' }, { value: 'on', l
 button(document.getElementById('bar'), `Planet Bomb v${VERSION}`, 'How it plays, the credits', () => { info.hidden = !info.hidden; });
 const hex = (c) => '#' + c.toString(16).padStart(6, '0');
 let hudText = '';
-// watching: another walker followed, the camera gliding over to it (view.arc)
+// watching: another walker followed, the camera gliding over to it (glide)
 function follow(i) {
-  if (i !== seat) view.arc = { from: buddies[seat].g.position.clone().normalize(), fwd: view.fwd.clone(), t: 0 };
+  view.glide = { from: buddies[seat].g.position.clone().normalize(), t: 0 };
   seat = i;
   home = true;
 }
@@ -1239,29 +1239,31 @@ function frame() {
       if (m.transparent !== m.opacity < 1) Object.assign(m, { transparent: m.opacity < 1, polygonOffset: m.opacity < 1, polygonOffsetFactor: 8, polygonOffsetUnits: 4000, needsUpdate: true });
     }
   });
-  // the camera: behind and above you, its forward carried along the sphere (kept a tangent where you stand); on an arc
-  // (view.arc: from a point, round an axis, its forward turned with it, higher midway, easing in and out, no lag): while
-  // you warp across, the planet turned half round under it about the axis square to your way in (from the cell you came
-  // by to the pipe); watching, gliding to the walker followed (follow), 0.8 s, round the axis to where it is now
+  // the camera: behind and above you, its forward carried along the sphere (kept a tangent where you stand); while you
+  // warp across, the planet turned half round under it, about the axis square to your way in (from the cell you came by
+  // to the pipe), the camera's forward turned with it; higher midway
   const you = game.players[seat], across = you.warp && you.warp.t >= SINK ? Math.min(1, (you.warp.t - SINK) / TRAVEL) : -1;
-  if (you.warp && !view.arc?.axis) {
+  if (you.warp && !view.warp) {
     const from = cells[you.warp.from].center.clone(), way = from.clone().sub(cells[you.warp.by].center);
-    view.arc = { from, axis: from.clone().cross(way).normalize(), fwd: view.fwd.clone() };
+    view.warp = { from, axis: from.clone().cross(way).normalize(), fwd: view.fwd.clone() };
   }
-  if (!you.warp && view.arc?.axis) view.arc = null;
-  const arc = view.arc, k = arc?.axis ? across : arc ? Math.min(1, (arc.t += dt / 0.8)) : -1;
-  let me = buddies[seat].g.position.clone().normalize(), up = 0;
-  if (k >= 0) {
-    const axis = arc.axis ?? arc.from.clone().cross(me).normalize(), angle = arc.axis ? Math.PI : Math.acos(Math.min(1, arc.from.dot(me)));
-    const a = angle * (0.5 - 0.5 * Math.cos(Math.PI * k));
-    me = arc.from.clone().applyAxisAngle(axis, a);
-    view.fwd.copy(arc.fwd).applyAxisAngle(axis, a);
-    up = s * 12 * Math.sin(Math.PI * k) * (angle / Math.PI);   // (higher the farther)
-    if (!arc.axis && k >= 1) view.arc = null;
+  if (!you.warp) view.warp = null;
+  let me = buddies[seat].g.position.clone().normalize();
+  // (gliding to a walker followed: over the sphere from where the camera was, 0.8 s, easing in and out)
+  if (view.glide) {
+    const g = view.glide, k = 0.5 - 0.5 * Math.cos(Math.PI * Math.min(1, (g.t += dt / 0.8)));
+    me = g.from.clone().applyQuaternion(new THREE.Quaternion().slerp(new THREE.Quaternion().setFromUnitVectors(g.from, me), k));
+    if (g.t >= 1) view.glide = null;
+  }
+  if (across >= 0) {
+    const a = Math.PI * (0.5 - 0.5 * Math.cos(Math.PI * across)), { from, axis, fwd } = view.warp;
+    me = from.clone().applyAxisAngle(axis, a);
+    view.fwd.copy(fwd).applyAxisAngle(axis, a);
   }
   view.fwd.addScaledVector(me, -view.fwd.dot(me)).normalize();
+  const up = across >= 0 ? s * 12 * Math.sin(Math.PI * across) : 0;
   const goal = me.clone().multiplyScalar(R + s * 13 * view.zoom + up).addScaledVector(view.fwd, -s * 9 * view.zoom);
-  if (k >= 0) eye.copy(goal);   // (on its arc: no lag, which would cut through the planet)
+  if (across >= 0) eye.copy(goal);   // (on its arc: no lag, which would cut through the planet)
   else eye.lerp(goal, 1 - Math.exp(-dt * 8));
   camera.position.copy(eye);
   camera.up.copy(me);
