@@ -1,12 +1,12 @@
 // Planet Bomb: a bomb game on a hex sphere. The camera follows you from behind and above; the arrows walk along the
 // grid's lines, Space drops a bomb. The rules in game.js; here the drawing, the camera and the keys.
 import * as THREE from 'three';
-import { CURSES, FLAME, FUSE, ITEMS, LASTS, RISE, ROUND, SEATS, WAVE, SINK, TRAVEL, makeGame, seatsOf } from './game.js';
+import { CURSES, FLAME, FUSE, ITEMS, LASTS, NORTH, RISE, ROUND, SEATS, WAVE, SINK, TRAVEL, ZERO, makeGame, seatsOf } from './game.js';
 import { button, tabs } from './ui.js';
 import { setMusic, sound } from './sound.js';
 import { NICKNAME, ROOM, join, mine, newRoom, order, room, rooms, send, show } from './online.js';
 
-const VERSION = '0.1.286';   // (the only source: set by tools/ship.sh at each commit, never by hand)
+const VERSION = '0.1.287';   // (the only source: set by tools/ship.sh at each commit, never by hand)
 const R = 100;                       // the globe's radius
 export const query = new URLSearchParams(location.search);   // (the link as opened: newGame rewrites it; debug.js reads it)
 let F = 2 * Math.max(2, Math.round((Number(query.get('f')) || 12) / 2));   // the icosahedron's faces cut into F × F (even: the pillars need it)
@@ -24,11 +24,10 @@ document.body.appendChild(renderer.domElement);
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(45, 1, 1, R * 10);
 scene.add(camera);
-// the day side: the globe's half toward SUN, lit warm from there, bluish from the other side (the night side); the sky
+// the day side: the globe's half toward ZERO (the sun over it, at noon), lit warm from there, bluish from the other side (the night side); the sky
 // over you day or night as you stand (night, below)
-const SUN = new THREE.Vector3(0, 1, 0);
 const sky = new THREE.HemisphereLight(0xfff4e8, 0x6a7fa8, 1.6);
-sky.position.copy(SUN);
+sky.position.copy(ZERO);
 scene.add(sky);
 const sun = new THREE.DirectionalLight(0xffffff, 1.8);   // over the camera's shoulder: the side seen is always lit
 sun.position.set(-0.5, 1, 0.6);
@@ -224,13 +223,13 @@ function sparkOf(s) {
   spark.userData.glowing = glowing;
   return { spark, rays };
 }
-// the planet's own fuse, a bomb's as the planet is one: rooted on the pillar at midnight (the one nearest −SUN), a rope
+// the planet's own fuse, a bomb's as the planet is one: rooted on the pillar at midnight (the one nearest −ZERO), a rope
 // rising from it square to the ground, then bent, a crook (a cubic Bézier: its last two points turned round its top by
-// half its lean, then all of it, its tip pointing that way) swaying from the north (the way to POLE) to the south and
+// half its lean, then all of it, its tip pointing that way) swaying from the north (the way to NORTH) to the south and
 // back (sway), its spark burning down it the round's time long (ROUND), a light round it lighting the night
 function planetFuse() {
   const root = game.cells[game.root].center;
-  const side = POLE.clone().addScaledVector(root, -POLE.dot(root)).normalize(), at = (h, k) => root.clone().multiplyScalar(R + s * h).addScaledVector(side, s * k);
+  const side = NORTH.clone().addScaledVector(root, -NORTH.dot(root)).normalize(), at = (h, k) => root.clone().multiplyScalar(R + s * h).addScaledVector(side, s * k);
   const bendOf = (lean) => {   // (up 5 steps, then 3 more turned half its lean, then 3 turned all of it: in steps)
     const [h, k] = [WALL + 5 + 3 * Math.cos(lean / 2), 3 * Math.sin(lean / 2)];
     return new THREE.CubicBezierCurve3(at(WALL, 0), at(WALL + 5, 0), at(h, k), at(h + 3 * Math.cos(lean), k + 3 * Math.sin(lean)));
@@ -660,11 +659,10 @@ const BIOMES = {
   sand: { ground: 0xe8c98a, shade: 1 / 2, wall: 0xf2d39a, rim: 0x6b5532, frame: 0xe2cc98, crate: 0xffffff },   // (sandstone)
   water: { ground: 0x3f9fe0, shade: 1 / 2 },   // (game.js's river: no walls on it)
 };
-// a cell's land: game.js's river, else by its latitude from POLE (square to SUN: each pole half in the day, half in the
+// a cell's land: game.js's river, else by its latitude from NORTH (square to ZERO: each pole half in the day, half in the
 // night): snow round the poles, sand round the equator, grass between; each edge put off a little cell by cell, not a circle
-const POLE = new THREE.Vector3(0, 0, 1);
 function biome(c) {
-  const lat = Math.abs(c.center.dot(POLE)), off = 0.04 * ((c.id * 7919) % 5);
+  const lat = Math.abs(c.center.dot(NORTH)), off = 0.04 * ((c.id * 7919) % 5);
   return BIOMES[game.water[c.id] ? 'water' : lat > 0.78 + off ? 'snow' : lat < 0.1 + off / 2 ? 'sand' : 'grass'];
 }
 // a cell's column: its ground, and its pillar and cap if it has one, laid into the bags given
@@ -760,8 +758,8 @@ export function drawBoard() {
   items = new Map(); bombs = new Map(); emitters.clear(); shots.length = 0; chips.length = scorches.length = fire.list.length = smoke.list.length = 0;
   buddies = [];
   game.players.forEach(addBuddy);
-  // the camera's forward, a tangent at your place: along one of your cell's lines, to a free cell
-  const mine = cells[game.players[seat].cell], to = mine.nb.find((n) => !wall[n]);
+  // the camera's forward, a tangent at your place: along one of your cell's lines, to its free cell most to the north
+  const mine = cells[game.players[seat].cell], to = mine.nb.filter((n) => !wall[n]).reduce((a, b) => (cells[b].center.dot(NORTH) > cells[a].center.dot(NORTH) ? b : a));
   view = { fwd: cells[to].center.clone().sub(mine.center).normalize(), zoom: 1, shake: 0, goal: -1 };
   marks.clear();   // (another board, its own pipes and bombs: the marks found anew)
   for (const m of [hover, ...aheads]) mark(m, []);
@@ -1081,7 +1079,7 @@ const stars = new THREE.Points(new THREE.BufferGeometry().setFromPoints(Array.fr
 scene.add(stars);
 function night(over) {
   stars.position.copy(camera.position);
-  const h = THREE.MathUtils.clamp(over.dot(SUN), SKY[0][0], SKY.at(-1)[0]), i = Math.max(1, SKY.findIndex(([at]) => at >= h));
+  const h = THREE.MathUtils.clamp(over.dot(ZERO), SKY[0][0], SKY.at(-1)[0]), i = Math.max(1, SKY.findIndex(([at]) => at >= h));
   const [a, b] = [SKY[i - 1], SKY[i]], k = (h - a[0]) / (b[0] - a[0]);
   mixed.forEach((c, j) => c.set(a[j + 1]).lerp(new THREE.Color(b[j + 1]), k));
   const css = `radial-gradient(circle at 50% 30%, #${mixed[0].getHexString()} 0%, #${mixed[1].getHexString()} 45%, #${mixed[2].getHexString()} 100%)`;

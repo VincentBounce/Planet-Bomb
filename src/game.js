@@ -1,6 +1,11 @@
 // The rules: a hex sphere's cells, their walls (pillars that stand, crates that burn), the bombs and their blasts along
 // the grid's straight lines, the players and the bots. Nothing drawn here: main.js draws what this keeps.
+import * as THREE from 'three';
 import { hexSphere } from './hexsphere.js';
+
+// the Earth's frame, every place on it built from it: ZERO, the first player's start, under the sun at noon; NORTH,
+// straight ahead of it, the snowy pole's way; EAST, on its right
+export const ZERO = new THREE.Vector3(0, 1, 0), NORTH = new THREE.Vector3(0, 0, 1), EAST = NORTH.clone().cross(ZERO);
 
 export const FUSE = 2.4;      // a bomb's seconds before it blows
 export const FLAME = 0.4;     // a blast's seconds, deadly all along
@@ -47,9 +52,9 @@ export function makeGame(f, seed, people) {
   // the pillars: the cells whose weights are all even, the hex grid's twin of the square grid's (even, even) pillars; one
   // cell in four; two lines in three through a free cell run on, the third meets pillars. The 12 pentagons (all even
   // too) are pipes instead: a walker stepping in comes out of the opposite one, on the planet's far side
-  // a river, a ford: half a meridian on the day side (+y, the sun's), from pole to pole, winding a little, about two cells
+  // a river, a ford: half a meridian a quarter turn east of ZERO, from pole to pole, winding a little, about two cells
   // wide, its edge put off cell by cell; no walls on it, crates nor pillars
-  const water = cells.map(({ id, center: c }) => c.y > 0 && Math.abs(c.x - 0.1 * Math.sin(4 * c.z)) < 0.09 + 0.01 * ((id * 7919) % 5));
+  const water = cells.map(({ id, center: c }) => c.dot(EAST) > 0 && Math.abs(c.dot(ZERO) - 0.1 * Math.sin(4 * c.dot(NORTH))) < 0.09 + 0.01 * ((id * 7919) % 5));
   const wall = cells.map((c) => (!c.pent && !water[c.id] && c.weights.every(([, w]) => w % 2 === 0) ? 'pillar' : null));
   const pipes = cells.filter((c) => c.pent), twin = new Map(pipes.map((a) => [a.id, pipes.find((b) => b.center.dot(a.center) < -0.99).id]));
   const item = new Array(N).fill(null), hidden = new Array(N).fill(null);   // an item on a cell, under a crate
@@ -68,10 +73,12 @@ export function makeGame(f, seed, people) {
     }
     return seen;
   }
-  // the spawns: as many points spread evenly on the sphere as people (a Fibonacci spiral's), each the free cell nearest
+  // the spawns: as many points spread evenly on the sphere as people (a Fibonacci spiral's round ZERO, from it to its
+  // far side: the first person's at ZERO), each the free cell nearest
   const spawns = people.map((_, i) => {
-    const y = 1 - (2 * i + 1) / people.length, r = Math.sqrt(1 - y * y), x = Math.cos(i * GOLDEN) * r, z = Math.sin(i * GOLDEN) * r;
-    return cells.filter((c) => !wall[c.id] && !c.pent).reduce((a, b) => (b.center.x * x + b.center.y * y + b.center.z * z > a.center.x * x + a.center.y * y + a.center.z * z ? b : a)).id;
+    const h = 1 - (2 * i) / Math.max(1, people.length - 1), r = Math.sqrt(1 - h * h);
+    const at = ZERO.clone().multiplyScalar(h).addScaledVector(NORTH, Math.cos(i * GOLDEN) * r).addScaledVector(EAST, Math.sin(i * GOLDEN) * r);
+    return cells.filter((c) => !wall[c.id] && !c.pent).reduce((a, b) => (b.center.dot(at) > a.center.dot(at) ? b : a)).id;
   });
   const room = new Set(spawns.flatMap((s) => [...within(s, 2)]));
   for (const c of cells) {
@@ -80,13 +87,12 @@ export function makeGame(f, seed, people) {
     if (rand() < LOOT) hidden[c.id] = drawn(rand() * 12);
   }
 
-  // the planet's end: its fuse (main.js draws it) rooted on the pillar at midnight (the one nearest −SUN, the sun along
-  // y), burnt out at ROUND; then each cell blown off into space at its doom, one after another from that pillar to the
+  // the planet's end: its fuse (main.js draws it) rooted on the pillar at midnight (the one nearest −ZERO), burnt out at ROUND; then each cell blown off into space at its doom, one after another from that pillar to the
   // far side over WAVE: a walker on a cell blown, gone (the last one gone wins)
-  const root = cells.filter((c) => wall[c.id] === 'pillar').reduce((a, b) => (b.center.y < a.center.y ? b : a));
+  const root = cells.filter((c) => wall[c.id] === 'pillar').reduce((a, b) => (b.center.dot(ZERO) < a.center.dot(ZERO) ? b : a));
   // (one after another along a spiral from that pillar to the far side, one cell wide: its arms a step apart; a cell's
   // place on it, u: its arm, n, from how far it lies (d), then how far round (φ, from the north, 0 to 1))
-  const r = root.center, north = r.clone().set(0, 0, 1).addScaledVector(r, -r.z).normalize(), east = r.clone().cross(north);
+  const r = root.center, north = NORTH.clone().addScaledVector(r, -r.dot(NORTH)).normalize(), east = r.clone().cross(north);
   const turns = Math.PI / Math.acos(cells[0].center.dot(cells[cells[0].nb[0]].center));   // (π over a step's angle)
   const u = cells.map(({ center: c }) => {
     const d = Math.acos(Math.min(1, c.dot(r))), φ = (Math.atan2(c.dot(east), c.dot(north)) / (2 * Math.PI) + 1) % 1;
