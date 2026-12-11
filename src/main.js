@@ -6,7 +6,7 @@ import { button, tabs } from './ui.js';
 import { setMusic, sound } from './sound.js';
 import { NICKNAME, ROOM, join, mine, newRoom, order, room, rooms, send, show } from './online.js';
 
-const VERSION = '0.1.261';   // (the only source: set by tools/ship.sh at each commit, never by hand)
+const VERSION = '0.1.262';   // (the only source: set by tools/ship.sh at each commit, never by hand)
 const R = 100;                       // the globe's radius
 export const query = new URLSearchParams(location.search);   // (the link as opened: newGame rewrites it; debug.js reads it)
 let F = 2 * Math.max(2, Math.round((Number(query.get('f')) || 12) / 2));   // the icosahedron's faces cut into F × F (even: the pillars need it)
@@ -169,6 +169,8 @@ function buddy(color, s) {
   top.position.y = s * (LEG - 0.02);
   g.add(top, shadow(s * 0.4));
   g.userData.legs = legs;
+  g.updateMatrixWorld();
+  g.userData.belly = { at: body.getWorldPosition(new THREE.Vector3()), r: s * 0.34 * top.scale.x };   // (its body's ball: a ladder held against it)
   // (its materials, its own: see-through when you walk by it)
   g.userData.solid = [];
   g.traverse((m) => { if (m.isMesh && !m.material.transparent && !g.userData.solid.includes(m.material)) { m.material = m.material.clone(); g.userData.solid.push(m.material); } });   // (its shadow, see-through already, left as it is)
@@ -599,6 +601,8 @@ function fall(dt) {
   }
 }
 
+// a power wearing off (climb, shield; its seconds left): 1 as it starts, e times more every 4.8 s, e^2.5 as it ends
+const wearing = (left) => Math.exp(2.5 * (1 - (left ?? 0) / LASTS));
 // a player's buddy drawn, facing a neighbour of its cell
 export function addBuddy(p) {
   const { cells } = game, g = buddy(p.color, s * BUDDY), nb = cells[cells[p.cell].nb[0]].center;
@@ -609,11 +613,12 @@ export function addBuddy(p) {
   aura.add(aura.userData.lune);
   world.add(g, aura);   // (beside it, not on it: turned as the camera, its sweep its own as the walker turns)
   // (climbing crates: the ladder's token with two rungs held before it, from its feet to its middle, leaning ahead as
-  // steep as a step up: LID high over EDGE)
-  const ladder = new THREE.Group().add(TOKEN.climb(s * BUDDY * 1.9, [-0.07, 0.07]));
-  ladder.children[0].position.y = s * BUDDY * 0.38;
-  ladder.position.z = s * BUDDY * 0.45;
-  ladder.rotation.x = Math.atan2(EDGE, LID);
+  // steep as a step up, LID high over EDGE, its rails grazing its body: their line as far from its belly's middle as
+  // its radius and theirs)
+  const k = s * BUDDY * 1.9, ladder = new THREE.Group().add(TOKEN.climb(k, [-0.07, 0.07])), lean = Math.atan2(EDGE, LID), { at, r } = g.userData.belly;
+  ladder.children[0].position.y = k * 0.2;   // (its foot on the ground)
+  ladder.position.z = (r + k * 0.02 - at.y * Math.sin(lean)) / Math.cos(lean);
+  ladder.rotation.x = lean;
   g.add(ladder);
   buddies.push({ g, aura, ladder, face: nb.clone().sub(cells[p.cell].center), gone: 0, stride: 0 });
 }
@@ -1162,7 +1167,7 @@ function frame() {
     }
     b.warping = p.warp ? (w >= SINK ? 'across' : 'down') : null;
     // (its sweep: a turn about every 1.3 s at first, faster and faster, e times faster every 4.8 s, as the shield wears off)
-    b.aura.userData.lune.rotation.y += dt * 5 * Math.exp(2.5 * (1 - (p.shield ?? 0) / LASTS));
+    b.aura.userData.lune.rotation.y += dt * 5 * wearing(p.shield);
     let lift = height(p.cell), tall = 1, wide = 1, seen = true;
     if (p.warp) {
       const way = piped(p.warp, p.cell, SLIM);
@@ -1185,6 +1190,7 @@ function frame() {
     b.aura.scale.set(wide, tall, wide);
     b.aura.visible = seen && p.shield > 0;
     b.ladder.visible = p.climb > 0;
+    b.ladder.scale.y = 1 - (wearing(p.climb) - 1) / (Math.E ** 2.5 - 1);   // (melting down to its foot, as fast as the shield's sweep turns)
     // (legs swung while it steps, at rest standing straight)
     b.stride = p.to >= 0 && (p.bot || p.go) ? b.stride + dt * 14 * p.speed : 0;
     b.g.userData.legs.forEach((hip, k) => { hip.rotation.x = 0.6 * Math.sin(b.stride + k * Math.PI); });
