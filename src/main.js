@@ -6,7 +6,7 @@ import { button, tabs } from './ui.js';
 import { setMusic, sound } from './sound.js';
 import { NICKNAME, ROOM, join, mine, newRoom, order, room, rooms, send, show } from './online.js';
 
-const VERSION = '0.1.178';   // (the only source: set by tools/ship.sh at each commit, never by hand)
+const VERSION = '0.1.179';   // (the only source: set by tools/ship.sh at each commit, never by hand)
 const R = 100;                       // the globe's radius
 export const query = new URLSearchParams(location.search);   // (the link as opened: newGame rewrites it; debug.js reads it)
 let F = 2 * Math.max(2, Math.round((Number(query.get('f')) || 12) / 2));   // the icosahedron's faces cut into F × F (even: the pillars need it)
@@ -710,14 +710,14 @@ function wayOn(cell, x, y) {
   return way.addScaledVector(here, -way.dot(here)).normalize();
 }
 // p's step from cell with the keys x, y: the free neighbour whose way makes the least angle with theirs, within 45°,
-// else 60° (a wall ahead slid round), a pipe within 60° first; −1 none (the walk's, and the cells shown ahead of you)
+// else 60° (a wall ahead slid round), a pipe as any cell; −1 none (the walk's, and the cells shown ahead of you)
 function stepFrom(p, cell, x, y) {
   const { cells } = game, here = cells[cell].center, way = wayOn(cell, x, y), at = { ...p, cell };
   let best = -1, off = Infinity;
   for (const least of [0.7, 0.45]) {
     for (const n of cells[cell].nb) {
-      const along = cells[n].center.clone().sub(here).normalize().dot(way), o = -along - (cells[n].pent ? 1 : 0);
-      if (along > (cells[n].pent ? 0.45 : least) && game.canStep(at, n) && o < off) { best = n; off = o; }
+      const along = cells[n].center.clone().sub(here).normalize().dot(way);
+      if (along > least && game.canStep(at, n) && -along < off) { best = n; off = -along; }
     }
     if (best >= 0) return best;
   }
@@ -789,7 +789,7 @@ function play(dt) {
 
 // the cells ahead of you while you hold arrows, where they would take you: a rim round each, as the mouse's, fading
 // the farther (AHEAD: their opacities, the next first)
-const AHEAD = [0.6];
+const AHEAD = [0.6, 0.35, 0.15];
 const aheads = AHEAD.map((opacity) => scene.add(new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }))).children.at(-1));
 let aheadKey = '';
 function showAhead() {
