@@ -47,7 +47,10 @@ export function makeGame(f, seed, people) {
   // the pillars: the cells whose weights are all even, the hex grid's twin of the square grid's (even, even) pillars; one
   // cell in four; two lines in three through a free cell run on, the third meets pillars. The 12 pentagons (all even
   // too) are pipes instead: a walker stepping in comes out of the opposite one, on the planet's far side
-  const wall = cells.map((c) => (!c.pent && c.weights.every(([, w]) => w % 2 === 0) ? 'pillar' : null));
+  // a river, a ford: half a meridian on the day side (+y, the sun's), from pole to pole, winding a little, about two cells
+  // wide, its edge put off cell by cell; no walls on it, crates nor pillars
+  const water = cells.map(({ id, center: c }) => c.y > 0 && Math.abs(c.x - 0.1 * Math.sin(4 * c.z)) < 0.09 + 0.01 * ((id * 7919) % 5));
+  const wall = cells.map((c) => (!c.pent && !water[c.id] && c.weights.every(([, w]) => w % 2 === 0) ? 'pillar' : null));
   const pipes = cells.filter((c) => c.pent), twin = new Map(pipes.map((a) => [a.id, pipes.find((b) => b.center.dot(a.center) < -0.99).id]));
   const item = new Array(N).fill(null), hidden = new Array(N).fill(null);   // an item on a cell, under a crate
   const bombs = [], flames = new Map();   // flames: cell → seconds left
@@ -72,7 +75,7 @@ export function makeGame(f, seed, people) {
   });
   const room = new Set(spawns.flatMap((s) => [...within(s, 2)]));
   for (const c of cells) {
-    if (wall[c.id] || c.pent || room.has(c.id) || rand() >= CRATES) continue;
+    if (wall[c.id] || c.pent || water[c.id] || room.has(c.id) || rand() >= CRATES) continue;
     wall[c.id] = 'crate';
     if (rand() < LOOT) hidden[c.id] = drawn(rand() * 12);
   }
@@ -315,6 +318,6 @@ export function makeGame(f, seed, people) {
     return players.at(-1);
   }
 
-  const g = { time: 0, root: root.id, doom, cells, wall, item, bombs, flames, blasts, players, at, spot, startOf, ahead, blastOf, canStep, move, dropBomb, wayTo, addPlayer, command, botThink, update, twin };   // (time: the round's, s; twin: a pipe's, main.js's clicked pipe reached, debug.js's pipes taken away)
+  const g = { time: 0, root: root.id, doom, cells, water, wall, item, bombs, flames, blasts, players, at, spot, startOf, ahead, blastOf, canStep, move, dropBomb, wayTo, addPlayer, command, botThink, update, twin };   // (time: the round's, s; twin: a pipe's, main.js's clicked pipe reached, debug.js's pipes taken away)
   return g;
 }
