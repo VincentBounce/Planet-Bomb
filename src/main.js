@@ -6,7 +6,7 @@ import { button, tabs } from './ui.js';
 import { setMusic, sound } from './sound.js';
 import { NICKNAME, ROOM, join, mine, newRoom, order, room, rooms, send, show } from './online.js';
 
-const VERSION = '0.1.297';   // (the only source: set by tools/ship.sh at each commit, never by hand)
+const VERSION = '0.1.298';   // (the only source: set by tools/ship.sh at each commit, never by hand)
 const R = 100;                       // the globe's radius
 export const query = new URLSearchParams(location.search);   // (the link as opened: newGame rewrites it; debug.js reads it)
 let F = 2 * Math.max(2, Math.round((Number(query.get('f')) || 12) / 2));   // the icosahedron's faces cut into F × F (even: the pillars need it)
@@ -797,9 +797,11 @@ function under(e) {
   const c = game.cells.reduce((a, b) => (b.center.dot(hit) > a.center.dot(hit) ? b : a)).id;
   return gone(c) ? -1 : c;   // (a cell blown off: gone, the view turned by a drag there)
 }
-// a cell you can walk to (its hover rim white, a click on it taken; red: out of reach; dead: none, a drag anywhere
-// turning the planet)
-const reachable = (c) => game.players[seat].alive && game.wayTo(game.players[seat], c) >= 0;
+// you play: a seat of yours online (not watching), alive
+const playing = () => !(ROOM && mine < 0) && game.players[seat].alive;
+// a cell you can walk to (its hover rim white, a click on it taken; red: out of reach; not playing: none, a drag
+// anywhere turning the planet)
+const reachable = (c) => playing() && game.wayTo(game.players[seat], c) >= 0;
 renderer.domElement.addEventListener('pointerdown', (e) => {
   if (e.button === 2) return game.dropBomb(game.players[seat]);
   const c = e.button ? -1 : under(e);
@@ -834,7 +836,7 @@ function lips() {
   for (const m of marks) for (const c of m.userData.cells) if (pipes.has(c)) lipOf(c).lerp(m.material.color, m.material.opacity);
 }
 renderer.domElement.addEventListener('pointermove', (e) => {
-  const c = game.players[seat].alive ? under(e) : -1;   // (dead: no cell hovered)
+  const c = playing() ? under(e) : -1;   // (not playing: no cell hovered)
   if (c === (hover.userData.cells[0] ?? -1)) return;
   if (c >= 0) hover.material.color.set(reachable(c) ? 0xffffff : 0xff3b3b);
   renderer.domElement.classList.toggle('walk', c >= 0 && reachable(c));   // (the cursor: a finger to walk there, else the hand)
@@ -1260,7 +1262,7 @@ function frame() {
   camera.lookAt(toward.multiplyScalar(Math.cos(a)).addScaledVector(side, Math.sin(a)).multiplyScalar(R).add(eye).add(shake));
   // (the hand's turn over it, going back to none as you walk by the keys, or after a cell clicked or a double click off
   // the planet till a drag; out: none, the view yours)
-  if ((game.players[seat].alive && held.size) || home) turn.slerp(new THREE.Quaternion(), 1 - Math.exp(-dt * 5));
+  if ((playing() && held.size) || home) turn.slerp(new THREE.Quaternion(), 1 - Math.exp(-dt * 5));
   camera.position.applyQuaternion(turn);
   camera.quaternion.premultiply(turn);
   night(camera.position.clone().normalize());
