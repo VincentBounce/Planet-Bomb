@@ -6,7 +6,7 @@ import { button, tabs } from './ui.js';
 import { setMusic, sound } from './sound.js';
 import { NICKNAME, ROOM, join, mine, newRoom, order, room, rooms, send, show } from './online.js';
 
-const VERSION = '0.1.310';   // (the only source: set by tools/ship.sh at each commit, never by hand)
+const VERSION = '0.1.311';   // (the only source: set by tools/ship.sh at each commit, never by hand)
 const R = 100;                       // the globe's radius
 export const query = new URLSearchParams(location.search);   // (the link as opened: newGame rewrites it; debug.js reads it)
 let F = 2 * Math.max(2, Math.round((Number(query.get('f')) || 12) / 2));   // the icosahedron's faces cut into F × F (even: the pillars need it)
@@ -738,7 +738,7 @@ function blow(dt) {
 // its ground as one, no ground under the pillars (sunk: a hole, a walker in it falling to the heart), each pillar and
 // its cap a cork of its own, lifted off straight at its doom, faster and faster (flight), a blast pushing it out
 // through its hole from the heart's middle
-const sunk = (c) => game.end === 'magma' && game.doom[c] < Infinity;
+const sunk = (c) => game.end === 'magma' && game.time >= ROUND && game.doom[c] < Infinity;   // (holes once the end begins)
 function cork() {
   if (!columns) {
     const ground = bag();
