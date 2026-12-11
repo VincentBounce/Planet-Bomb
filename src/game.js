@@ -41,7 +41,7 @@ function rng(seed) {
   };
 }
 
-// f even; people: [{ name, color, bot }], the first four spawned at the tetrahedron's corners
+// f even; people: [{ name, color, bot }], spawned spread on the sphere (spawns)
 export function makeGame(f, seed, people) {
   const cells = hexSphere(f), rand = rng(seed), N = cells.length;
   // the pillars: the cells whose weights are all even, the hex grid's twin of the square grid's (even, even) pillars; one
