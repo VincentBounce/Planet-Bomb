@@ -6,7 +6,7 @@ import { button, tabs } from './ui.js';
 import { setMusic, sound } from './sound.js';
 import { NICKNAME, ROOM, join, mine, newRoom, order, room, rooms, send, show } from './online.js';
 
-const VERSION = '0.1.260';   // (the only source: set by tools/ship.sh at each commit, never by hand)
+const VERSION = '0.1.261';   // (the only source: set by tools/ship.sh at each commit, never by hand)
 const R = 100;                       // the globe's radius
 export const query = new URLSearchParams(location.search);   // (the link as opened: newGame rewrites it; debug.js reads it)
 let F = 2 * Math.max(2, Math.round((Number(query.get('f')) || 12) / 2));   // the icosahedron's faces cut into F × F (even: the pillars need it)
@@ -179,7 +179,9 @@ function buddy(color, s) {
 const MOUTH = 0.37;   // a pipe's inside's radius, in steps
 const SLIM = (2 * MOUTH) / (0.85 * BUDDY);   // (a buddy squeezed through it: as wide as its inside)
 const SLIM_BOMB = MOUTH / 0.6;   // (a bomb's: its radius BALL, below)
-const PIPE = 0.65, WALL = 0.85, LID = WALL * 0.75;   // (WALL: a pillar's top, in steps, 4 rows of bricks; LID: a crate's, 3 of them: no sliver of a row above it)
+// (WALL: a pillar's top, in steps, 4 rows of bricks; LID: a crate's, 3 of them: no sliver of a row above it; EDGE: a
+// step up or down, from −EDGE to EDGE of a step's way, −1 its cell's middle, 1 the next's: EDGE steps long)
+const PIPE = 0.65, WALL = 0.85, LID = WALL * 0.75, EDGE = 0.2;
 const LIP = 0x4ccf62;   // (a pipe's rim's green)
 function pipeMesh(s) {
   const g = new THREE.Group(), green = mat(0x34b04a, { roughness: 0.35 }), tube = (r, h, y, m) => {
@@ -369,11 +371,11 @@ const TOKEN = {
     face.position.z = s * 0.03;
     return new THREE.Group().add(rim, face).rotateY(Math.PI / 2);   // (its face to +x, as the others face)
   },
-  // (two wooden rails, four rungs)
-  climb(s) {
+  // (two wooden rails, four rungs: their heights, a walker's two)
+  climb(s, rungs = [-0.13, -0.045, 0.045, 0.13]) {
     const g = new THREE.Group(), wood = mat(0xd9a265, { roughness: 0.8 });
     for (const x of [-0.08, 0.08]) g.add(rod(s, [x, -0.2, 0], [x, 0.2, 0], 0.02, wood));
-    for (const y of [-0.13, -0.045, 0.045, 0.13]) g.add(rod(s, [-0.08, y, 0], [0.08, y, 0], 0.015, wood));
+    for (const y of rungs) g.add(rod(s, [-0.08, y, 0], [0.08, y, 0], 0.015, wood));
     return g;
   },
   // (a grey-green body, a round shell its spiral raised on its side, two eye stalks)
@@ -606,7 +608,14 @@ export function addBuddy(p) {
   aura.userData.lune = new THREE.Mesh(new THREE.SphereGeometry(s * BUDDY * 0.63, 12, 20, 0, 0.7), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.35, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
   aura.add(aura.userData.lune);
   world.add(g, aura);   // (beside it, not on it: turned as the camera, its sweep its own as the walker turns)
-  buddies.push({ g, aura, face: nb.clone().sub(cells[p.cell].center), gone: 0, stride: 0 });
+  // (climbing crates: the ladder's token with two rungs held before it, from its feet to its middle, leaning ahead as
+  // steep as a step up: LID high over EDGE)
+  const ladder = new THREE.Group().add(TOKEN.climb(s * BUDDY * 1.9, [-0.07, 0.07]));
+  ladder.children[0].position.y = s * BUDDY * 0.38;
+  ladder.position.z = s * BUDDY * 0.45;
+  ladder.rotation.x = Math.atan2(EDGE, LID);
+  g.add(ladder);
+  buddies.push({ g, aura, ladder, face: nb.clone().sub(cells[p.cell].center), gone: 0, stride: 0 });
 }
 // one of each item laid round you, on the free cells nearest (&items, debug.js)
 export function layItems() {
@@ -1165,7 +1174,7 @@ function frame() {
       if (p.to >= 0) {
         const from = cells[p.cell].center, to = cells[p.to].center, s = (pos.dot(to) - pos.dot(from)) / (1 - from.dot(to));
         b.face.copy(to).sub(game.startOf(p));
-        lift += (height(p.to) - lift) * THREE.MathUtils.smoothstep(s, -0.2, 0.2);
+        lift += (height(p.to) - lift) * THREE.MathUtils.smoothstep(s, -EDGE, EDGE);
       }
     }
     lift += flight(game.at(p));   // (its cell blown off: shot out with it)
@@ -1175,6 +1184,7 @@ function frame() {
     stand(b.aura, pos, view.fwd, lift + s * BUDDY * 0.55 * tall);   // (round its middle, squeezed with it)
     b.aura.scale.set(wide, tall, wide);
     b.aura.visible = seen && p.shield > 0;
+    b.ladder.visible = p.climb > 0;
     // (legs swung while it steps, at rest standing straight)
     b.stride = p.to >= 0 && (p.bot || p.go) ? b.stride + dt * 14 * p.speed : 0;
     b.g.userData.legs.forEach((hip, k) => { hip.rotation.x = 0.6 * Math.sin(b.stride + k * Math.PI); });
