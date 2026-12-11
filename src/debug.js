@@ -3,7 +3,7 @@
 // you; Empty, Walls only, Walls + Pipes, a board bared (solo); You or AI, your seat played by you or by this page (a test player); online, the way to the room and back, the
 // put backs, Copy.
 import * as THREE from 'three';
-import { addBuddy, aheads, buddies, drawBoard, game, layItems, newGame, query, s, seat, setup, view, wick } from './main.js';
+import { addBuddy, aheads, buddies, drawBoard, game, layItems, newGame, query, s, seat, view, wick } from './main.js';
 import { ROUND } from './game.js';
 import { ROOM, net, send, timing } from './online.js';
 import { button, tabs } from './ui.js';
@@ -25,9 +25,6 @@ button(row, 'Items', 'One of each item round you, and a dummy standing still bes
 });
 // solo: the round's end at once, the planet's fuse burnt down to its last 3 s (online: the room's time, untouched)
 if (!ROOM) button(row, 'End', 'The planet’s fuse burnt down to its last 3 s, then the planet blown off', () => { game.time = Math.max(game.time, ROUND - 3); });
-// solo: the planet's end, its cells blown off in a spiral, or its pillars lifted off over magma (a new game at once)
-if (!ROOM) tabs(row, [{ value: 'spiral', label: 'Spiral', title: 'Its cells blown off into space one after another, in a spiral' }, { value: 'magma', label: 'Magma', title: 'Its pillars lifted off at random, magma under them' }],
-  setup.end, (v) => { setup.end = v; newGame(Math.floor(Math.random() * 1e6)); });
 // solo: a new board bared, to walk every way, you alone on it, no item nor bomb: Empty, no wall nor pipe; Walls only,
 // the pillars; Walls + Pipes, the pillars and the pipes; Half crates, those and the crates on your half of the planet
 // (none on: a board as played, after New game)

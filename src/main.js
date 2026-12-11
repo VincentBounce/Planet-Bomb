@@ -6,7 +6,7 @@ import { button, tabs } from './ui.js';
 import { setMusic, sound } from './sound.js';
 import { NICKNAME, ROOM, join, mine, newRoom, order, room, rooms, send, show } from './online.js';
 
-const VERSION = '0.1.311';   // (the only source: set by tools/ship.sh at each commit, never by hand)
+const VERSION = '0.1.312';   // (the only source: set by tools/ship.sh at each commit, never by hand)
 const R = 100;                       // the globe's radius
 export const query = new URLSearchParams(location.search);   // (the link as opened: newGame rewrites it; debug.js reads it)
 let F = 2 * Math.max(2, Math.round((Number(query.get('f')) || 12) / 2));   // the icosahedron's faces cut into F × F (even: the pillars need it)
@@ -38,20 +38,6 @@ camera.add(sun);
 // its texture's coordinates: each side's from its edge (u) and its height (v); the top's at the sides' scale (an edge
 // across, the height up), laid along one of its edges drawn by its id (walls and crates not all turned alike)
 const bag = () => ({ pos: [], col: [], uv: [] });
-// magma: a ball's colour by a noise moving through it, dark red crust, orange, white-hot veins
-const MAGMA = new THREE.ShaderMaterial({
-  uniforms: { time: { value: 0 } },
-  vertexShader: 'varying vec3 p; void main() { p = normalize(position) * 3.0; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-  fragmentShader: `uniform float time; varying vec3 p;
-    float h(vec3 q) { return fract(sin(dot(q, vec3(127.1, 311.7, 74.7))) * 43758.5453); }
-    float n(vec3 q) { vec3 i = floor(q), f = fract(q); f = f * f * (3.0 - 2.0 * f);
-      return mix(mix(mix(h(i), h(i + vec3(1, 0, 0)), f.x), mix(h(i + vec3(0, 1, 0)), h(i + vec3(1, 1, 0)), f.x), f.y),
-                 mix(mix(h(i + vec3(0, 0, 1)), h(i + vec3(1, 0, 1)), f.x), mix(h(i + vec3(0, 1, 1)), h(i + vec3(1, 1, 1)), f.x), f.y), f.z); }
-    void main() { vec3 q = p + vec3(0.0, time * 0.3, 0.0); float v = 0.55 * n(q) + 0.3 * n(q * 2.1 - time * 0.2) + 0.15 * n(q * 4.3);
-      vec3 c = mix(vec3(0.35, 0.03, 0.0), vec3(1.0, 0.35, 0.02), smoothstep(0.3, 0.55, v));
-      gl_FragColor = vec4(mix(c, vec3(1.0, 0.95, 0.6), smoothstep(0.6, 0.75, v)), 1.0); }`,
-});
-const HOT = new THREE.Color(0xffd02a);   // (the planet's inside, its cells' bottoms)
 function prism(out, cell, r0, r1, color, shrink = 1) {
   const k = cell.center, rim = cell.corners.map((v) => k.clone().lerp(v, shrink).normalize());
   const top = new THREE.Color(color), side = top.clone().multiplyScalar(0.72);
@@ -65,7 +51,7 @@ function prism(out, cell, r0, r1, color, shrink = 1) {
     put(k, r1, top, [0, 0]); put(v, r1, top, flat(v)); put(w, r1, top, flat(w));
     put(v, r1, side, [0, 1]); put(v, r0, side, [0, 0]); put(w, r1, side, [1, 1]);
     put(w, r1, side, [1, 1]); put(v, r0, side, [0, 0]); put(w, r0, side, [1, 0]);
-    put(k, r0, HOT, [0, 0]); put(w, r0, HOT, flat(w)); put(v, r0, HOT, flat(v));   // (its bottom, hot: seen as the planet blows off, inside it)
+    put(k, r0, top, [0, 0]); put(w, r0, top, flat(w)); put(v, r0, top, flat(v));   // (its bottom, as its top: seen as the planet blows off)
   });
 }
 // a band on a cell's top at radius r, following its edges: from `from` to `to` of the way out from its center (1: its
@@ -658,11 +644,9 @@ export let wick;   // (the planet's fuse: debug.js's light switch)
 let world, crates, items, bombs, solids, pipes, blocks, columns, heart;   // (solids: the ground, the walls, the pipes, for the mouse; blocks: the board's
 // ground, walls and caps in one each; columns: the board cell by cell, as it blows off; heart: its spark then)
 // a game from its seed; online, the room's people and its walls and items as they are (a game going on)
-// (the planet's end chosen: debug.js's Spiral | Magma, solo)
-export const setup = { end: 'spiral' };
 export function newGame(seed, people = peopleOf(F), board) {   // (debug.js: a board bared)
   history.replaceState(null, '', ROOM ? `?room=${ROOM}&f=${F}${room.watching ? '&watch' : ''}` : `?f=${F}&seed=${seed}${showcase ? '&items' : ''}`);
-  game = makeGame(F, seed, people, setup.end);
+  game = makeGame(F, seed, people);
   if (board) { Object.assign(game.wall, board.wall); Object.assign(game.item, board.item); }
   drawBoard();
   home = true;   // (the view back on you, as a double click off the planet)
@@ -686,7 +670,7 @@ function biome(c) {
 // a cell's column: its ground, and its pillar and cap if it has one, laid into the bags given
 function column(c, ground, pillars, caps) {
   const land = biome(c);
-  if (!sunk(c.id)) prism(ground, c, R - s, R - (game.wall[c.id] === 'lake' ? s * DIP : 0), new THREE.Color(land.ground).offsetHSL(0, 0, 0.03 * ((c.id * 7919) % 5) * land.shade));
+  prism(ground, c, R - s, R - (game.wall[c.id] === 'lake' ? s * DIP : 0), new THREE.Color(land.ground).offsetHSL(0, 0, 0.03 * ((c.id * 7919) % 5) * land.shade));
   if (game.wall[c.id] !== 'pillar') return;
   prism(pillars, c, R, R + s * WALL, land.wall);
   rimmed(caps, c, R + s * WALL, s * 0.04, land.rim, land.frame);   // (a stone cap)
@@ -698,21 +682,12 @@ function column(c, ground, pillars, caps) {
 // light, sputtering, growing as it goes (half its size, then once and a half), shooting blasts (shoot)
 function blow(dt) {
   if (game.time < ROUND) return;
-  const k = Math.min(1, (game.time - ROUND) / WAVE);
-  if (!heart) {
+  if (!columns) {
     world.remove(...blocks, wick);
-    // (the magma end's: a ball of magma, beating faster and faster; else a bomb's spark, big)
-    const { spark, rays } = game.end === 'magma' ? { spark: new THREE.Mesh(new THREE.SphereGeometry(R * 0.4, 48, 24), MAGMA) } : sparkOf(R * 0.6);
+    const { spark, rays } = sparkOf(R * 0.6);
     spark.add(new THREE.PointLight(0xffa040, 8, R * 3, 0));
     world.add((heart = spark));
-    Object.assign(heart.userData, { rays, beat: 0 });
-  }
-  MAGMA.uniforms.time.value = clock.elapsedTime;
-  if (game.end === 'magma') heart.scale.setScalar(1 + 0.06 * Math.sin((heart.userData.beat += dt * (4 + 12 * k))));
-  else sputter(heart, heart.userData.rays, 0.5 + k);
-  shoot(dt);
-  if (game.end === 'magma') return cork();
-  if (!columns) {
+    heart.userData.rays = rays;
     columns = game.cells.map((c) => {
       const ground = bag(), pillars = bag(), caps = bag(), g = new THREE.Group();
       column(c, ground, pillars, caps);
@@ -731,41 +706,17 @@ function blow(dt) {
     g.position.copy(game.cells[c].center).multiplyScalar(R + flight(c));
     g.rotateOnAxis(g.userData.axis, dt * 3);
   });
+  sputter(heart, heart.userData.rays, 0.5 + Math.min(1, (game.time - ROUND) / WAVE));
+  shoot(dt);
   for (const [c, m] of items) if (m.parent === world) m.visible = !gone(c);   // (one shown since: the same)
   for (const m of marks) if (m.userData.cells.some(gone)) mark(m, m.userData.cells, ...m.userData.band);   // (a mark: off the cells gone)
-}
-// the magma end (game.js's): the planet a hollow ball, its heart burning at its middle (blow); the board drawn again,
-// its ground as one, no ground under the pillars (sunk: a hole, a walker in it falling to the heart), each pillar and
-// its cap a cork of its own, lifted off straight at its doom, faster and faster (flight), a blast pushing it out
-// through its hole from the heart's middle
-const sunk = (c) => game.end === 'magma' && game.time >= ROUND && game.doom[c] < Infinity;   // (holes once the end begins)
-function cork() {
-  if (!columns) {
-    const ground = bag();
-    columns = game.cells.map((c) => {
-      const pillars = bag(), caps = bag();
-      column(c, ground, pillars, caps);
-      if (sunk(c.id) && !pillars.pos.length) prism(caps, c, R - s, R - s * DIP, BIOMES.lake.ground);   // (the lake's water: a cork too, shot out first)
-      return caps.pos.length ? world.add(new THREE.Group().add(meshOf(pillars, BRICK), meshOf(caps, CAP))).children.at(-1) : null;
-    });
-    solids = [meshOf(ground, SOLID), ...pipes.values()];
-    world.add(solids[0]);
-    // (each pipe's tube on down to the heart, meeting its twin's there: seen inside)
-    for (const m of pipes.values()) m.add(new THREE.Mesh(new THREE.CylinderGeometry(s * 0.38, s * 0.38, R, 28), m.children[0].material).translateY(-R / 2));
-  }
-  columns.forEach((g, c) => {
-    if (!g || !gone(c)) return;
-    if (!g.userData.out) shots.push({ age: 0, lines: [Array.from({ length: 10 }, (_, k) => game.cells[c].center.clone().multiplyScalar((R + s * 4) * (k / 9)))], reach: [0] });
-    g.userData.out = true;
-    g.position.copy(game.cells[c].center).multiplyScalar(flight(c));
-  });
 }
 // the planet's heart's blasts, SHOTS a second: each a bomb's line of fire, from its middle to a cell left, drawn at
 // random; the line cut in 9, its front there in 9 of a blast's front's steps, as it is long
 const SHOTS = 6, shots = [];
 function shoot(dt) {
   const left = game.cells.filter((c) => !gone(c.id));
-  if (game.end !== 'magma' && left.length && Math.random() < dt * SHOTS) {   // (magma: its corks' blasts only, cork)
+  if (left.length && Math.random() < dt * SHOTS) {
     const to = left[Math.floor(Math.random() * left.length)].center;
     shots.push({ age: 0, lines: [Array.from({ length: 10 }, (_, k) => to.clone().multiplyScalar(((R + s * 0.35) * k) / 9))], reach: [0] });
   }
@@ -791,7 +742,7 @@ export function drawBoard() {
   solids = [meshOf(ground, SOLID), meshOf(pillars, BRICK)];
   blocks = [...solids, meshOf(caps, CAP)];
   world.add(...blocks);
-  columns = heart = null;
+  columns = null;
   pipes = new Map();
   for (const c of cells) if (c.pent) { const m = pipeMesh(s); world.add(m); stand(m, c.center, c.corners[0]); solids.push(m); pipes.set(c.id, m); }
   crates = new Map();
@@ -1252,10 +1203,7 @@ function frame() {
         lift += (height(p.to) - lift) * THREE.MathUtils.smoothstep(s, -EDGE, EDGE);
       }
     }
-    // (its cell blown off: shot out with it; a hole, the magma end's: falling into it to the heart, then burnt)
-    const on = game.at(p), falling = sunk(on) && gone(on);
-    if (falling) b.fall = (b.fall ?? 0) + dt;
-    lift += falling ? -Math.min(R * 0.5, s * 20 * b.fall ** 2) : flight(on);
+    lift += flight(game.at(p));   // (its cell blown off: shot out with it)
     stand(b.g, pos, b.face, lift);
     b.g.scale.set(wide, tall, wide);
     b.g.visible = seen;
@@ -1270,7 +1218,7 @@ function frame() {
     b.stride = p.to >= 0 && (p.bot || p.go) ? b.stride + dt * 14 * p.speed : 0;
     b.g.userData.legs.forEach((hip, k) => { hip.rotation.x = 0.6 * Math.sin(b.stride + k * Math.PI); });
     // (dead: burnt black, a stiff hop, then gone in a puff of smoke and a few sparks, 0.4 s in)
-    if (!p.alive && (falling ? b.fall > 1 : !flight(on))) {
+    if (!p.alive && !flight(game.at(p))) {
       if (!b.gone) sound.die();
       const was = b.gone;
       b.gone = Math.min(1, b.gone + dt * 2.5);
