@@ -6,7 +6,7 @@ import { button, tabs } from './ui.js';
 import { setMusic, sound } from './sound.js';
 import { NICKNAME, ROOM, join, mine, newRoom, order, room, rooms, send, show } from './online.js';
 
-const VERSION = '0.1.214';   // (the only source: set by tools/ship.sh at each commit, never by hand)
+const VERSION = '0.1.215';   // (the only source: set by tools/ship.sh at each commit, never by hand)
 const R = 100;                       // the globe's radius
 export const query = new URLSearchParams(location.search);   // (the link as opened: newGame rewrites it; debug.js reads it)
 let F = 2 * Math.max(2, Math.round((Number(query.get('f')) || 12) / 2));   // the icosahedron's faces cut into F × F (even: the pillars need it)
@@ -728,7 +728,25 @@ renderer.domElement.addEventListener('pointermove', (e) => {
 });
 renderer.domElement.addEventListener('pointerleave', () => mark(hover, []));
 renderer.domElement.addEventListener('contextmenu', (e) => e.preventDefault());
-renderer.domElement.addEventListener('dblclick', (e) => { if (under(e) < 0) view.zoom = 1; });   // (off the planet: the zoom back as it starts)
+// the view turned by hand, a drag off the planet, as a trackball: right, round the screen's up; down, round its right
+// (turn: round the planet's middle, over the camera that follows you); back to none as you walk or click a cell, or as
+// you double click off the planet (with the zoom)
+const turn = new THREE.Quaternion(), eye = new THREE.Vector3();   // (eye: the camera following you, before the turn)
+let dragged = null, home = false;
+renderer.domElement.addEventListener('pointerdown', (e) => {
+  if (e.button || under(e) >= 0) return;
+  dragged = { x: e.clientX, y: e.clientY };
+  renderer.domElement.setPointerCapture(e.pointerId);
+});
+renderer.domElement.addEventListener('pointermove', (e) => {
+  if (!dragged) return;
+  const by = (x, y, z, a) => new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(x, y, z).applyQuaternion(camera.quaternion), a);
+  turn.premultiply(by(0, 1, 0, -(e.clientX - dragged.x) * 0.008).multiply(by(1, 0, 0, -(e.clientY - dragged.y) * 0.008)));
+  dragged = { x: e.clientX, y: e.clientY };
+  home = false;
+});
+renderer.domElement.addEventListener('pointerup', () => { dragged = null; });
+renderer.domElement.addEventListener('dblclick', (e) => { if (under(e) < 0) { view.zoom = 1; home = true; } });   // (off the planet: the zoom and the view back as they start)
 addEventListener('blur', () => held.clear());
 // the zoom by a step k (out: more than 0), ×4 in to ×0.3 out: the wheel, the keys - and =
 const zoomBy = (k) => { view.zoom = THREE.MathUtils.clamp(view.zoom * Math.exp(k), 0.25, 1 / 0.3); };
@@ -824,7 +842,7 @@ function roomGame(m) {
   newGame(m.seed, m.people, m);
   m.players.forEach((q, i) => Object.assign(game.players[i], q));
   hud.hidden = false;
-  if (first) camera.position.copy(game.cells[game.players[seat].cell].center.clone().multiplyScalar(R * 3));   // (from above your seat, not swept round from another)
+  if (first) eye.copy(game.cells[game.players[seat].cell].center.clone().multiplyScalar(R * 3));   // (from above your seat, not swept round from another)
   game.move = (p, c) => { aim.move = c; };
   game.dropBomb = () => { aim.bomb = true; };
 }
@@ -1111,16 +1129,21 @@ function frame() {
   view.fwd.addScaledVector(me, -view.fwd.dot(me)).normalize();
   const up = across >= 0 ? s * 12 * Math.sin(Math.PI * across) : 0;
   const goal = me.clone().multiplyScalar(R + s * 13 * view.zoom + up).addScaledVector(view.fwd, -s * 9 * view.zoom);
-  if (across >= 0) camera.position.copy(goal);   // (on its arc: no lag, which would cut through the planet)
-  else camera.position.lerp(goal, 1 - Math.exp(-dt * 8));
+  if (across >= 0) eye.copy(goal);   // (on its arc: no lag, which would cut through the planet)
+  else eye.lerp(goal, 1 - Math.exp(-dt * 8));
+  camera.position.copy(eye);
   camera.up.copy(me);
   const shake = new THREE.Vector3().randomDirection().multiplyScalar(s * 0.35 * view.shake);
   view.shake *= Math.exp(-dt * 7);
   // (its tilt: the planet's top edge kept on screen where it stands at ×1, whatever the zoom: the look, the ray grazing
   // the planet ahead turned down by the angle it is turned at ×1, up 13 steps, back 9, looking 1.2 ahead)
   const one = new THREE.Vector3(0, R + s * 13, -s * 9), down = edge(one, new THREE.Vector3(0, 0, 1), new THREE.Vector3(0, R, s * 1.2).sub(one));
-  const { toward, side, grazing } = edge(camera.position, view.fwd), a = grazing - down;
-  camera.lookAt(toward.multiplyScalar(Math.cos(a)).addScaledVector(side, Math.sin(a)).multiplyScalar(R).add(camera.position).add(shake));
+  const { toward, side, grazing } = edge(eye, view.fwd), a = grazing - down;
+  camera.lookAt(toward.multiplyScalar(Math.cos(a)).addScaledVector(side, Math.sin(a)).multiplyScalar(R).add(eye).add(shake));
+  // (the hand's turn over it, going back to none as you walk, a cell clicked, or a double click off the planet)
+  if (held.size || view.goal >= 0 || home) turn.slerp(new THREE.Quaternion(), 1 - Math.exp(-dt * 5));
+  camera.position.applyQuaternion(turn);
+  camera.quaternion.premultiply(turn);
   night(me);
   const you0 = game.players[seat];   // (an item you picked up: a sound, sour for a curse)
   if (you0.picked) { sound[CURSES.includes(you0.picked) ? 'curse' : 'pickup'](); you0.picked = null; }
@@ -1140,7 +1163,7 @@ function layout() {
 addEventListener('resize', layout);
 layout();
 newGame(Number(query.get('seed')) || Math.floor(Math.random() * 1e6));
-camera.position.copy(buddies[seat].g.position.clone().normalize().multiplyScalar(R * 3));
+eye.copy(buddies[seat].g.position.clone().normalize().multiplyScalar(R * 3));
 // (online: this first game unseen, the room's own drawn once it comes, you in your seat)
 if (ROOM) {
   world.visible = false;
