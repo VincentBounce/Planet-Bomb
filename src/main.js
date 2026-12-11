@@ -6,7 +6,7 @@ import { button, tabs } from './ui.js';
 import { setMusic, sound } from './sound.js';
 import { NICKNAME, ROOM, join, mine, newRoom, order, room, rooms, send, show } from './online.js';
 
-const VERSION = '0.1.179';   // (the only source: set by tools/ship.sh at each commit, never by hand)
+const VERSION = '0.1.180';   // (the only source: set by tools/ship.sh at each commit, never by hand)
 const R = 100;                       // the globe's radius
 export const query = new URLSearchParams(location.search);   // (the link as opened: newGame rewrites it; debug.js reads it)
 let F = 2 * Math.max(2, Math.round((Number(query.get('f')) || 12) / 2));   // the icosahedron's faces cut into F × F (even: the pillars need it)
@@ -634,7 +634,7 @@ export function drawBoard() {
   // the camera's forward, a tangent at your place: along one of your cell's lines, to a free cell
   const mine = cells[game.players[seat].cell], to = mine.nb.find((n) => !wall[n]);
   view = { fwd: cells[to].center.clone().sub(mine.center).normalize(), zoom: 1, shake: 0, goal: -1 };
-  hover.visible = false; hover.userData.cell = -1;   // (another board: the hovered cell found anew)
+  for (const m of [hover, ...aheads]) Object.assign(m, { visible: false }).userData.cell = -1;   // (another board, its own pipes: the marks found anew)
   // (?items: one of each item laid round you on the free cells nearest, to look at them)
   if (showcase) layItems();
   showcase = false;   // (the link's first game only: a new game is a plain one)
@@ -677,26 +677,29 @@ const hover = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMate
 hover.renderOrder = -1;   // (before the see-through things over it: the bubbles show on top)
 scene.add(hover);
 const lipOf = (c) => pipes.get(c)?.userData.lip.material.color;
-function unhover() {
-  hover.visible = false;
-  lipOf(hover.userData.cell)?.set(LIP);
+// a cell marked by mesh (the mouse's, the cells ahead's), in its colour and opacity: a rim laid round its top (a
+// pillar's, a crate's, the ground), or, a pipe, its own lip in that colour, mixed into its green as the rim is seen
+// through; −1: none, the rim away and the lip green again
+function mark(mesh, c) {
+  mesh.visible = false;
+  lipOf(mesh.userData.cell)?.set(LIP);
+  mesh.userData.cell = c;
+  if (c < 0) return;
+  const { cells, wall } = game;
+  if (cells[c].pent) return lipOf(c).lerp(mesh.material.color, mesh.material.opacity);
+  const top = wall[c] === 'pillar' ? WALL : wall[c] === 'crate' ? LID : 0, out = bag();
+  band(out, cells[c], R + s * top, 1, 0.8, 0xffffff);
+  mesh.geometry.dispose();
+  mesh.geometry = meshOf(out, mesh.material).geometry;
+  mesh.visible = true;
 }
 renderer.domElement.addEventListener('pointermove', (e) => {
   const c = under(e);
   if (c === hover.userData.cell) return;
-  unhover();
-  hover.userData.cell = c;
-  if (c < 0) return;
-  const { cells, wall } = game, color = game.wayTo(game.players[seat], c) >= 0 ? 0xffffff : 0xff3b3b;
-  if (cells[c].pent) return lipOf(c).set(color);
-  const top = wall[c] === 'pillar' ? WALL : wall[c] === 'crate' ? LID : 0, out = bag();
-  band(out, cells[c], R + s * top, 1, 0.8, 0xffffff);
-  hover.geometry.dispose();
-  hover.geometry = meshOf(out, hover.material).geometry;
-  hover.material.color.set(color);
-  hover.visible = true;
+  if (c >= 0) hover.material.color.set(game.wayTo(game.players[seat], c) >= 0 ? 0xffffff : 0xff3b3b);
+  mark(hover, c);
 });
-renderer.domElement.addEventListener('pointerleave', () => { unhover(); hover.userData.cell = -1; });
+renderer.domElement.addEventListener('pointerleave', () => mark(hover, -1));
 renderer.domElement.addEventListener('contextmenu', (e) => e.preventDefault());
 renderer.domElement.addEventListener('dblclick', (e) => { if (under(e) < 0) view.zoom = 1; });   // (off the planet: the zoom back as it starts)
 addEventListener('blur', () => held.clear());
@@ -791,25 +794,14 @@ function play(dt) {
 // the farther (AHEAD: their opacities, the next first)
 const AHEAD = [0.6, 0.35, 0.15];
 const aheads = AHEAD.map((opacity) => scene.add(new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }))).children.at(-1));
-let aheadKey = '';
 function showAhead() {
   let x = 0, y = 0;
   for (const k of held) { x += KEYS[k][0]; y += KEYS[k][1]; }
-  const p = game.players[seat], { cells, wall } = game, way = [];
+  const p = game.players[seat], { cells } = game, way = [];
   if ((x || y) && p.alive && !p.warp && view.goal < 0) {
     for (let c = p.to >= 0 ? p.to : stepFrom(p, p.cell, x, y); c >= 0 && way.length < AHEAD.length; c = cells[c].pent ? -1 : stepFrom(p, c, x, y)) way.push(c);   // (a pipe: the last)
   }
-  const key = way.join();
-  if (key === aheadKey) return;
-  aheadKey = key;
-  aheads.forEach((m, i) => {
-    m.visible = i < way.length;
-    if (!m.visible) return;
-    const c = way[i], out = bag();
-    band(out, cells[c], R + s * (cells[c].pent ? PIPE : wall[c] === 'crate' ? LID : 0), 1, 0.8, 0xffffff);
-    m.geometry.dispose();
-    m.geometry = meshOf(out, m.material).geometry;
-  });
+  aheads.forEach((m, i) => way[i] !== m.userData.cell && mark(m, way[i] ?? -1));
 }
 
 // ── the HUD ──────────────────────────────────────────────────
