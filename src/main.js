@@ -6,7 +6,7 @@ import { button, tabs } from './ui.js';
 import { setMusic, sound } from './sound.js';
 import { NICKNAME, ROOM, join, mine, newRoom, order, room, rooms, send, show } from './online.js';
 
-const VERSION = '0.1.185';   // (the only source: set by tools/ship.sh at each commit, never by hand)
+const VERSION = '0.1.186';   // (the only source: set by tools/ship.sh at each commit, never by hand)
 const R = 100;                       // the globe's radius
 export const query = new URLSearchParams(location.search);   // (the link as opened: newGame rewrites it; debug.js reads it)
 let F = 2 * Math.max(2, Math.round((Number(query.get('f')) || 12) / 2));   // the icosahedron's faces cut into F × F (even: the pillars need it)
@@ -669,8 +669,7 @@ renderer.domElement.addEventListener('pointerdown', (e) => {
   if (e.button === 2) return game.dropBomb(game.players[seat]);
   if (!e.button && under(e) >= 0) view.goal = under(e);
 });
-// the cell hovered: a glowing rim round its top, white if you can get there, red if not (found again when the mouse
-// moves to another cell)
+// the cell hovered: a glowing rim round its top, white if you can get there, red if not (found again each frame, below)
 // (laid on the top, over its rim, as wide; drawn over it by a deeper depth offset than CAP's: raised, it slid off the edge)
 // (a pipe: its own rim turned white or red)
 const hover = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.9, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
@@ -693,13 +692,16 @@ function mark(mesh, c) {
   mesh.geometry = meshOf(out, mesh.material).geometry;
   mesh.visible = true;
 }
-renderer.domElement.addEventListener('pointermove', (e) => {
-  const c = under(e);
+// the cell under the mouse marked, found again each frame (the planet turns under a mouse standing still too)
+let mouse = null;   // (where the mouse is, off the page: null)
+renderer.domElement.addEventListener('pointermove', (e) => { mouse = { clientX: e.clientX, clientY: e.clientY }; });
+renderer.domElement.addEventListener('pointerleave', () => { mouse = null; });
+function hovered() {
+  const c = mouse ? under(mouse) : -1;
   if (c === hover.userData.cell) return;
   if (c >= 0) hover.material.color.set(game.wayTo(game.players[seat], c) >= 0 ? 0xffffff : 0xff3b3b);
   mark(hover, c);
-});
-renderer.domElement.addEventListener('pointerleave', () => mark(hover, -1));
+}
 renderer.domElement.addEventListener('contextmenu', (e) => e.preventDefault());
 renderer.domElement.addEventListener('dblclick', (e) => { if (under(e) < 0) view.zoom = 1; });   // (off the planet: the zoom back as it starts)
 addEventListener('blur', () => held.clear());
@@ -1030,6 +1032,7 @@ function frame() {
   const you0 = game.players[seat];   // (an item you picked up: a sound, sour for a curse)
   if (you0.picked) { sound[CURSES.includes(you0.picked) ? 'curse' : 'pickup'](); you0.picked = null; }
   showHud();
+  hovered();
   renderer.render(scene, camera);
   requestAnimationFrame(frame);
 }
