@@ -6,7 +6,7 @@ import { button, tabs } from './ui.js';
 import { setMusic, sound } from './sound.js';
 import { NICKNAME, ROOM, join, mine, newRoom, order, room, rooms, send, show } from './online.js';
 
-const VERSION = '0.1.309';   // (the only source: set by tools/ship.sh at each commit, never by hand)
+const VERSION = '0.1.310';   // (the only source: set by tools/ship.sh at each commit, never by hand)
 const R = 100;                       // the globe's radius
 export const query = new URLSearchParams(location.search);   // (the link as opened: newGame rewrites it; debug.js reads it)
 let F = 2 * Math.max(2, Math.round((Number(query.get('f')) || 12) / 2));   // the icosahedron's faces cut into F × F (even: the pillars need it)
@@ -737,7 +737,7 @@ function blow(dt) {
 // the magma end (game.js's): the planet a hollow ball, its heart burning at its middle (blow); the board drawn again,
 // its ground as one, no ground under the pillars (sunk: a hole, a walker in it falling to the heart), each pillar and
 // its cap a cork of its own, lifted off straight at its doom, faster and faster (flight), a blast pushing it out
-// through its hole from the heart
+// through its hole from the heart's middle
 const sunk = (c) => game.end === 'magma' && game.doom[c] < Infinity;
 function cork() {
   if (!columns) {
@@ -750,10 +750,12 @@ function cork() {
     });
     solids = [meshOf(ground, SOLID), ...pipes.values()];
     world.add(solids[0]);
+    // (each pipe's tube on down to the heart, meeting its twin's there: seen inside)
+    for (const m of pipes.values()) m.add(new THREE.Mesh(new THREE.CylinderGeometry(s * 0.38, s * 0.38, R, 28), m.children[0].material).translateY(-R / 2));
   }
   columns.forEach((g, c) => {
     if (!g || !gone(c)) return;
-    if (!g.userData.out) shots.push({ age: 0, lines: [Array.from({ length: 10 }, (_, k) => game.cells[c].center.clone().multiplyScalar(R * 0.6 + (R * 0.4 + s * 4) * (k / 9)))], reach: [0] });
+    if (!g.userData.out) shots.push({ age: 0, lines: [Array.from({ length: 10 }, (_, k) => game.cells[c].center.clone().multiplyScalar((R + s * 4) * (k / 9)))], reach: [0] });
     g.userData.out = true;
     g.position.copy(game.cells[c].center).multiplyScalar(flight(c));
   });
