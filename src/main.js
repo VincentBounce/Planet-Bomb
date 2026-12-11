@@ -6,7 +6,7 @@ import { button, tabs } from './ui.js';
 import { setMusic, sound } from './sound.js';
 import { NICKNAME, ROOM, join, mine, newRoom, order, room, rooms, send, show } from './online.js';
 
-const VERSION = '0.1.295';   // (the only source: set by tools/ship.sh at each commit, never by hand)
+const VERSION = '0.1.296';   // (the only source: set by tools/ship.sh at each commit, never by hand)
 const R = 100;                       // the globe's radius
 export const query = new URLSearchParams(location.search);   // (the link as opened: newGame rewrites it; debug.js reads it)
 let F = 2 * Math.max(2, Math.round((Number(query.get('f')) || 12) / 2));   // the icosahedron's faces cut into F × F (even: the pillars need it)
@@ -22,7 +22,7 @@ renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 document.body.appendChild(renderer.domElement);
 const scene = new THREE.Scene();
-const camera = new THREE.PerspectiveCamera(45, 1, 1, R * 10);
+const camera = new THREE.PerspectiveCamera(45, 1, 1);   // (its far end set each frame)
 scene.add(camera);
 // the day side: the globe's half toward ZERO (the sun over it, at noon), lit warm from there, bluish from the other side (the night side); the sky
 // over you day or night as you stand (night, below)
@@ -1271,6 +1271,10 @@ function frame() {
   if (you0.picked) { sound[CURSES.includes(you0.picked) ? 'curse' : 'pickup'](); you0.picked = null; }
   showHud();
   lips();
+  // (the view's far end past the planet's far side and the stars round the camera, however far it is: a tiny planet's
+  // steps are long, the camera zoomed out far away)
+  camera.far = camera.position.length() + R * 5;
+  camera.updateProjectionMatrix();
   renderer.render(scene, camera);
   requestAnimationFrame(frame);
 }
