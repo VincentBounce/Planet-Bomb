@@ -6,7 +6,7 @@ import { button, tabs } from './ui.js';
 import { setMusic, sound } from './sound.js';
 import { NICKNAME, ROOM, join, mine, newRoom, order, room, rooms, send, show } from './online.js';
 
-const VERSION = '0.1.270';   // (the only source: set by tools/ship.sh at each commit, never by hand)
+const VERSION = '0.1.271';   // (the only source: set by tools/ship.sh at each commit, never by hand)
 const R = 100;                       // the globe's radius
 export const query = new URLSearchParams(location.search);   // (the link as opened: newGame rewrites it; debug.js reads it)
 let F = 2 * Math.max(2, Math.round((Number(query.get('f')) || 12) / 2));   // the icosahedron's faces cut into F × F (even: the pillars need it)
@@ -984,7 +984,6 @@ function showAhead() {
 }
 
 // ── the HUD ──────────────────────────────────────────────────
-document.getElementById('version').textContent = `v${VERSION}`;
 const hud = document.getElementById('hud'), banner = document.getElementById('banner'), zoomText = document.getElementById('zoom');
 // the sphere's size: its faces cut into f × f, 10 f² + 2 cells
 const SIZES = [['Tiny', 4], ['Small', 6], ['Medium', 8], ['Large', 12], ['Huge', 16]];
@@ -1034,10 +1033,10 @@ button(document.getElementById('bar'), 'Rooms', 'The rooms with people in them: 
   listRooms();
 });
 setInterval(() => roomList.hidden || listRooms(), 2000);
-// Info: how it plays and the credits (index.html's #info), Info again or Close: away
+// Planet Bomb (its version): how it plays and the credits (index.html's #info), it again or Close: away
 const info = document.getElementById('info');
 button(info, 'Close', 'Info away', () => { info.hidden = true; }).style.marginTop = '8px';
-button(document.getElementById('bar'), 'Info', 'How it plays, the credits', () => { info.hidden = !info.hidden; });
+button(document.getElementById('bar'), `Planet Bomb v${VERSION}`, 'How it plays, the credits', () => { info.hidden = !info.hidden; });
 const hex = (c) => '#' + c.toString(16).padStart(6, '0');
 let hudText = '';
 function showHud() {
@@ -1045,7 +1044,7 @@ function showHud() {
   const text = game.players.map((p) => `<div class="row${p.alive ? '' : ' out'}"><i style="background:${hex(p.color)}"></i><b>${p.name}</b>`
     + `<span>💣${p.bombs}</span><span>🔥${p.fire}</span><span>🐇${Math.round((p.speed - 1) * 4) + 1}</span><span>${p.punch ? '🥊' : ''}</span></div>`).join('');
   if (text !== hudText) hud.innerHTML = hudText = text;
-  const zoom = `zoom ×${(1 / view.zoom).toFixed(1)}`;   // (closer: more)
+  const zoom = `Zoom ×${(1 / view.zoom).toFixed(1)}`;   // (closer: more)
   if (zoomText.textContent !== zoom) zoomText.textContent = zoom;
   hostOnly();
   // (the end told: yours, or, watching, the round's; alone: no winner)

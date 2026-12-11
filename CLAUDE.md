@@ -35,7 +35,7 @@ list); down: `launchctl kickstart -k gui/$(id -u)/com.planetbomb.server-8360`. T
 `.claude/worktrees/v2` on 8362.
 
 ## Versions
-- `const VERSION = '0.1.N'` (src/main.js, its top) is the only source, shown at the page's bottom right; every commit's
+- `const VERSION = '0.1.N'` (src/main.js, its top) is the only source, shown on the bar's Planet Bomb button; every commit's
   message ends with it, `(v0.1.N)`, and it is tagged `v0.1.N`.
 - Every commit ships by `tools/ship.sh "subject" "body"` (its changes staged first, `git add`): it commits, rebases on
   origin/main, sets VERSION to main's + 1, pushes and tags. Never edit VERSION by hand. `STEP=1 tools/ship.sh …`: a step
