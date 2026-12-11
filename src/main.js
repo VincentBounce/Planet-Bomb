@@ -6,7 +6,7 @@ import { button, tabs } from './ui.js';
 import { setMusic, sound } from './sound.js';
 import { NICKNAME, ROOM, join, mine, newRoom, order, room, rooms, send, show } from './online.js';
 
-const VERSION = '0.1.230';   // (the only source: set by tools/ship.sh at each commit, never by hand)
+const VERSION = '0.1.231';   // (the only source: set by tools/ship.sh at each commit, never by hand)
 const R = 100;                       // the globe's radius
 export const query = new URLSearchParams(location.search);   // (the link as opened: newGame rewrites it; debug.js reads it)
 let F = 2 * Math.max(2, Math.round((Number(query.get('f')) || 12) / 2));   // the icosahedron's faces cut into F × F (even: the pillars need it)
@@ -244,10 +244,10 @@ function planetFuse() {
   sway(g, 0);
   return g;
 }
-// the planet's fuse bent to its lean at time t: 60° to the north, then to the south, 4 s a sway there and back
+// the planet's fuse bent to its lean at time t: 120° to the north, then to the south, 4 s a sway there and back
 function sway(m, t) {
   const d = m.userData;
-  d.bend = d.bendOf((Math.PI / 3) * Math.sin((t * Math.PI) / 2));
+  d.bend = d.bendOf(((2 * Math.PI) / 3) * Math.sin((t * Math.PI) / 2));
   d.fuse.geometry.dispose();
   d.fuse.geometry = new THREE.TubeGeometry(d.bend, d.bits, s * 0.15, 8);
 }
