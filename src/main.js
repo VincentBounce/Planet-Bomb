@@ -6,7 +6,7 @@ import { button, tabs } from './ui.js';
 import { setMusic, sound } from './sound.js';
 import { NICKNAME, ROOM, join, mine, newRoom, order, room, rooms, send, show } from './online.js';
 
-const VERSION = '0.1.197';   // (the only source: set by tools/ship.sh at each commit, never by hand)
+const VERSION = '0.1.198';   // (the only source: set by tools/ship.sh at each commit, never by hand)
 const R = 100;                       // the globe's radius
 export const query = new URLSearchParams(location.search);   // (the link as opened: newGame rewrites it; debug.js reads it)
 let F = 2 * Math.max(2, Math.round((Number(query.get('f')) || 12) / 2));   // the icosahedron's faces cut into F × F (even: the pillars need it)
@@ -954,7 +954,7 @@ function frame() {
   }
   const height = (c) => (cells[c].pent ? s * PIPE : wall[c] === 'crate' ? s * LID : 0);   // (a pipe's mouth, a crate's top: stood on)
   for (const [b, m] of bombs) {
-    if (!game.bombs.includes(b)) { world.remove(m); bombs.delete(b); continue; }
+    if (!game.bombs.includes(b)) { world.remove(m, m.userData.danger); bombs.delete(b); continue; }
     // (pushed: sliding; through a pipe: as a walker; else on its cell, up on a pipe's mouth)
     const way = b.warp && piped(b.warp, b.cell, SLIM_BOMB), face = cells[cells[b.cell].nb[0]].center;
     if (b.warp && !m.userData.warping) sound.warp(nearness(cells[b.warp.from], 14), SINK + TRAVEL);
@@ -967,6 +967,18 @@ function frame() {
     m.scale.set(beat * (way?.wide ?? 1), beat * (way?.tall ?? 1), beat * (way?.wide ?? 1));
     if ((m.userData.tick = (m.userData.tick ?? 0) - dt) <= 0) { m.userData.tick = 0.05 + (0.25 * b.t) / FUSE; sound.fuse(nearness(cells[b.cell], 10)); }   // (its fuse crackling faster)
     burn(m, b.t / FUSE);
+    // (the cells its blast will reach, as the rules have them now: their inner hexagons red, beating as it beats, faint
+    // when dropped, strong as it nears its end; none while it slides or goes through a pipe)
+    const reach = b.slide || b.warp ? [] : game.blastOf(b.cell, b.fire), key = reach.join();
+    if (m.userData.reach !== key) {
+      m.userData.reach = key;
+      const out = bag();
+      for (const c of reach) band(out, cells[c], R + height(c) + s * 0.01, 0.75, 0, 0xffffff);
+      m.userData.danger ??= world.add(new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial({ color: 0xff2a2a, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }))).children.at(-1);
+      m.userData.danger.geometry.dispose();
+      m.userData.danger.geometry = meshOf(out, m.userData.danger.material).geometry;
+    }
+    m.userData.danger.material.opacity = (0.25 + 0.65 * due) * (0.7 + 0.3 * Math.sin(m.userData.phase));
     const under = game.players.some((p) => p.alive && (p.cell === b.cell || p.to === b.cell));   // (someone's step touching it, able to come back on it: seen through it)
     for (const mat of m.userData.solid) mat.opacity = under ? 0.4 : 1;
   }

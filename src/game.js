@@ -300,5 +300,5 @@ export function makeGame(f, seed, people) {
     return players.at(-1);
   }
 
-  return { cells, wall, item, bombs, flames, blasts, players, at, spot, startOf, ahead, canStep, move, dropBomb, wayTo, addPlayer, command, botThink, update, twin };   // (twin: a pipe's, main.js's clicked pipe reached, debug.js's pipes taken away)
+  return { cells, wall, item, bombs, flames, blasts, players, at, spot, startOf, ahead, blastOf, canStep, move, dropBomb, wayTo, addPlayer, command, botThink, update, twin };   // (twin: a pipe's, main.js's clicked pipe reached, debug.js's pipes taken away)
 }
