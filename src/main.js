@@ -6,7 +6,7 @@ import { button, tabs } from './ui.js';
 import { setMusic, sound } from './sound.js';
 import { NICKNAME, ROOM, join, mine, newRoom, order, room, rooms, send, show } from './online.js';
 
-const VERSION = '0.1.282';   // (the only source: set by tools/ship.sh at each commit, never by hand)
+const VERSION = '0.1.283';   // (the only source: set by tools/ship.sh at each commit, never by hand)
 const R = 100;                       // the globe's radius
 export const query = new URLSearchParams(location.search);   // (the link as opened: newGame rewrites it; debug.js reads it)
 let F = 2 * Math.max(2, Math.round((Number(query.get('f')) || 12) / 2));   // the icosahedron's faces cut into F × F (even: the pillars need it)
@@ -304,6 +304,7 @@ function flame(s) {
   }
   g.userData.body = body.material;   // (its colours, body and tongues, a bonus flame's to twinkle)
   g.userData.tongue = red;
+  g.scale.set(1.2, 1, 1.2);   // (a fifth wider than its parts: filling its bubble)
   return g;
 }
 // a horizontal rod from a to b (x, y, z in steps), its radius r
@@ -357,6 +358,7 @@ const TOKEN = {
   },
   // (a heater shield: flat on top, curved down to a point, silver, a blue face on each side, a little thick)
   shield(s) {
+    s *= 1.1;   // (filling its bubble)
     const outline = (k) => {
       const sh = new THREE.Shape(), w = 0.14 * k, top = 0.15 * k, tip = -0.19 * k;
       sh.moveTo(-w * s, top * s);
@@ -374,6 +376,7 @@ const TOKEN = {
   },
   // (two wooden rails, four rungs)
   climb(s) {
+    s *= 1.6;   // (filling its bubble)
     const g = new THREE.Group(), wood = mat(0xd9a265, { roughness: 0.8 });
     for (const x of [-0.08, 0.08]) g.add(rod(s, [x, -0.2, 0], [x, 0.2, 0], 0.02, wood));
     for (const y of [-0.13, -0.045, 0.045, 0.13]) g.add(rod(s, [-0.08, y, 0], [0.08, y, 0], 0.015, wood));
@@ -390,13 +393,10 @@ const TOKEN = {
     return g;
   },
 };
-// the tokens grown in their bubble: the flames, the ladder, the shield
-const GROWN = { fire: [1.2, 1, 1.2], climb: [1.6, 1.6, 1.6], shield: [1.1, 1.1, 1.1] };
 // an item: its token in a bubble of its colour as big as a bomb (userData.gem: the two, floating and turning)
 function itemMesh(kind, s) {
   const gem = new THREE.Group(), g = new THREE.Group();
   const token = TOKEN[kind]((s * BALL) / 0.3);   // (the tokens drawn for a bubble of 0.3 step)
-  token.scale.set(...(GROWN[kind] ?? [1, 1, 1]));   // (some grown to fill their bubble)
   if (['climb', 'bomb', 'punch'].includes(kind)) token.rotation.z = 0.25;   // (leaning a little: turning, it sways)
   const bubble = new THREE.Mesh(new THREE.SphereGeometry(s * BALL, 32, 20), mat(ITEM_COLOR[kind], { emissive: ITEM_COLOR[kind], emissiveIntensity: 0.3, roughness: 0.1, transparent: true, opacity: CURSES.includes(kind) ? CURSED : 0.35, depthWrite: false }));
   gem.add(bubble, token);
@@ -620,7 +620,7 @@ export function addBuddy(p) {
   world.add(g, aura);   // (beside it, not on it: turned as the camera, its sweep its own as the walker turns)
   // (climbing crates: the ladder's token held before it, as big as in its bubble, its foot on the ground, leaning ahead as
   // steep as a step up, LID high over EDGE, its rails grazing its body)
-  const k = ((s * BALL) / 0.3) * GROWN.climb[1], ladder = new THREE.Group().add(TOKEN.climb(k));
+  const k = (s * BALL) / 0.3, ladder = new THREE.Group().add(TOKEN.climb(k));
   ladder.children[0].position.y = k * 0.2;   // (its foot on the ground)
   ladder.position.z = s * 0.34;
   ladder.rotation.x = Math.atan2(EDGE, LID);
