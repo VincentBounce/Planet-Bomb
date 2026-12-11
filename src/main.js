@@ -6,7 +6,7 @@ import { button, tabs } from './ui.js';
 import { setMusic, sound } from './sound.js';
 import { NICKNAME, ROOM, join, mine, newRoom, order, room, rooms, send, show } from './online.js';
 
-const VERSION = '0.1.187';   // (the only source: set by tools/ship.sh at each commit, never by hand)
+const VERSION = '0.1.188';   // (the only source: set by tools/ship.sh at each commit, never by hand)
 const R = 100;                       // the globe's radius
 export const query = new URLSearchParams(location.search);   // (the link as opened: newGame rewrites it; debug.js reads it)
 let F = 2 * Math.max(2, Math.round((Number(query.get('f')) || 12) / 2));   // the icosahedron's faces cut into F × F (even: the pillars need it)
@@ -712,6 +712,12 @@ function wayOn(cell, x, y) {
   const here = game.cells[cell].center, right = view.fwd.clone().cross(here).normalize(), way = view.fwd.clone().multiplyScalar(y).addScaledVector(right, x);
   return way.addScaledVector(here, -way.dot(here)).normalize();
 }
+// p's step under way with the keys x, y: on (1) when their way leads ahead, back (−1) when behind, else on to the
+// nearer end; no key, stopped (0) (the walk's, and the cells shown ahead of you)
+function goOn(p, x, y) {
+  const { cells } = game, along = cells[p.to].center.clone().sub(cells[p.cell].center).normalize().dot(wayOn(p.cell, x, y));
+  return !x && !y ? 0 : along > 0.3 ? 1 : along < -0.3 ? -1 : p.t >= 0.5 ? 1 : -1;
+}
 // p's step from cell with the keys x, y: the free neighbour whose way makes the least angle with theirs, within 45°,
 // else 60° (a wall ahead slid round), a pipe as any cell; −1 none (the walk's, and the cells shown ahead of you)
 function stepFrom(p, cell, x, y) {
@@ -751,8 +757,7 @@ function think(p) {
   }
   const { cells } = game;
   if (p.to >= 0) {
-    const along = cells[p.to].center.clone().sub(cells[p.cell].center).normalize().dot(wayOn(p.cell, x, y));
-    p.go = !x && !y ? 0 : along > 0.3 ? 1 : along < -0.3 ? -1 : p.t >= 0.5 ? 1 : -1;
+    p.go = goOn(p, x, y);
     return;
   }
   if (!x && !y) return;
@@ -799,7 +804,8 @@ function showAhead() {
   for (const k of held) { x += KEYS[k][0]; y += KEYS[k][1]; }
   const p = game.players[seat], { cells } = game, way = [];
   if ((x || y) && p.alive && !p.warp && view.goal < 0) {
-    for (let c = p.to >= 0 ? p.to : stepFrom(p, p.cell, x, y); c >= 0 && way.length < AHEAD.length; c = cells[c].pent ? -1 : stepFrom(p, c, x, y)) way.push(c);   // (a pipe: the last)
+    // (under way: from where the step ends as the keys take it, its cell ahead or the one it left)
+    for (let c = p.to < 0 ? stepFrom(p, p.cell, x, y) : goOn(p, x, y) > 0 ? p.to : p.cell; c >= 0 && way.length < AHEAD.length; c = cells[c].pent ? -1 : stepFrom(p, c, x, y)) way.push(c);   // (a pipe: the last)
   }
   aheads.forEach((m, i) => way[i] !== m.userData.cell && mark(m, way[i] ?? -1));
 }
