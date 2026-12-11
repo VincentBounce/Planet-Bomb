@@ -1,12 +1,12 @@
 // Planet Bomb: a bomb game on a hex sphere. The camera follows you from behind and above; the arrows walk along the
 // grid's lines, Space drops a bomb. The rules in game.js; here the drawing, the camera and the keys.
 import * as THREE from 'three';
-import { CURSES, FLAME, FUSE, ITEMS, LASTS, RISE, SEATS, SINK, TRAVEL, makeGame, seatsOf } from './game.js';
+import { CURSES, FLAME, FUSE, ITEMS, LASTS, RISE, ROUND, SEATS, SINK, TRAVEL, makeGame, seatsOf } from './game.js';
 import { button, tabs } from './ui.js';
 import { setMusic, sound } from './sound.js';
 import { NICKNAME, ROOM, join, mine, newRoom, order, room, rooms, send, show } from './online.js';
 
-const VERSION = '0.1.236';   // (the only source: set by tools/ship.sh at each commit, never by hand)
+const VERSION = '0.1.237';   // (the only source: set by tools/ship.sh at each commit, never by hand)
 const R = 100;                       // the globe's radius
 export const query = new URLSearchParams(location.search);   // (the link as opened: newGame rewrites it; debug.js reads it)
 let F = 2 * Math.max(2, Math.round((Number(query.get('f')) || 12) / 2));   // the icosahedron's faces cut into F × F (even: the pillars need it)
@@ -223,9 +223,8 @@ function sparkOf(s) {
 // rising from it square to the ground, then bent, a crook (a cubic Bézier: its last two points turned round its top by
 // half its lean, then all of it, its tip pointing that way) swaying from the north (the way to POLE) to the south and
 // back (sway), its spark burning down it the round's time long (ROUND), a light round it lighting the night
-const ROUND = 180;   // (s)
 function planetFuse() {
-  const { cells, wall } = game, root = cells.filter((c) => wall[c.id] === 'pillar').reduce((a, b) => (b.center.dot(SUN) < a.center.dot(SUN) ? b : a)).center;
+  const root = game.cells[game.root].center;
   const side = POLE.clone().addScaledVector(root, -POLE.dot(root)).normalize(), at = (h, k) => root.clone().multiplyScalar(R + s * h).addScaledVector(side, s * k);
   const bendOf = (lean) => {   // (up 5 steps, then 3 more turned half its lean, then 3 turned all of it: in steps)
     const [h, k] = [WALL + 5 + 3 * Math.cos(lean / 2), 3 * Math.sin(lean / 2)];
@@ -235,7 +234,7 @@ function planetFuse() {
   const light = new THREE.PointLight(0xffa040, 6, s * 16, 0);   // (its glow on the ground under it, from up to 8 steps above it)
   spark.add(light);
   const g = new THREE.Group().add(fuse, spark);
-  g.userData = { bendOf, fuse, spark, rays, light, bits: 360, lit: clock.elapsedTime };   // (lit: when its spark began)
+  g.userData = { bendOf, fuse, spark, rays, light, bits: 360 };
   sway(g, 0);
   return g;
 }
@@ -633,7 +632,8 @@ export let seat = 0;   // (yours among the players: online, the room's seat you 
 export let view;      // (the camera's way, the cell clicked: debug.js's autoplay clicks)
 export let s, buddies;   // (a step's length, the walkers drawn: debug.js's marks)
 export let wick;   // (the planet's fuse: debug.js's light switch)
-let world, crates, items, bombs, solids, pipes;   // (solids: the ground, the walls, the pipes, for the mouse)
+let world, crates, items, bombs, solids, pipes, blocks, columns;   // (solids: the ground, the walls, the pipes, for the mouse; blocks: the board's
+// ground, walls and caps in one each; columns: the board cell by cell, as it blows off)
 // a game from its seed; online, the room's people and its walls and items as they are (a game going on)
 export function newGame(seed, people = peopleOf(F), board) {   // (debug.js: a board bared)
   history.replaceState(null, '', ROOM ? `?room=${ROOM}&f=${F}${room.watching ? '&watch' : ''}` : `?f=${F}&seed=${seed}${showcase ? '&items' : ''}`);
@@ -655,6 +655,44 @@ function biome(c) {
   const lat = Math.abs(c.center.dot(POLE)), off = 0.04 * ((c.id * 7919) % 5);
   return BIOMES[lat > 0.78 + off ? 'snow' : lat < 0.1 + off / 2 ? 'sand' : 'grass'];
 }
+// a cell's column: its ground, and its pillar and cap if it has one, laid into the bags given
+function column(c, ground, pillars, caps) {
+  const land = biome(c);
+  prism(ground, c, R - s, R, new THREE.Color(land.ground).offsetHSL(0, 0, 0.03 * ((c.id * 7919) % 5) * land.shade));
+  if (game.wall[c.id] !== 'pillar') return;
+  prism(pillars, c, R, R + s * WALL, land.wall);
+  rimmed(caps, c, R + s * WALL, s * 0.04, land.rim, land.frame);   // (a stone cap)
+  if (land.top) band(caps, c, R + s * WALL, BELT, 0, land.top);
+}
+// the planet blowing off, its fuse burnt out (game.js's doom): the board drawn again cell by cell, each column with what
+// stands on it (a crate, an item, a pipe), and at its doom shot out into space, faster and faster, tumbling
+function blow(dt) {
+  if (game.time < ROUND) return;
+  if (!columns) {
+    world.remove(...blocks);
+    columns = game.cells.map((c) => {
+      const ground = bag(), pillars = bag(), caps = bag(), g = new THREE.Group();
+      column(c, ground, pillars, caps);
+      g.add(meshOf(ground, SOLID), meshOf(pillars, BRICK), meshOf(caps, CAP));
+      g.children.forEach((m) => m.position.copy(c.center).multiplyScalar(-R));   // (its middle at the group's)
+      g.position.copy(c.center).multiplyScalar(R);
+      world.add(g);
+      for (const m of [crates.get(c.id), items.get(c.id), pipes.get(c.id)]) if (m) g.attach(m);
+      g.userData.axis = new THREE.Vector3().randomDirection();
+      return g;
+    });
+  }
+  columns.forEach((g, c) => {
+    const u = game.time - game.doom[c];
+    if (u <= 0) return;
+    g.position.copy(game.cells[c].center).multiplyScalar(R + flight(c));
+    g.rotateOnAxis(g.userData.axis, dt * 3);
+  });
+  for (const [b, m] of bombs) m.visible = game.time < game.doom[b.cell];   // (its cell gone: blown with it)
+  for (const [c, m] of items) if (m.parent === world) m.visible = game.time < game.doom[c];   // (one shown since: the same)
+}
+// how far a cell is shot out at the time, past its doom (s: 0, then on and on faster)
+const flight = (c) => s * 30 * Math.max(0, game.time - game.doom[c]) ** 2;
 // the board drawn as the game has it: its ground, walls, pipes, crates, its walkers at their places (debug.js: again,
 // once emptied)
 export function drawBoard() {
@@ -664,16 +702,11 @@ export function drawBoard() {
   world = new THREE.Group();
   scene.add(world);
   const ground = bag(), pillars = bag(), caps = bag();
-  for (const c of cells) {
-    const land = biome(c);
-    prism(ground, c, R - s, R, new THREE.Color(land.ground).offsetHSL(0, 0, 0.03 * ((c.id * 7919) % 5) * land.shade));
-    if (wall[c.id] !== 'pillar') continue;
-    prism(pillars, c, R, R + s * WALL, land.wall);
-    rimmed(caps, c, R + s * WALL, s * 0.04, land.rim, land.frame);   // (a stone cap)
-    if (land.top) band(caps, c, R + s * WALL, BELT, 0, land.top);
-  }
+  for (const c of cells) column(c, ground, pillars, caps);
   solids = [meshOf(ground, SOLID), meshOf(pillars, BRICK)];
-  world.add(...solids, meshOf(caps, CAP));
+  blocks = [...solids, meshOf(caps, CAP)];
+  world.add(...blocks);
+  columns = null;
   pipes = new Map();
   for (const c of cells) if (c.pent) { const m = pipeMesh(s); world.add(m); stand(m, c.center, c.corners[0]); solids.push(m); pipes.set(c.id, m); }
   crates = new Map();
@@ -1124,6 +1157,7 @@ function frame() {
         lift += (height(p.to) - lift) * THREE.MathUtils.smoothstep(s, -0.2, 0.2);
       }
     }
+    lift += flight(game.at(p));   // (its cell blown off: shot out with it)
     stand(b.g, pos, b.face, lift);
     b.g.scale.set(wide, tall, wide);
     b.g.visible = seen;
@@ -1133,7 +1167,7 @@ function frame() {
     // (legs swung while it steps, at rest standing straight)
     b.stride = p.to >= 0 && (p.bot || p.go) ? b.stride + dt * 14 * p.speed : 0;
     b.g.userData.legs.forEach((hip, k) => { hip.rotation.x = 0.6 * Math.sin(b.stride + k * Math.PI); });
-    if (!p.alive) {
+    if (!p.alive && !flight(game.at(p))) {
       if (!b.gone) sound.die();
       b.gone = Math.min(1, b.gone + dt * 1.5);
       b.g.scale.setScalar(Math.max(0.001, 1 - b.gone));
@@ -1186,7 +1220,8 @@ function frame() {
   camera.quaternion.premultiply(turn);
   night(camera.position.clone().normalize());
   sway(wick, clock.elapsedTime);
-  burn(wick, Math.max(0, 1 - (clock.elapsedTime - wick.userData.lit) / ROUND));
+  burn(wick, Math.max(0, 1 - game.time / ROUND));
+  blow(dt);
   const you0 = game.players[seat];   // (an item you picked up: a sound, sour for a curse)
   if (you0.picked) { sound[CURSES.includes(you0.picked) ? 'curse' : 'pickup'](); you0.picked = null; }
   showHud();

@@ -109,6 +109,7 @@ function walkers(game, m) {
 }
 // a state's world laid into the page's game: each bomb and blast its object kept by its id (main.js draws them by it)
 function layWorld(game, m) {
+  game.time = m.time;
   merge(game.bombs, m.bombs);
   merge(game.blasts, m.blasts);
   game.flames.clear();

@@ -160,7 +160,7 @@ export class Room {
     const state = {
       at: now,   // (the page plays the states by it, a moment behind: evenly, however the network brings them)
       players: g.players.map(shown),
-      bombs: g.bombs, flames: [...g.flames], blasts: g.blasts,
+      time: g.time, bombs: g.bombs, flames: [...g.flames], blasts: g.blasts,
       wall: changed(this.wall, g.wall), item: changed(this.item, g.item),
     };
     for (const p of g.players) p.picked = null;   // (sent once: a sound)

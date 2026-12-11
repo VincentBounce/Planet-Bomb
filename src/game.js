@@ -15,6 +15,7 @@ export const ITEMS = ['bomb', 'fire', 'speed', 'climb', 'punch', 'shield', 'cure
 // the odds of a crate's item, out of 12: one more bomb and a longer blast 2 in 3 between them, faster, bombs pushed,
 // crates climbed and blasts harmless 1 in 3; a curse cured and the curses none for now
 const ODDS = { bomb: 4, fire: 4, speed: 1, punch: 1, climb: 1, shield: 1 };
+export const ROUND = 180, WAVE = 4;   // the planet's fuse's seconds, then its cells' blown off, a wave over the planet
 export const LASTS = 12;             // a curse's seconds, or a power's (climb, shield)
 const SLIDE = 0.08;           // a pushed bomb's seconds a cell
 const CHAIN = 0.1;            // a bomb's seconds once a blast reaches it
@@ -75,6 +76,12 @@ export function makeGame(f, seed, people) {
     wall[c.id] = 'crate';
     if (rand() < LOOT) hidden[c.id] = drawn(rand() * 12);
   }
+
+  // the planet's end: its fuse (main.js draws it) rooted on the pillar at midnight (the one nearest −SUN, the sun along
+  // y), burnt out at ROUND; then each cell blown off into space at its doom, a wave from that pillar to the far side
+  // over WAVE: a walker on a cell blown, gone (the last one gone wins)
+  const root = cells.filter((c) => wall[c.id] === 'pillar').reduce((a, b) => (b.center.y < a.center.y ? b : a));
+  const doom = cells.map((c) => ROUND + (Math.acos(Math.min(1, c.center.dot(root.center))) / Math.PI) * WAVE);
 
   // (a person may start with more: { bombs: 2 })
   const players = people.map((p, id) => ({ bombs: 1, fire: 1, speed: 1, ...p, id, cell: spawns[id], to: -1, t: 0, alive: true, wait: 0 }));
@@ -229,6 +236,7 @@ export function makeGame(f, seed, people) {
   // think(p, dt): a human's, called each update (bots: botThink, while they stand still); none online, on the server: a
   // person walks by its commands (command, below), not by the update
   function update(dt, think) {
+    g.time += dt;
     for (const b of bombs) {
       b.t -= dt;
       // (sliding: cell to cell along its line, till the next is not free)
@@ -257,7 +265,7 @@ export function makeGame(f, seed, people) {
       if (!p.bot && !driven) think(p, dt);
       if (!driven) step(p, dt);
       pickUp(p);
-      if (flames.has(at(p)) && !(p.shield > 0)) { p.alive = false; continue; }   // (shielded: blasts harmless)
+      if ((flames.has(at(p)) && !(p.shield > 0)) || g.time >= doom[at(p)]) { p.alive = false; continue; }   // (shielded: blasts harmless)
       if (p.bot && p.to < 0 && !p.idle) botThink(p, dt);   // (idle: a dummy, standing still)
     }
   }
@@ -300,5 +308,6 @@ export function makeGame(f, seed, people) {
     return players.at(-1);
   }
 
-  return { cells, wall, item, bombs, flames, blasts, players, at, spot, startOf, ahead, blastOf, canStep, move, dropBomb, wayTo, addPlayer, command, botThink, update, twin };   // (twin: a pipe's, main.js's clicked pipe reached, debug.js's pipes taken away)
+  const g = { time: 0, root: root.id, doom, cells, wall, item, bombs, flames, blasts, players, at, spot, startOf, ahead, blastOf, canStep, move, dropBomb, wayTo, addPlayer, command, botThink, update, twin };   // (time: the round's, s; twin: a pipe's, main.js's clicked pipe reached, debug.js's pipes taken away)
+  return g;
 }
