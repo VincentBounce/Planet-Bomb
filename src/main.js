@@ -6,7 +6,7 @@ import { button, tabs } from './ui.js';
 import { setMusic, sound } from './sound.js';
 import { NICKNAME, ROOM, join, mine, newRoom, order, room, rooms, send, show } from './online.js';
 
-const VERSION = '0.1.224';   // (the only source: set by tools/ship.sh at each commit, never by hand)
+const VERSION = '0.1.225';   // (the only source: set by tools/ship.sh at each commit, never by hand)
 const R = 100;                       // the globe's radius
 export const query = new URLSearchParams(location.search);   // (the link as opened: newGame rewrites it; debug.js reads it)
 let F = 2 * Math.max(2, Math.round((Number(query.get('f')) || 12) / 2));   // the icosahedron's faces cut into F × F (even: the pillars need it)
@@ -228,9 +228,10 @@ function planetFuse() {
   const side = POLE.clone().addScaledVector(root, -POLE.dot(root)).normalize(), at = (h, k) => root.clone().multiplyScalar(R + s * h).addScaledVector(side, s * k);
   const bend = new THREE.CubicBezierCurve3(at(WALL, 0), at(5, 0), at(8, 3), at(6, 7));   // (in steps: up, over, hanging back)
   const fuse = new THREE.Mesh(new THREE.TubeGeometry(bend, 360, s * 0.15, 8), mat(0xb08a5a)), { spark, rays } = sparkOf(s * 3);
-  spark.add(new THREE.PointLight(0xffa040, 6, s * 8, 0));   // (its glow on the ground round it, 8 steps out)
+  const light = new THREE.PointLight(0xffa040, 6, s * 16, 0);   // (its glow on the ground under it, from up to 8 steps above it)
+  spark.add(light);
   const g = new THREE.Group().add(fuse, spark);
-  g.userData = { bend, fuse, spark, rays, bits: 360, lit: clock.elapsedTime };   // (lit: when its spark began)
+  g.userData = { bend, fuse, spark, rays, light, bits: 360, lit: clock.elapsedTime };   // (lit: when its spark began)
   return g;
 }
 // a bomb's fuse burnt down to its share left (1 dropped, 0 blowing): its pieces left drawn, the spark gliding down it
@@ -615,7 +616,8 @@ let showcase = query.has('items');   // (&items: one of each item round you, the
 export let seat = 0;   // (yours among the players: online, the room's seat you took; debug.js reads it)
 export let view;      // (the camera's way, the cell clicked: debug.js's autoplay clicks)
 export let s, buddies;   // (a step's length, the walkers drawn: debug.js's marks)
-let world, crates, items, bombs, solids, pipes, wick;   // (solids: the ground, the walls, the pipes, for the mouse; wick: the planet's fuse)
+export let wick;   // (the planet's fuse: debug.js's light switch)
+let world, crates, items, bombs, solids, pipes;   // (solids: the ground, the walls, the pipes, for the mouse)
 // a game from its seed; online, the room's people and its walls and items as they are (a game going on)
 export function newGame(seed, people = peopleOf(F), board) {   // (debug.js: a board bared)
   history.replaceState(null, '', ROOM ? `?room=${ROOM}&f=${F}${room.watching ? '&watch' : ''}` : `?f=${F}&seed=${seed}${showcase ? '&items' : ''}`);

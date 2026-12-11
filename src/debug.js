@@ -3,7 +3,7 @@
 // you; Empty, Walls only, Walls + Pipes, a board bared (solo); You or AI, your seat played by you or by this page (a test player); online, the way to the room and back, the
 // put backs, Copy.
 import * as THREE from 'three';
-import { addBuddy, aheads, buddies, drawBoard, game, layItems, newGame, query, s, seat, view } from './main.js';
+import { addBuddy, aheads, buddies, drawBoard, game, layItems, newGame, query, s, seat, view, wick } from './main.js';
 import { ROOM, net, send, timing } from './online.js';
 import { button, tabs } from './ui.js';
 
@@ -68,6 +68,14 @@ const red = new THREE.MeshBasicMaterial({ color: 0xff2040, depthTest: false });
     g.children.forEach((m) => { if (m !== worn) m.visible = look === 'buddy'; });
   }
   requestAnimationFrame(marked);
+})();
+// the planet's fuse's light on or off, to see what it lights (a new board's fuse as the last chosen)
+let fuseLit = true;
+tabs(row, [{ value: 'on', label: 'Fuse light', title: 'The light of the planet’s fuse on' }, { value: 'off', label: 'Off', title: 'The light of the planet’s fuse off, to compare' }],
+  'on', (v) => { fuseLit = v === 'on'; });
+(function switched() {
+  if (wick) wick.userData.light.visible = fuseLit;
+  requestAnimationFrame(switched);
 })();
 // a recording of your moves, to paste (Copy): from Rec, the keys pressed and let go, the cells clicked, and each change
 // of your walker's step (from a cell to another, going on 1, stopped 0, turning back −1, warping) and of the cells shown
