@@ -6,7 +6,7 @@ import { button, tabs } from './ui.js';
 import { setMusic, sound } from './sound.js';
 import { NICKNAME, ROOM, join, mine, newRoom, order, room, rooms, send, show } from './online.js';
 
-const VERSION = '0.1.193';   // (the only source: set by tools/ship.sh at each commit, never by hand)
+const VERSION = '0.1.194';   // (the only source: set by tools/ship.sh at each commit, never by hand)
 const R = 100;                       // the globe's radius
 export const query = new URLSearchParams(location.search);   // (the link as opened: newGame rewrites it; debug.js reads it)
 let F = 2 * Math.max(2, Math.round((Number(query.get('f')) || 12) / 2));   // the icosahedron's faces cut into F × F (even: the pillars need it)
@@ -707,22 +707,22 @@ addEventListener('blur', () => held.clear());
 const zoomBy = (k) => { view.zoom = THREE.MathUtils.clamp(view.zoom * Math.exp(k), 0.25, 1 / 0.3); };
 addEventListener('wheel', (e) => zoomBy(e.deltaY * 0.001), { passive: true });
 
-// the keys' way on screen (x, y: −1, 0 or 1 each, the arrows held) as the camera has it now, on the ground at cell
-function wayOn(cell, x, y) {
-  const here = game.cells[cell].center, right = view.fwd.clone().cross(here).normalize(), way = view.fwd.clone().multiplyScalar(y).addScaledVector(right, x);
+// the camera's way ahead as it will be with you on cell: carried there along the sphere from where you are (from, by
+// default your walker as drawn), as the camera carries it as you go (the walk's and the cells ahead's alike)
+function fwdAt(cell, from = buddies[seat].g.position.clone().normalize(), fwd = view.fwd) {
+  return fwd.clone().applyQuaternion(new THREE.Quaternion().setFromUnitVectors(from, game.cells[cell].center));
+}
+// the keys' way on screen (x, y: −1, 0 or 1 each, the arrows held), on the ground at cell, the camera's way ahead fwd
+function wayOn(cell, x, y, fwd) {
+  const here = game.cells[cell].center, right = fwd.clone().cross(here).normalize(), way = fwd.clone().multiplyScalar(y).addScaledVector(right, x);
   return way.addScaledVector(here, -way.dot(here)).normalize();
 }
 // how far the way out of cell through its edge k leads the keys' way x, y (its cosine): the way square to the edge,
-// through its middle, into the neighbour, as steering.by says: on the ground, the keys' way there as the camera has it;
-// or on screen, the edge as the camera shows it, the keys' way as pressed (a diagonal at 45° there). The corners turn
-// round the cell anticlockwise seen from outside (hexsphere.js), on screen too: the edge's way out is on its right
-export const steering = { by: 'screen' };   // (debug.js: ground or screen, to compare)
-const flat = (v) => v.clone().multiplyScalar(R).project(camera).multiply(new THREE.Vector3(innerWidth, innerHeight, 0));
-function alongEdge(cell, k, x, y) {
+// through its middle, into the neighbour (the corners turn round the cell anticlockwise seen from outside,
+// hexsphere.js: the way out on the edge's right)
+function alongEdge(cell, k, x, y, fwd) {
   const c = game.cells[cell], a = c.corners[k], b = c.corners[(k + 1) % c.corners.length];
-  if (steering.by === 'ground') return b.clone().sub(a).cross(c.center).normalize().dot(wayOn(cell, x, y));
-  const e = flat(b).sub(flat(a));
-  return new THREE.Vector3(e.y, -e.x, 0).normalize().dot(new THREE.Vector3(x, y, 0).normalize());
+  return b.clone().sub(a).cross(c.center).normalize().dot(wayOn(cell, x, y, fwd));
 }
 // p's step under way with the keys x, y: as it was decided while they stay the same (view.step: their key and the way
 // decided, the camera turning as you go not deciding again: else back and forth between two cells about as near), else
@@ -736,14 +736,15 @@ function goOn(p, x, y) {
   view.step = { key: `${x},${y}`, go };
   return go;
 }
-// p's step from cell with the keys x, y: the free neighbour whose way in (alongEdge) makes the least angle with theirs,
-// within about 45°, else 63° (a wall ahead slid round), a pipe as any cell; −1 none (the walk's, and the cells ahead)
-function stepFrom(p, cell, x, y) {
+// p's step from cell with the keys x, y, the camera's way ahead there fwd: the free neighbour whose way in (alongEdge)
+// makes the least angle with theirs, within about 45°, else 63° (a wall ahead slid round), a pipe as any cell; −1 none
+// (the walk's, and the cells ahead)
+function stepFrom(p, cell, x, y, fwd = fwdAt(cell)) {
   const { cells } = game, at = { ...p, cell };
   let best = -1, off = Infinity;
   for (const least of [0.7, 0.45]) {
     for (const [k, n] of cells[cell].nb.entries()) {
-      const along = alongEdge(cell, k, x, y);
+      const along = alongEdge(cell, k, x, y, fwd);
       if (along > least && game.canStep(at, n) && -along < off) { best = n; off = -along; }
     }
     if (best >= 0) return best;
@@ -825,8 +826,16 @@ export const aheads = AHEAD.map((opacity) => scene.add(new THREE.Mesh(new THREE.
 function showAhead() {
   const [x, y] = arrows(), p = game.players[seat], { cells } = game, way = [];
   if ((x || y) && p.alive && !p.warp && view.goal < 0) {
-    // (under way: from where the step ends as the keys take it, its cell ahead or the one it left)
-    for (let c = p.to < 0 ? stepFrom(p, p.cell, x, y) : goOn(p, x, y) > 0 ? p.to : p.cell; c >= 0 && way.length < AHEAD.length; c = cells[c].pent ? -1 : stepFrom(p, c, x, y)) way.push(c);   // (a pipe: the last)
+    // (under way: from where the step ends as the keys take it, its cell ahead or the one it left; the camera's way ahead
+    // carried along from cell to cell, as it will be on each)
+    let c = p.to < 0 ? stepFrom(p, p.cell, x, y) : goOn(p, x, y) > 0 ? p.to : p.cell, fwd = c >= 0 && fwdAt(c);
+    while (c >= 0 && way.length < AHEAD.length) {
+      way.push(c);
+      if (cells[c].pent) break;   // (a pipe: the last)
+      const next = stepFrom(p, c, x, y, fwd);
+      if (next >= 0) fwd = fwdAt(next, cells[c].center, fwd);
+      c = next;
+    }
   }
   aheads.forEach((m, i) => way[i] !== m.userData.cell && mark(m, way[i] ?? -1));
 }
