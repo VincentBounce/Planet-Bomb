@@ -6,7 +6,7 @@ import { button, tabs } from './ui.js';
 import { setMusic, sound } from './sound.js';
 import { NICKNAME, ROOM, join, mine, newRoom, order, room, rooms, send, show } from './online.js';
 
-const VERSION = '0.1.213';   // (the only source: set by tools/ship.sh at each commit, never by hand)
+const VERSION = '0.1.214';   // (the only source: set by tools/ship.sh at each commit, never by hand)
 const R = 100;                       // the globe's radius
 export const query = new URLSearchParams(location.search);   // (the link as opened: newGame rewrites it; debug.js reads it)
 let F = 2 * Math.max(2, Math.round((Number(query.get('f')) || 12) / 2));   // the icosahedron's faces cut into F × F (even: the pillars need it)
@@ -605,17 +605,22 @@ export function newGame(seed, people = peopleOf(F), board) {   // (debug.js: a b
   if (board) { Object.assign(game.wall, board.wall); Object.assign(game.item, board.item); }
   drawBoard();
 }
+// the globe's lands, each: its ground (shade: how its cells' lightness varies), its walls' sides (a tint over their
+// bricks), their caps' rim and frame, its crates' sides, snow on the walls' and crates' tops (top) or none
+const BIOMES = {
+  grass: { ground: 0x8fd16a, shade: 1, wall: 0xffffff, rim: 0x4b505e, frame: 0xc9d0de, crate: 0xffffff },
+  snow: { ground: 0xeef4ff, shade: -1 / 3, wall: 0xb4ccff, rim: 0x4b505e, frame: 0xc9d0de, crate: 0xb4ccff, top: 0xeef4ff },   // (frosted sides)
+  sand: { ground: 0xe8c98a, shade: 1 / 2, wall: 0xf2d39a, rim: 0x6b5532, frame: 0xe2cc98, crate: 0xffffff },   // (sandstone)
+};
+// a cell's land by its latitude from POLE (square to SUN: each pole half in the day, half in the night): snow round the
+// poles, sand round the equator, grass between; each edge put off a little cell by cell, not a circle
+const POLE = new THREE.Vector3(0, 0, 1);
+function biome(c) {
+  const lat = Math.abs(c.center.dot(POLE)), off = 0.04 * ((c.id * 7919) % 5);
+  return BIOMES[lat > 0.78 + off ? 'snow' : lat < 0.2 + off ? 'sand' : 'grass'];
+}
 // the board drawn as the game has it: its ground, walls, pipes, crates, its walkers at their places (debug.js: again,
 // once emptied)
-// the poles, frozen: two caps round POLE (square to SUN: each half in the day, half in the night), their edge broken cell
-// by cell: snow on the ground, snow on the pillars' and crates' tops, their sides frosted
-const POLE = new THREE.Vector3(0, 0, 1), ICE = 0.78;
-const frozen = (c) => Math.abs(c.center.dot(POLE)) > ICE + 0.04 * ((c.id * 7919) % 5);
-const SNOW = 0xeef4ff, FROST = 0xb4ccff;   // (the snow near white, the frosted sides bluish)
-// the desert: a belt round the equator (square to POLE), its edge broken cell by cell as the caps': sand on the ground,
-// the pillars sandstone (their bricks yellowed, their caps ochre)
-const sandy = (c) => Math.abs(c.center.dot(POLE)) < 0.2 + 0.04 * ((c.id * 7919) % 5);
-const SAND = 0xe8c98a, SANDSTONE = 0xf2d39a;
 export function drawBoard() {
   if (world) scene.remove(world);
   const { cells, wall } = game;
@@ -624,12 +629,12 @@ export function drawBoard() {
   scene.add(world);
   const ground = bag(), pillars = bag(), caps = bag();
   for (const c of cells) {
-    const tint = 0.03 * ((c.id * 7919) % 5);
-    prism(ground, c, R - s, R, new THREE.Color(frozen(c) ? SNOW : sandy(c) ? SAND : 0x8fd16a).offsetHSL(0, 0, frozen(c) ? -tint / 3 : tint / 2));
+    const land = biome(c);
+    prism(ground, c, R - s, R, new THREE.Color(land.ground).offsetHSL(0, 0, 0.03 * ((c.id * 7919) % 5) * land.shade));
     if (wall[c.id] !== 'pillar') continue;
-    prism(pillars, c, R, R + s * WALL, frozen(c) ? FROST : sandy(c) ? SANDSTONE : 0xffffff);
-    rimmed(caps, c, R + s * WALL, s * 0.04, sandy(c) ? 0x6b5532 : 0x4b505e, sandy(c) ? 0xe2cc98 : 0xc9d0de);   // (a stone cap)
-    if (frozen(c)) band(caps, c, R + s * WALL, BELT, 0, SNOW);   // (snow on it)
+    prism(pillars, c, R, R + s * WALL, land.wall);
+    rimmed(caps, c, R + s * WALL, s * 0.04, land.rim, land.frame);   // (a stone cap)
+    if (land.top) band(caps, c, R + s * WALL, BELT, 0, land.top);
   }
   solids = [meshOf(ground, SOLID), meshOf(pillars, BRICK)];
   world.add(...solids, meshOf(caps, CAP));
@@ -639,9 +644,10 @@ export function drawBoard() {
   for (const c of cells) {
     if (wall[c.id] !== 'crate') continue;
     const out = bag(), cap = bag();
-    prism(out, c, R, R + s * LID, frozen(c) ? FROST : 0xffffff);
+    const land = biome(c);
+    prism(out, c, R, R + s * LID, land.crate);
     rimmed(cap, c, R + s * LID, s * 0.04, 0x5a3a1c, 0x8a5a2b);   // (a crate's darker rim)
-    if (frozen(c)) band(cap, c, R + s * LID, BELT, 0, SNOW);
+    if (land.top) band(cap, c, R + s * LID, BELT, 0, land.top);
     crates.set(c.id, meshOf(out, CRATE).add(meshOf(cap, CAP)));
     world.add(crates.get(c.id));
   }
