@@ -15,7 +15,7 @@ export const ITEMS = ['bomb', 'fire', 'speed', 'climb', 'punch', 'shield', 'cure
 // the odds of a crate's item, out of 12: one more bomb and a longer blast 2 in 3 between them, faster, bombs pushed,
 // crates climbed and blasts harmless 1 in 3; a curse cured and the curses none for now
 const ODDS = { bomb: 4, fire: 4, speed: 1, punch: 1, climb: 1, shield: 1 };
-const LASTS = 12;             // a curse's seconds, or a power's (climb, shield)
+export const LASTS = 12;             // a curse's seconds, or a power's (climb, shield)
 const SLIDE = 0.08;           // a pushed bomb's seconds a cell
 const CHAIN = 0.1;            // a bomb's seconds once a blast reaches it
 // the seats: their colours, a bot's name from its colour (main.js's people and the server's, both from here)

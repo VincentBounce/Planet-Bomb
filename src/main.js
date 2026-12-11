@@ -1,12 +1,12 @@
 // Planet Bomb: a bomb game on a hex sphere. The camera follows you from behind and above; the arrows walk along the
 // grid's lines, Space drops a bomb. The rules in game.js; here the drawing, the camera and the keys.
 import * as THREE from 'three';
-import { CURSES, FLAME, FUSE, ITEMS, RISE, SEATS, SINK, TRAVEL, makeGame, seatsOf } from './game.js';
+import { CURSES, FLAME, FUSE, ITEMS, LASTS, RISE, SEATS, SINK, TRAVEL, makeGame, seatsOf } from './game.js';
 import { button, tabs } from './ui.js';
 import { setMusic, sound } from './sound.js';
 import { NICKNAME, ROOM, join, mine, newRoom, order, room, rooms, send, show } from './online.js';
 
-const VERSION = '0.1.181';   // (the only source: set by tools/ship.sh at each commit, never by hand)
+const VERSION = '0.1.182';   // (the only source: set by tools/ship.sh at each commit, never by hand)
 const R = 100;                       // the globe's radius
 export const query = new URLSearchParams(location.search);   // (the link as opened: newGame rewrites it; debug.js reads it)
 let F = 2 * Math.max(2, Math.round((Number(query.get('f')) || 12) / 2));   // the icosahedron's faces cut into F × F (even: the pillars need it)
@@ -963,7 +963,8 @@ function frame() {
     }
     b.warping = p.warp ? (w >= SINK ? 'across' : 'down') : null;
     b.aura.visible = p.shield > 2 || (p.shield > 0 && Math.floor(t * 8) % 2 === 0);
-    b.aura.userData.lune.rotation.y = t * 5;   // (its sweep: a turn about every 1.3 s)
+    // (its sweep: a turn about every 1.3 s at first, faster and faster, e times faster every 4.8 s, as the shield wears off)
+    b.aura.userData.lune.rotation.y += dt * 5 * Math.exp(2.5 * (1 - (p.shield ?? 0) / LASTS));
     let lift = height(p.cell), tall = 1, wide = 1, seen = true;
     if (p.warp) {
       const way = piped(p.warp, p.cell, SLIM);
