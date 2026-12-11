@@ -6,7 +6,7 @@ import { button, tabs } from './ui.js';
 import { setMusic, sound } from './sound.js';
 import { NICKNAME, ROOM, join, mine, newRoom, order, room, rooms, send, show } from './online.js';
 
-const VERSION = '0.1.243';   // (the only source: set by tools/ship.sh at each commit, never by hand)
+const VERSION = '0.1.244';   // (the only source: set by tools/ship.sh at each commit, never by hand)
 const R = 100;                       // the globe's radius
 export const query = new URLSearchParams(location.search);   // (the link as opened: newGame rewrites it; debug.js reads it)
 let F = 2 * Math.max(2, Math.round((Number(query.get('f')) || 12) / 2));   // the icosahedron's faces cut into F × F (even: the pillars need it)
@@ -545,11 +545,11 @@ function scorch(b) {
   geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
   const m = new THREE.Mesh(geo, SCORCHED.clone());
   world.add(m);
-  scorches.push({ m, age: 0, doom: Math.min(...[b.cell, ...b.lines.flat()].map((c) => game.doom[c])) });   // (doom: its first cell's, blown off)
+  scorches.push({ m, age: 0, cells: [b.cell, ...b.lines.flat()] });
 }
 function fade(dt) {
   for (const c of [...scorches]) {
-    if ((c.age += dt / SCORCH) >= 1 || game.time >= c.doom) { world.remove(c.m); scorches.splice(scorches.indexOf(c), 1); continue; }
+    if ((c.age += dt / SCORCH) >= 1 || c.cells.some(gone)) { world.remove(c.m); scorches.splice(scorches.indexOf(c), 1); continue; }   // (or a cell of its blown off)
     c.m.material.opacity = 1 - c.age;
   }
 }
@@ -689,9 +689,12 @@ function blow(dt) {
     g.position.copy(game.cells[c].center).multiplyScalar(R + flight(c));
     g.rotateOnAxis(g.userData.axis, dt * 3);
   });
-  for (const [b, m] of bombs) m.visible = game.time < game.doom[b.cell];   // (its cell gone: blown with it)
-  for (const [c, m] of items) if (m.parent === world) m.visible = game.time < game.doom[c];   // (one shown since: the same)
+  for (const [b, m] of bombs) m.visible = !gone(b.cell);   // (its cell gone: blown with it)
+  for (const [c, m] of items) if (m.parent === world) m.visible = !gone(c);   // (one shown since: the same)
+  for (const m of marks) if (m.userData.cells.some(gone)) mark(m, m.userData.cells, ...m.userData.band);   // (a mark: off the cells gone)
 }
+// a cell blown off (past its doom): gone for everything drawn on it, the mouse, the marks, the scorches, the bombs, the items
+const gone = (c) => game.time >= game.doom[c];
 // how far a cell is shot out at the time, past its doom (s: 0, then on and on faster)
 const flight = (c) => s * 30 * Math.max(0, game.time - game.doom[c]) ** 2;
 // the board drawn as the game has it: its ground, walls, pipes, crates, its walkers at their places (debug.js: again,
@@ -759,7 +762,7 @@ function under(e) {
   if (!first) return -1;
   hit.copy(first.point).addScaledVector(pointer.ray.direction, 0.01).normalize();
   const c = game.cells.reduce((a, b) => (b.center.dot(hit) > a.center.dot(hit) ? b : a)).id;
-  return game.time < game.doom[c] ? c : -1;   // (a cell blown off: gone, the view turned by a drag there)
+  return gone(c) ? -1 : c;   // (a cell blown off: gone, the view turned by a drag there)
 }
 renderer.domElement.addEventListener('pointerdown', (e) => {
   if (e.button === 2) return game.dropBomb(game.players[seat]);
@@ -780,7 +783,8 @@ const marks = new Set();
 function mark(mesh, list, from = 1, to = BELT) {
   const { cells, wall } = game, out = bag();
   marks.add(mesh);
-  mesh.userData.cells = list;
+  mesh.userData.cells = list = list.filter((c) => !gone(c));
+  mesh.userData.band = [from, to];
   for (const c of list) if (!cells[c].pent) band(out, cells[c], R + s * (wall[c] === 'pillar' ? WALL : wall[c] === 'crate' ? LID : 0), from, to, 0xffffff);
   mesh.geometry.dispose();
   mesh.geometry = meshOf(out, mesh.material).geometry;
