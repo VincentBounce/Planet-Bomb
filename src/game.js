@@ -101,9 +101,9 @@ export function makeGame(f, seed, people, end = 'spiral') {   // (end: the plane
   });
   const doom = [];
   [...cells.keys()].sort((a, b) => u[a] - u[b]).forEach((c, k) => { doom[c] = ROUND + (WAVE * k) / cells.length; });
-  // (or magma: its pillars, corks, lifted off one after another at random over WAVE, magma under them: a walker in it,
-  // burnt; the other cells kept)
-  if (end === 'magma') cells.forEach((c) => { doom[c.id] = wall[c.id] === 'pillar' ? ROUND + WAVE * rand() : Infinity; });
+  // (or magma: its lake shot out first, then its pillars, corks, lifted off one after another at random over WAVE,
+  // holes left: a walker in one, burnt; the other cells kept)
+  if (end === 'magma') cells.forEach((c) => { doom[c.id] = wall[c.id] === 'lake' ? ROUND : wall[c.id] === 'pillar' ? ROUND + WAVE * rand() : Infinity; });
 
   // (a person may start with more: { bombs: 2 })
   const players = people.map((p, id) => ({ bombs: 1, fire: 1, speed: 1, ...p, id, cell: spawns[id], to: -1, t: 0, alive: true, wait: 0 }));
@@ -258,7 +258,7 @@ export function makeGame(f, seed, people, end = 'spiral') {   // (end: the plane
   // person walks by its commands (command, below), not by the update
   function update(dt, think) {
     g.time += dt;
-    for (const c of cells) if (wall[c.id] === 'pillar' && g.time >= doom[c.id]) wall[c.id] = null;   // (a pillar past its doom: gone, its cell open)
+    for (const c of cells) if ((wall[c.id] === 'pillar' || wall[c.id] === 'lake') && g.time >= doom[c.id]) wall[c.id] = null;   // (a pillar or the lake past its doom: gone, its cell open)
     for (const b of bombs) {
       b.t -= dt;
       // (sliding: cell to cell along its line, till the next is not free)

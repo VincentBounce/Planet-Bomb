@@ -6,7 +6,7 @@ import { button, tabs } from './ui.js';
 import { setMusic, sound } from './sound.js';
 import { NICKNAME, ROOM, join, mine, newRoom, order, room, rooms, send, show } from './online.js';
 
-const VERSION = '0.1.305';   // (the only source: set by tools/ship.sh at each commit, never by hand)
+const VERSION = '0.1.306';   // (the only source: set by tools/ship.sh at each commit, never by hand)
 const R = 100;                       // the globe's radius
 export const query = new URLSearchParams(location.search);   // (the link as opened: newGame rewrites it; debug.js reads it)
 let F = 2 * Math.max(2, Math.round((Number(query.get('f')) || 12) / 2));   // the icosahedron's faces cut into F × F (even: the pillars need it)
@@ -727,7 +727,8 @@ function cork() {
     columns = game.cells.map((c) => {
       const pillars = bag(), caps = bag();
       column(c, ground, pillars, caps);
-      return pillars.pos.length ? world.add(new THREE.Group().add(meshOf(pillars, BRICK), meshOf(caps, CAP))).children.at(-1) : null;
+      if (sunk(c.id) && !pillars.pos.length) prism(caps, c, R - s, R - s * DIP, BIOMES.lake.ground);   // (the lake's water: a cork too, shot out first)
+      return caps.pos.length ? world.add(new THREE.Group().add(meshOf(pillars, BRICK), meshOf(caps, CAP))).children.at(-1) : null;
     });
     solids = [meshOf(ground, SOLID), ...pipes.values()];
     world.add(solids[0]);
