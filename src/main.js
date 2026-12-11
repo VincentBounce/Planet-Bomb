@@ -6,7 +6,7 @@ import { button, tabs } from './ui.js';
 import { setMusic, sound } from './sound.js';
 import { NICKNAME, ROOM, join, mine, newRoom, order, room, rooms, send, show } from './online.js';
 
-const VERSION = '0.1.274';   // (the only source: set by tools/ship.sh at each commit, never by hand)
+const VERSION = '0.1.275';   // (the only source: set by tools/ship.sh at each commit, never by hand)
 const R = 100;                       // the globe's radius
 export const query = new URLSearchParams(location.search);   // (the link as opened: newGame rewrites it; debug.js reads it)
 let F = 2 * Math.max(2, Math.round((Number(query.get('f')) || 12) / 2));   // the icosahedron's faces cut into F × F (even: the pillars need it)
@@ -1047,7 +1047,7 @@ let hudText = '';
 function showHud() {
   // (a row a player, a column each: its colour, its name, its lasting gains, the rabbits as levels, 1 at the start)
   const text = game.players.map((p) => `<div class="row${p.alive ? '' : ' out'}"><i style="background:${hex(p.color)}"></i><b>${p.name}</b>`
-    + `<span>💣${p.bombs}</span><span>🔥${p.fire}</span><span>🐇${Math.round((p.speed - 1) * 4) + 1}</span><span>${p.punch ? '🥊' : ''}</span></div>`).join('');
+    + `<span>💣${p.bombs}</span><span>🔥${p.fire}</span><span>🐇${Math.round((p.speed - 1) * 4) + 1}</span><span class="${p.punch ? '' : 'none'}">🥊</span></div>`).join('');
   if (text !== hudText) hud.innerHTML = hudText = text;
   const zoom = `Zoom ×${(1 / view.zoom).toFixed(1)}`;   // (closer: more)
   if (zoomText.textContent !== zoom) zoomText.textContent = zoom;

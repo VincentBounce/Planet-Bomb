@@ -15,7 +15,9 @@
   .panel { background: #ffffffcc; border-radius: 10px; padding: 8px 10px; box-shadow: 0 2px 10px #0002; }   /* (a light frame, read over the planet) */
   #panels { position: fixed; left: 12px; top: 56px; display: flex; gap: 8px; align-items: flex-start; }   /* (under the bar: Planet Bomb's, the Rooms', debug.js's) */
   #hud { position: fixed; right: 12px; top: 12px; display: grid; grid-template-columns: auto auto repeat(4, auto); gap: 4px 8px; align-items: center; }   /* (a row a player, its cells in columns) */
+  #hud { font-variant-numeric: tabular-nums; }   /* (digits all as wide: the columns still as they change) */
   #hud .row { display: contents; }
+  #hud .none { visibility: hidden; }   /* (a glove not had: its room kept) */
   #hud .row b { padding-right: 6px; }
   #hud .row.out > * { opacity: 0.4; text-decoration: line-through; }
   #hud i { width: 12px; height: 12px; border-radius: 50%; display: inline-block; }
