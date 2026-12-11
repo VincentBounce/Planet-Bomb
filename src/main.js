@@ -6,7 +6,7 @@ import { button, tabs } from './ui.js';
 import { setMusic, sound } from './sound.js';
 import { NICKNAME, ROOM, join, mine, newRoom, order, room, rooms, send, show } from './online.js';
 
-const VERSION = '0.1.192';   // (the only source: set by tools/ship.sh at each commit, never by hand)
+const VERSION = '0.1.193';   // (the only source: set by tools/ship.sh at each commit, never by hand)
 const R = 100;                       // the globe's radius
 export const query = new URLSearchParams(location.search);   // (the link as opened: newGame rewrites it; debug.js reads it)
 let F = 2 * Math.max(2, Math.round((Number(query.get('f')) || 12) / 2));   // the icosahedron's faces cut into F × F (even: the pillars need it)
@@ -821,7 +821,7 @@ function play(dt) {
 // the cells ahead of you while you hold arrows, where they would take you: a rim round each, as the mouse's, fading
 // the farther (AHEAD: their opacities, the next first)
 const AHEAD = [0.6, 0.35, 0.15];
-const aheads = AHEAD.map((opacity) => scene.add(new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }))).children.at(-1));
+export const aheads = AHEAD.map((opacity) => scene.add(new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }))).children.at(-1));
 function showAhead() {
   const [x, y] = arrows(), p = game.players[seat], { cells } = game, way = [];
   if ((x || y) && p.alive && !p.warp && view.goal < 0) {

@@ -2,7 +2,7 @@
 // right of the keys', hidden till G: Stop | Rec, a recording of your moves, and Copy, to paste it; Items, one of each item round you and a dummy, a buddy standing still, on the free cell nearest
 // you; Empty, Walls only, Walls + Pipes, a board bared (solo); You or AI, your seat played by you or by this page (a test player); online, the way to the room and back, the
 // put backs, Copy.
-import { addBuddy, drawBoard, game, layItems, newGame, query, seat, steering, view } from './main.js';
+import { addBuddy, aheads, drawBoard, game, layItems, newGame, query, seat, steering, view } from './main.js';
 import { ROOM, net, send, timing } from './online.js';
 import { button, tabs } from './ui.js';
 
@@ -52,8 +52,8 @@ tabs(row, [{ value: 'you', label: 'You', title: 'Your keys and mouse' }, { value
 tabs(row, [{ value: 'ground', label: 'Ground', title: 'The edges crossed as on the ground, the way of your keys laid there' }, { value: 'screen', label: 'Screen', title: 'The edges crossed as the screen shows them, your keys as pressed' }],
   steering.by, (v) => { steering.by = v; });
 // a recording of your moves, to paste (Copy): from Rec, the keys pressed and let go, the cells clicked, and each change
-// of your walker's step (from a cell to another, going on 1, stopped 0, turning back −1, warping), each at its seconds
-// from Rec; Stop ends it, kept till the next Rec
+// of your walker's step (from a cell to another, going on 1, stopped 0, turning back −1, warping) and of the cells shown
+// ahead, each at its seconds from Rec; Stop ends it, kept till the next Rec
 const rec = { on: false, start: 0, lines: [], last: '' };
 tabs(row, [{ value: 'stop', label: 'Stop', title: 'Not recording: the last recording kept for Copy' }, { value: 'rec', label: 'Rec', title: 'Your keys, clicks and steps recorded, from now on' }], 'stop',
   (v) => Object.assign(rec, v === 'rec' ? { on: true, start: performance.now(), lines: [], last: '' } : { on: false }));
@@ -64,6 +64,8 @@ document.querySelector('canvas').addEventListener('pointerdown', (e) => setTimeo
 (function watch() {
   const p = game?.players[seat], step = p && `${p.cell}→${p.to} go ${p.go ?? 0}${p.warp ? ' warp' : ''}`;
   if (rec.on && step && step !== rec.last) note(`step ${(rec.last = step)} t ${p.t.toFixed(2)}`);
+  const ahead = aheads.map((m) => m.userData.cell).filter((c) => c >= 0).join(' ');   // (the cells shown ahead, as they change)
+  if (rec.on && ahead !== rec.ahead) note(`ahead ${(rec.ahead = ahead) || '-'}`);
   requestAnimationFrame(watch);
 })();
 // (the recording, and online the ping and the last put backs)
