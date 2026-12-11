@@ -78,8 +78,17 @@ export function makeGame(f, seed, people) {
 
   // (a person may start with more: { bombs: 2 })
   const players = people.map((p, id) => ({ bombs: 1, fire: 1, speed: 1, ...p, id, cell: spawns[id], to: -1, t: 0, alive: true, wait: 0 }));
-  // the cell a player stands on: the one it leaves, past the step's middle the one it enters
-  const at = (p) => (p.to >= 0 && p.t >= 0.5 ? p.to : p.cell);
+  // a walker's place on the sphere: on its step, t of the way from where it began (from: a point, a step turned on the
+  // way, see turn; else its cell's middle) to the middle of the cell it heads to
+  const startOf = (p) => (p.from ? cells[p.cell].center.clone().set(...p.from) : cells[p.cell].center);
+  const spot = (p) => (p.to < 0 ? cells[p.cell].center.clone() : startOf(p).clone().lerp(cells[p.to].center, p.t).normalize());
+  // the cell a player stands on: of its step's two, the one whose middle is nearer (a straight step: the one it leaves,
+  // past the middle the one it enters)
+  function at(p) {
+    if (p.to < 0) return p.cell;
+    const s = spot(p);
+    return s.dot(cells[p.to].center) >= s.dot(cells[p.cell].center) ? p.to : p.cell;
+  }
   const bombAt = (c) => bombs.find((b) => b.cell === c);
   const canEnter = (c) => !wall[c] && !bombAt(c);
   // (up on a pipe or a crate, a walker steps on to the crates beside it, as long as it stays up; down, back to the ground)
@@ -120,12 +129,22 @@ export function makeGame(f, seed, people) {
     }
   }
 
-  // a step to c; a bomb on c pushed instead (it slides away: the walker stays)
+  // a step to c; a bomb on c pushed instead (it slides away: the walker stays); on the way, turned (turn)
   function move(p, c) {
-    if (!p.alive || p.to >= 0 || !cells[p.cell].nb.includes(c) || !canStep(p, c)) return;
+    if (p.alive && p.to >= 0) return turn(p, c);
+    if (!p.alive || !cells[p.cell].nb.includes(c) || !canStep(p, c)) return;
     const b = bombAt(c);
     if (b) b.slide = { by: p.cell, to: slideTo(p.cell, c), u: 0 };
     else { p.to = c; p.t = 0; }
+  }
+  // on the way, a new step from where p is, straight to c's middle, its cell the one p stands on (at): c one of its
+  // neighbours, free (no bomb pushed on the way), or that cell itself, back to its middle (its step from the other)
+  function turn(p, c) {
+    const here = at(p), other = here === p.cell ? p.to : p.cell;
+    if (c !== here && (!cells[here].nb.includes(c) || !canStep({ ...p, cell: here }, c) || bombAt(c))) return;
+    p.from = spot(p).toArray();
+    [p.cell, p.to] = c === here ? [other, here] : [here, c];
+    p.t = 0;
   }
   function dropBomb(p) {
     const c = at(p);
@@ -249,16 +268,17 @@ export function makeGame(f, seed, people) {
     p.warp = null;
     return false;
   }
-  // a step goes on (go 1), stops (0) or turns back to its cell (−1): a human's as its keys say, a bot's always on;
-  // cursed slow, at half its speed; at its end, into a pipe from the cell by: a warp
+  // a step goes on (go 1) or stops (0): a human's as its keys say, a bot's always on (another way: a turn, never back);
+  // a step's whole way as long as a step from middle to middle, a turned one's as long as it is (t of it); cursed slow,
+  // at half its speed; at its end, into a pipe from the cell by: a warp
   function step(p, dt) {
-    const pace = p.speed * (p.curse?.kind === 'slow' ? 0.5 : 1);
-    if (p.to >= 0 && (p.t += ((p.bot ? 1 : p.go) * dt * pace) / STEP) >= 1) {
-      const by = p.cell;
-      p.cell = p.to; p.to = -1; p.t = 0;
-      if (twin.has(p.cell)) { p.warp = { from: p.cell, by, t: 0 }; p.cell = twin.get(p.cell); }
-    }
-    else if (p.to >= 0 && p.t <= 0) { p.to = -1; p.t = 0; }
+    if (p.to < 0) return;
+    const pace = p.speed * (p.curse?.kind === 'slow' ? 0.5 : 1), to = cells[p.to].center;
+    const long = startOf(p).distanceTo(to) / cells[p.cell].center.distanceTo(to);
+    if ((p.t += ((p.bot ? 1 : Math.max(0, p.go)) * dt * pace) / (STEP * long)) < 1) return;
+    const by = p.cell;
+    p.cell = p.to; p.to = -1; p.t = 0; p.from = null;
+    if (twin.has(p.cell)) { p.warp = { from: p.cell, by, t: 0 }; p.cell = twin.get(p.cell); }
   }
 
   // a person's frame online, k: { dt, move (a cell, −1 none), go }: on the server as its page sent it, in its order; by
@@ -280,5 +300,5 @@ export function makeGame(f, seed, people) {
     return players.at(-1);
   }
 
-  return { cells, wall, item, bombs, flames, blasts, players, at, ahead, canStep, move, dropBomb, wayTo, addPlayer, command, botThink, update, twin };   // (twin: a pipe's, main.js's clicked pipe reached, debug.js's pipes taken away)
+  return { cells, wall, item, bombs, flames, blasts, players, at, spot, startOf, ahead, canStep, move, dropBomb, wayTo, addPlayer, command, botThink, update, twin };   // (twin: a pipe's, main.js's clicked pipe reached, debug.js's pipes taken away)
 }

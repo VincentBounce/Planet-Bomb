@@ -6,7 +6,7 @@ import { button, tabs } from './ui.js';
 import { setMusic, sound } from './sound.js';
 import { NICKNAME, ROOM, join, mine, newRoom, order, room, rooms, send, show } from './online.js';
 
-const VERSION = '0.1.194';   // (the only source: set by tools/ship.sh at each commit, never by hand)
+const VERSION = '0.1.195';   // (the only source: set by tools/ship.sh at each commit, never by hand)
 const R = 100;                       // the globe's radius
 export const query = new URLSearchParams(location.search);   // (the link as opened: newGame rewrites it; debug.js reads it)
 let F = 2 * Math.max(2, Math.round((Number(query.get('f')) || 12) / 2));   // the icosahedron's faces cut into F × F (even: the pillars need it)
@@ -724,17 +724,13 @@ function alongEdge(cell, k, x, y, fwd) {
   const c = game.cells[cell], a = c.corners[k], b = c.corners[(k + 1) % c.corners.length];
   return b.clone().sub(a).cross(c.center).normalize().dot(wayOn(cell, x, y, fwd));
 }
-// p's step under way with the keys x, y: as it was decided while they stay the same (view.step: their key and the way
-// decided, the camera turning as you go not deciding again: else back and forth between two cells about as near), else
-// decided again once, from the cell it stands on (stepFrom): before the middle, the cell it left: on (1) if the step
-// goes where the keys would start it, else back (−1), to start the right one; past it, the cell ahead: back if the keys
-// would take it back to the cell it left, else on; no key, stopped (0) (the walk's, and the cells shown ahead of you)
-function goOn(p, x, y) {
-  if (!x && !y) return 0;
-  if (view.step?.key === `${x},${y}`) return view.step.go;
-  const go = p.t < 0.5 ? (stepFrom(p, p.cell, x, y) === p.to ? 1 : -1) : stepFrom(p, p.to, x, y) === p.cell ? -1 : 1;
-  view.step = { key: `${x},${y}`, go };
-  return go;
+// the cell the keys x, y take p to next: standing, its step from its cell; on the way, the cell it heads to while they
+// stay the same as when it was chosen (view.step: the camera turning as you go not choosing again, else back and forth
+// between two cells about as near), else chosen again from the cell it stands on (game.at), a turn if not the same;
+// −1 none (the walk's, and the cells shown ahead of you)
+function aimOf(p, x, y) {
+  if (p.to < 0) return stepFrom(p, p.cell, x, y);
+  return view.step === `${x},${y}` ? p.to : stepFrom(p, game.at(p), x, y);
 }
 // p's step from cell with the keys x, y, the camera's way ahead there fwd: the free neighbour whose way in (alongEdge)
 // makes the least angle with theirs, within about 45°, else 63° (a wall ahead slid round), a pipe as any cell; −1 none
@@ -757,38 +753,35 @@ function arrows() {
   for (const k of held) { x += KEYS[k][0]; y += KEYS[k][1]; }
   return [x, y];
 }
-// you: the arrows held give a way on screen. On a cell, stepFrom: a step through the edge whose way out lies nearest
-// theirs, a wall ahead slid round. Between two cells, goOn: on, back, or stopped with no key, as stepFrom would from
-// the cell you stand on
+// you: the arrows held give a way on screen, aimOf the cell they take you to: on a cell, a step through the edge whose
+// way out lies nearest theirs (stepFrom), a wall ahead slid round; on the way, on, or turned straight to another cell
+// from where you are; no key, stopped where you are
 function think(p) {
   const [x, y] = arrows();
   if (x || y) view.goal = -1;
   // (a cell clicked: on along the shortest way, step by step, till there or no way left)
   if (view.goal >= 0) {
-    // (a step not on the way there, into a pipe above all: turned back, the way taken from the cell it left)
+    // (on the way: turned to the next cell of the way from the cell it stands on, if not the one it heads to; that cell
+    // itself when it is there, back to its middle)
     if (p.to >= 0) {
-      const next = game.wayTo(p, view.goal);
-      p.go = next >= 0 && next !== p.to ? -1 : 1;
+      const next = game.wayTo({ ...p, cell: game.at(p) }, view.goal);
+      if (next >= 0 && next !== p.to) game.move(p, next);
+      p.go = next >= 0 ? 1 : 0;
       return;
     }
     // (there: on it, or out of its twin when it is a pipe)
     const next = game.wayTo(p, view.goal);
     if (next < 0 || next === p.cell || game.twin.get(view.goal) === p.cell) { view.goal = -1; return; }
-    view.step = null;   // (a step the mouse started: decided again once by the keys)
+    view.step = null;   // (a step the mouse started: chosen again once by the keys)
     game.move(p, next);
     p.go = 1;
     return;
   }
-  if (p.to >= 0) {
-    p.go = goOn(p, x, y);
-    return;
-  }
-  if (!x && !y) return;
-  const best = stepFrom(p, p.cell, x, y);
-  if (best < 0) return;
-  view.step = { key: `${x},${y}`, go: 1 };
-  game.move(p, best);
-  p.go = 1;
+  // (no key: stopped where it is; the keys' cell: on to it, turned to it on the way if it is another)
+  const next = x || y ? aimOf(p, x, y) : -1;
+  if (x || y) view.step = `${x},${y}`;
+  if (next >= 0 && next !== p.to) game.move(p, next);
+  p.go = next >= 0 ? 1 : 0;
 }
 
 // another game: online, the room's (its host's: for everyone in it)
@@ -826,9 +819,8 @@ export const aheads = AHEAD.map((opacity) => scene.add(new THREE.Mesh(new THREE.
 function showAhead() {
   const [x, y] = arrows(), p = game.players[seat], { cells } = game, way = [];
   if ((x || y) && p.alive && !p.warp && view.goal < 0) {
-    // (under way: from where the step ends as the keys take it, its cell ahead or the one it left; the camera's way ahead
-    // carried along from cell to cell, as it will be on each)
-    let c = p.to < 0 ? stepFrom(p, p.cell, x, y) : goOn(p, x, y) > 0 ? p.to : p.cell, fwd = c >= 0 && fwdAt(c);
+    // (from the cell the keys take you to next; the camera's way ahead carried along from cell to cell, as on each)
+    let c = aimOf(p, x, y), fwd = c >= 0 && fwdAt(c);
     while (c >= 0 && way.length < AHEAD.length) {
       way.push(c);
       if (cells[c].pent) break;   // (a pipe: the last)
@@ -1007,9 +999,13 @@ function frame() {
       pos.copy(way.at);
       ({ lift, tall, wide, seen } = way);
     } else {
-      if (p.to >= 0) b.face.copy(cells[p.to].center).sub(cells[p.cell].center);
-      pos.copy(cells[p.cell].center);
-      if (p.to >= 0) { pos.lerp(cells[p.to].center, p.t); lift += (height(p.to) - lift) * THREE.MathUtils.smoothstep(p.t, 0.4, 0.6); }   // (up or down at the cells' edge: steep)
+      // (on its step, facing it; up or down at the cells' edge, steep: s, −1 on its cell's middle, 1 on the next's)
+      pos.copy(game.spot(p));
+      if (p.to >= 0) {
+        const from = cells[p.cell].center, to = cells[p.to].center, s = (pos.dot(to) - pos.dot(from)) / (1 - from.dot(to));
+        b.face.copy(to).sub(game.startOf(p));
+        lift += (height(p.to) - lift) * THREE.MathUtils.smoothstep(s, -0.2, 0.2);
+      }
     }
     stand(b.g, pos, b.face, lift);
     b.g.scale.set(wide, tall, wide);
