@@ -6,7 +6,7 @@ import { button, tabs } from './ui.js';
 import { setMusic, sound } from './sound.js';
 import { NICKNAME, ROOM, join, mine, newRoom, order, room, rooms, send, show } from './online.js';
 
-const VERSION = '0.1.231';   // (the only source: set by tools/ship.sh at each commit, never by hand)
+const VERSION = '0.1.232';   // (the only source: set by tools/ship.sh at each commit, never by hand)
 const R = 100;                       // the globe's radius
 export const query = new URLSearchParams(location.search);   // (the link as opened: newGame rewrites it; debug.js reads it)
 let F = 2 * Math.max(2, Math.round((Number(query.get('f')) || 12) / 2));   // the icosahedron's faces cut into F × F (even: the pillars need it)
@@ -220,8 +220,8 @@ function sparkOf(s) {
   return { spark, rays };
 }
 // the planet's own fuse, a bomb's as the planet is one: rooted on the pillar at midnight (the one nearest −SUN), a rope
-// rising from it square to the ground, a plain bend (an arc: its way turned evenly, θ = lean·u, u from 0 to 1 along it)
-// swaying from the north (the way to POLE) to the south and back (sway), its spark burning down it the round's time
+// rising from it square to the ground, curling more and more, a crook (an Euler spiral: its bend growing as it goes,
+// θ = lean·u², u from 0 to 1 along it) swaying from the north (the way to POLE) to the south and back (sway), its spark burning down it the round's time
 // long (ROUND), a light round it lighting the night
 const ROUND = 180;   // (s)
 function planetFuse() {
@@ -231,8 +231,8 @@ function planetFuse() {
     const points = [];
     for (let k = 0, x = 0, y = WALL; k <= 120; k++) {
       points.push(at(y, x));
-      x += (Math.sin((lean * (k + 0.5)) / 120) * long) / 120;
-      y += (Math.cos((lean * (k + 0.5)) / 120) * long) / 120;
+      x += (Math.sin(lean * ((k + 0.5) / 120) ** 2) * long) / 120;
+      y += (Math.cos(lean * ((k + 0.5) / 120) ** 2) * long) / 120;
     }
     return new THREE.CatmullRomCurve3(points);
   };
@@ -244,10 +244,10 @@ function planetFuse() {
   sway(g, 0);
   return g;
 }
-// the planet's fuse bent to its lean at time t: 120° to the north, then to the south, 4 s a sway there and back
+// the planet's fuse bent to its lean at time t: 180° to the north (its tip down), then to the south, 4 s a sway there and back
 function sway(m, t) {
   const d = m.userData;
-  d.bend = d.bendOf(((2 * Math.PI) / 3) * Math.sin((t * Math.PI) / 2));
+  d.bend = d.bendOf(Math.PI * Math.sin((t * Math.PI) / 2));
   d.fuse.geometry.dispose();
   d.fuse.geometry = new THREE.TubeGeometry(d.bend, d.bits, s * 0.15, 8);
 }
