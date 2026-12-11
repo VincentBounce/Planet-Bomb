@@ -6,7 +6,7 @@ import { button, tabs } from './ui.js';
 import { setMusic, sound } from './sound.js';
 import { NICKNAME, ROOM, join, mine, newRoom, order, room, rooms, send, show } from './online.js';
 
-const VERSION = '0.1.251';   // (the only source: set by tools/ship.sh at each commit, never by hand)
+const VERSION = '0.1.252';   // (the only source: set by tools/ship.sh at each commit, never by hand)
 const R = 100;                       // the globe's radius
 export const query = new URLSearchParams(location.search);   // (the link as opened: newGame rewrites it; debug.js reads it)
 let F = 2 * Math.max(2, Math.round((Number(query.get('f')) || 12) / 2));   // the icosahedron's faces cut into F × F (even: the pillars need it)
@@ -499,8 +499,17 @@ const jitter = (k) => new THREE.Vector3().randomDirection().multiplyScalar(k);
 function spark(pts, u, big = 1) {
   const i = Math.min(Math.floor(u), pts.length - 2), at = pts[i].clone().lerp(pts[i + 1], u - i).normalize();
   const out = pts[i + 1].clone().sub(pts[i]).normalize();
-  fire.list.push({ p: at.clone().multiplyScalar(R + s * 0.35).add(jitter(s * 0.15)), v: out.multiplyScalar(s * 1.2).addScaledVector(at, s * 0.8).add(jitter(s * 0.5)),
-    age: 0, life: 0.3 + Math.random() * 0.25, size: [s * 1 * big, s * 1.7 * big], tint: fireTint });
+  blaze(at.clone().multiplyScalar(R + s * 0.35).add(jitter(s * 0.15)), out.multiplyScalar(s * 1.2).addScaledVector(at, s * 0.8).add(jitter(s * 0.5)), big);
+}
+// a fire particle at p, flying at v
+function blaze(p, v, big = 1) {
+  fire.list.push({ p, v, age: 0, life: 0.3 + Math.random() * 0.25, size: [s * 1 * big, s * 1.7 * big], tint: fireTint });
+}
+// a jet of fire from the planet's heart to a cell blown off, its front at u of the way (0 to 1), particles all along
+// behind it, flying out
+function jet(c, u) {
+  const out = game.cells[c].center;
+  for (let k = 0; k < 4; k++) blaze(out.clone().multiplyScalar(R * u * Math.random()).add(jitter(s * 0.3)), out.clone().multiplyScalar(s * 3).add(jitter(s * 0.5)), 1.4);
 }
 // a fire particle burnt out: now and then a puff of smoke where it was, rising
 function smokeFrom(q) {
@@ -676,7 +685,7 @@ function column(c, ground, pillars, caps) {
 // the planet blowing off, its fuse burnt out (game.js's doom): the board drawn again cell by cell, each column with what
 // stands on it (a crate, an item, a pipe), and at its doom shot out into space, faster and faster, tumbling; the
 // planet's fuse gone, its spark now the planet's heart, seen as it opens: a bomb's spark, big, at its middle, with its
-// light, sputtering, growing as it goes (half its size, then once and a half)
+// light, sputtering, growing as it goes (half its size, then once and a half), a jet of fire from it to each cell blown
 function blow(dt) {
   if (game.time < ROUND) return;
   if (!columns) {
@@ -700,6 +709,7 @@ function blow(dt) {
   columns.forEach((g, c) => {
     const u = game.time - game.doom[c];
     if (u <= 0) return;
+    if (u < JET) jet(c, u / JET);   // (its jet, from the heart, as it goes)
     g.position.copy(game.cells[c].center).multiplyScalar(R + flight(c));
     g.rotateOnAxis(g.userData.axis, dt * 3);
   });
@@ -708,6 +718,8 @@ function blow(dt) {
   for (const [c, m] of items) if (m.parent === world) m.visible = !gone(c);   // (one shown since: the same)
   for (const m of marks) if (m.userData.cells.some(gone)) mark(m, m.userData.cells, ...m.userData.band);   // (a mark: off the cells gone)
 }
+// a jet's seconds from the planet's heart to its cell
+const JET = 0.3;
 // a cell blown off (past its doom): gone for everything drawn on it, the mouse, the marks, the scorches, the bombs, the items
 const gone = (c) => game.time >= game.doom[c];
 // how far a cell is shot out at the time, past its doom (s: 0, then on and on faster)
