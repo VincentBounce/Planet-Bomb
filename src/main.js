@@ -6,7 +6,7 @@ import { button, tabs } from './ui.js';
 import { setMusic, sound } from './sound.js';
 import { NICKNAME, ROOM, join, mine, newRoom, order, room, rooms, send, show } from './online.js';
 
-const VERSION = '0.1.258';   // (the only source: set by tools/ship.sh at each commit, never by hand)
+const VERSION = '0.1.259';   // (the only source: set by tools/ship.sh at each commit, never by hand)
 const R = 100;                       // the globe's radius
 export const query = new URLSearchParams(location.search);   // (the link as opened: newGame rewrites it; debug.js reads it)
 let F = 2 * Math.max(2, Math.round((Number(query.get('f')) || 12) / 2));   // the icosahedron's faces cut into F × F (even: the pillars need it)
@@ -844,18 +844,21 @@ renderer.domElement.addEventListener('pointermove', (e) => {
   const c = under(e);
   if (c === (hover.userData.cells[0] ?? -1)) return;
   if (c >= 0) hover.material.color.set(reachable(c) ? 0xffffff : 0xff3b3b);
+  renderer.domElement.classList.toggle('walk', c >= 0 && reachable(c));   // (the cursor: a finger to walk there, else the hand)
   mark(hover, c >= 0 ? [c] : []);
 });
 renderer.domElement.addEventListener('pointerleave', () => mark(hover, []));
 renderer.domElement.addEventListener('contextmenu', (e) => e.preventDefault());
-// the view turned by hand, a drag off the planet, as a trackball: right, round the screen's up; down, round its right
+// the view turned by hand, a drag off the planet or from a cell out of reach (its rim red), as a trackball: right, round the screen's up; down, round its right
 // (turn: round the planet's middle, over the camera that follows you); back to none as you walk by the keys, or once as
 // you click a cell or double click off the planet (with the zoom): a drag then yours again, even on your way
 const turn = new THREE.Quaternion(), eye = new THREE.Vector3();   // (eye: the camera following you, before the turn)
 let dragged = null, home = false;
 renderer.domElement.addEventListener('pointerdown', (e) => {
-  if (e.button || under(e) >= 0) return;
+  const c = under(e);
+  if (e.button || (c >= 0 && reachable(c))) return;
   dragged = { x: e.clientX, y: e.clientY };
+  renderer.domElement.classList.add('dragging');
   renderer.domElement.setPointerCapture(e.pointerId);
 });
 renderer.domElement.addEventListener('pointermove', (e) => {
@@ -865,7 +868,7 @@ renderer.domElement.addEventListener('pointermove', (e) => {
   dragged = { x: e.clientX, y: e.clientY };
   home = false;
 });
-renderer.domElement.addEventListener('pointerup', () => { dragged = null; });
+renderer.domElement.addEventListener('pointerup', () => { dragged = null; renderer.domElement.classList.remove('dragging'); });
 renderer.domElement.addEventListener('dblclick', (e) => { if (under(e) < 0) { view.zoom = 1; home = true; } });   // (off the planet: the zoom and the view back as they start)
 addEventListener('blur', () => held.clear());
 // the zoom by a step k (out: more than 0), ×4 in to ×0.3 out: the wheel, the keys - and =
