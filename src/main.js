@@ -6,7 +6,7 @@ import { button, tabs } from './ui.js';
 import { setMusic, sound } from './sound.js';
 import { NICKNAME, ROOM, join, mine, newRoom, order, room, rooms, send, show } from './online.js';
 
-const VERSION = '0.1.302';   // (the only source: set by tools/ship.sh at each commit, never by hand)
+const VERSION = '0.1.303';   // (the only source: set by tools/ship.sh at each commit, never by hand)
 const R = 100;                       // the globe's radius
 export const query = new URLSearchParams(location.search);   // (the link as opened: newGame rewrites it; debug.js reads it)
 let F = 2 * Math.max(2, Math.round((Number(query.get('f')) || 12) / 2));   // the icosahedron's faces cut into F × F (even: the pillars need it)
@@ -864,7 +864,7 @@ renderer.domElement.addEventListener('pointermove', (e) => {
   home = false;
 });
 renderer.domElement.addEventListener('pointerup', () => { dragged = null; renderer.domElement.classList.remove('dragging'); });
-renderer.domElement.addEventListener('dblclick', (e) => { if (under(e) < 0) { view.zoom = 1; home = true; } });   // (off the planet: the zoom and the view back as they start)
+renderer.domElement.addEventListener('dblclick', (e) => { if (under(e) < 0 || !playing()) { view.zoom = 1; home = true; } });   // (off the planet, or anywhere not playing: the zoom and the view back as they start)
 addEventListener('blur', () => held.clear());
 // the zoom by a step k (out: more than 0), ×4 in to ×0.3 out: the wheel, the keys - and =
 const zoomBy = (k) => { view.zoom = THREE.MathUtils.clamp(view.zoom * Math.exp(k), 0.25, 1 / 0.3); };
@@ -1052,7 +1052,7 @@ const hex = (c) => '#' + c.toString(16).padStart(6, '0');
 let hudText = '';
 // watching: another walker followed, the camera gliding over to it (glide)
 function follow(i) {
-  view.glide = { from: buddies[seat].g.position.clone().normalize(), t: 0 };
+  view.glide = { from: view.anchor.clone(), t: 0 };   // (from where the camera stood)
   seat = i;
   home = true;
 }
@@ -1248,7 +1248,9 @@ function frame() {
     view.warp = { from, axis: from.clone().cross(way).normalize(), fwd: view.fwd.clone() };
   }
   if (!you.warp) view.warp = null;
-  let me = buddies[seat].g.position.clone().normalize();
+  // (watching, the view turned by hand: left where it was, the walker no longer followed till a double click or a name)
+  if (!(watching() && !home && view.anchor)) view.anchor = buddies[seat].g.position.clone().normalize();
+  let me = view.anchor.clone();
   // (gliding to a walker followed: over the sphere from where the camera was, 0.8 s, easing in and out)
   if (view.glide) {
     const g = view.glide, k = 0.5 - 0.5 * Math.cos(Math.PI * Math.min(1, (g.t += dt / 0.8)));
