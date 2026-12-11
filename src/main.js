@@ -6,7 +6,7 @@ import { button, tabs } from './ui.js';
 import { setMusic, sound } from './sound.js';
 import { NICKNAME, ROOM, join, mine, newRoom, order, room, rooms, send, show } from './online.js';
 
-const VERSION = '0.1.246';   // (the only source: set by tools/ship.sh at each commit, never by hand)
+const VERSION = '0.1.247';   // (the only source: set by tools/ship.sh at each commit, never by hand)
 const R = 100;                       // the globe's radius
 export const query = new URLSearchParams(location.search);   // (the link as opened: newGame rewrites it; debug.js reads it)
 let F = 2 * Math.max(2, Math.round((Number(query.get('f')) || 12) / 2));   // the icosahedron's faces cut into F × F (even: the pillars need it)
@@ -1075,13 +1075,13 @@ function frame() {
   if (ROOM) play(dt);
   else game.update(dt, think);
   showAhead();
-  for (const [id, m] of crates) if (wall[id] !== 'crate') { world.remove(m); crates.delete(id); splinter(cells[id]); sound.crack(nearness(cells[id], 14)); }
+  for (const [id, m] of crates) if (wall[id] !== 'crate') { m.removeFromParent(); crates.delete(id); splinter(cells[id]); sound.crack(nearness(cells[id], 14)); }
   // items, bombs: added and removed as the game's own change
   game.item.forEach((kind, c) => {
     if (kind && !items.has(c)) { items.set(c, itemMesh(kind, s)); world.add(items.get(c)); stand(items.get(c), cells[c].center, cells[cells[c].nb[0]].center); }
   });
   for (const [c, m] of items) {
-    if (!game.item[c]) { world.remove(m); items.delete(c); continue; }
+    if (!game.item[c]) { m.removeFromParent(); items.delete(c); continue; }   // (from the world, or its cell's column)
     m.userData.gem.position.y = s * (BALL + 0.15 + 0.08 * Math.sin(t * 3 + c));
     m.userData.gem.rotation.y = t * 1.6;
     // (a curse's bubble glitching as a picture on an old TV: now and then, for a few frames, nearly opaque vomit green and
