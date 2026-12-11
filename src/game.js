@@ -47,7 +47,7 @@ function rng(seed) {
 }
 
 // f even; people: [{ name, color, bot }], spawned spread on the sphere (spawns)
-export function makeGame(f, seed, people) {
+export function makeGame(f, seed, people, end = 'spiral') {   // (end: the planet's, spiral or magma)
   const cells = hexSphere(f), rand = rng(seed), N = cells.length;
   // the pillars: the cells whose weights are all even, the hex grid's twin of the square grid's (even, even) pillars; one
   // cell in four; two lines in three through a free cell run on, the third meets pillars. The 12 pentagons (all even
@@ -101,6 +101,9 @@ export function makeGame(f, seed, people) {
   });
   const doom = [];
   [...cells.keys()].sort((a, b) => u[a] - u[b]).forEach((c, k) => { doom[c] = ROUND + (WAVE * k) / cells.length; });
+  // (or magma: its pillars, corks, lifted off one after another at random over WAVE, magma under them: a walker in it,
+  // burnt; the other cells kept)
+  if (end === 'magma') cells.forEach((c) => { doom[c.id] = wall[c.id] === 'pillar' ? ROUND + WAVE * rand() : Infinity; });
 
   // (a person may start with more: { bombs: 2 })
   const players = people.map((p, id) => ({ bombs: 1, fire: 1, speed: 1, ...p, id, cell: spawns[id], to: -1, t: 0, alive: true, wait: 0 }));
@@ -233,7 +236,7 @@ export function makeGame(f, seed, people) {
   function botThink(p, dt, act = { move, dropBomb }) {
     if ((p.wait -= dt) > 0) return;
     p.wait = 0.05 + rand() * 0.15;
-    const here = p.cell, D = danger(), free = (c) => canEnter(c) && !flames.has(c) && !cells[c].pent;
+    const here = p.cell, D = danger(), free = (c) => canEnter(c) && !flames.has(c) && !cells[c].pent && g.time < doom[c];   // (never into a cell past its doom)
     const go = (c) => c >= 0 && c !== here && act.move(p, c);
     if (D.has(here)) return go(firstStep(here, (c) => !D.has(c), free));
     const foes = players.filter((q) => q.alive && q !== p).map(at);
@@ -255,6 +258,7 @@ export function makeGame(f, seed, people) {
   // person walks by its commands (command, below), not by the update
   function update(dt, think) {
     g.time += dt;
+    for (const c of cells) if (wall[c.id] === 'pillar' && g.time >= doom[c.id]) wall[c.id] = null;   // (a pillar past its doom: gone, its cell open)
     for (const b of bombs) {
       b.t -= dt;
       // (sliding: cell to cell along its line, till the next is not free)
@@ -325,6 +329,6 @@ export function makeGame(f, seed, people) {
     return players.at(-1);
   }
 
-  const g = { time: 0, root: root.id, doom, cells, wall, item, bombs, flames, blasts, players, at, spot, startOf, ahead, blastOf, canStep, move, dropBomb, wayTo, addPlayer, command, botThink, update, twin };   // (time: the round's, s; twin: a pipe's, main.js's clicked pipe reached, debug.js's pipes taken away)
+  const g = { time: 0, end, root: root.id, doom, cells, wall, item, bombs, flames, blasts, players, at, spot, startOf, ahead, blastOf, canStep, move, dropBomb, wayTo, addPlayer, command, botThink, update, twin };   // (time: the round's, s; twin: a pipe's, main.js's clicked pipe reached, debug.js's pipes taken away)
   return g;
 }

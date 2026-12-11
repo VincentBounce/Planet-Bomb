@@ -6,7 +6,7 @@ import { button, tabs } from './ui.js';
 import { setMusic, sound } from './sound.js';
 import { NICKNAME, ROOM, join, mine, newRoom, order, room, rooms, send, show } from './online.js';
 
-const VERSION = '0.1.303';   // (the only source: set by tools/ship.sh at each commit, never by hand)
+const VERSION = '0.1.304';   // (the only source: set by tools/ship.sh at each commit, never by hand)
 const R = 100;                       // the globe's radius
 export const query = new URLSearchParams(location.search);   // (the link as opened: newGame rewrites it; debug.js reads it)
 let F = 2 * Math.max(2, Math.round((Number(query.get('f')) || 12) / 2));   // the icosahedron's faces cut into F × F (even: the pillars need it)
@@ -644,9 +644,11 @@ export let wick;   // (the planet's fuse: debug.js's light switch)
 let world, crates, items, bombs, solids, pipes, blocks, columns, heart;   // (solids: the ground, the walls, the pipes, for the mouse; blocks: the board's
 // ground, walls and caps in one each; columns: the board cell by cell, as it blows off; heart: its spark then)
 // a game from its seed; online, the room's people and its walls and items as they are (a game going on)
+// (the planet's end chosen: debug.js's Spiral | Magma, solo)
+export const setup = { end: 'spiral' };
 export function newGame(seed, people = peopleOf(F), board) {   // (debug.js: a board bared)
   history.replaceState(null, '', ROOM ? `?room=${ROOM}&f=${F}${room.watching ? '&watch' : ''}` : `?f=${F}&seed=${seed}${showcase ? '&items' : ''}`);
-  game = makeGame(F, seed, people);
+  game = makeGame(F, seed, people, setup.end);
   if (board) { Object.assign(game.wall, board.wall); Object.assign(game.item, board.item); }
   drawBoard();
   home = true;   // (the view back on you, as a double click off the planet)
@@ -658,6 +660,7 @@ const BIOMES = {
   snow: { ground: 0xeef4ff, shade: -1 / 3, wall: 0xb4ccff, rim: 0x4b505e, frame: 0xc9d0de, crate: 0xb4ccff, top: 0xeef4ff },   // (frosted sides)
   sand: { ground: 0xe8c98a, shade: 1 / 2, wall: 0xf2d39a, rim: 0x6b5532, frame: 0xe2cc98, crate: 0xffffff },   // (sandstone)
   lake: { ground: 0x3f9fe0, shade: 1 / 2 },   // (game.js's lake: its water DIP under the ground)
+  magma: { ground: 0xff5a14, shade: 1 / 2 },   // (under a pillar lifted off, the magma end: DIP under the ground)
 };
 const DIP = 0.2;   // the lake's water under the ground, in steps
 // a cell's land: game.js's lake, else by its latitude from NORTH (square to ZERO: each pole half in the day, half in
@@ -665,12 +668,12 @@ const DIP = 0.2;   // the lake's water under the ground, in steps
 // not a circle
 function biome(c) {
   const lat = Math.abs(c.center.dot(NORTH)), off = 0.04 * ((c.id * 7919) % 5);
-  return BIOMES[game.wall[c.id] === 'lake' ? 'lake' : lat > 0.78 + off ? 'snow' : lat < 0.1 + off / 2 ? 'sand' : 'grass'];
+  return BIOMES[game.wall[c.id] === 'lake' ? 'lake' : sunk(c.id) ? 'magma' : lat > 0.78 + off ? 'snow' : lat < 0.1 + off / 2 ? 'sand' : 'grass'];
 }
 // a cell's column: its ground, and its pillar and cap if it has one, laid into the bags given
 function column(c, ground, pillars, caps) {
   const land = biome(c);
-  prism(ground, c, R - s, R - (game.wall[c.id] === 'lake' ? s * DIP : 0), new THREE.Color(land.ground).offsetHSL(0, 0, 0.03 * ((c.id * 7919) % 5) * land.shade));
+  prism(ground, c, R - s, R - (game.wall[c.id] === 'lake' || sunk(c.id) ? s * DIP : 0), new THREE.Color(land.ground).offsetHSL(0, 0, 0.03 * ((c.id * 7919) % 5) * land.shade));
   if (game.wall[c.id] !== 'pillar') return;
   prism(pillars, c, R, R + s * WALL, land.wall);
   rimmed(caps, c, R + s * WALL, s * 0.04, land.rim, land.frame);   // (a stone cap)
@@ -682,6 +685,7 @@ function column(c, ground, pillars, caps) {
 // light, sputtering, growing as it goes (half its size, then once and a half), shooting blasts (shoot)
 function blow(dt) {
   if (game.time < ROUND) return;
+  if (game.end === 'magma') return cork();
   if (!columns) {
     world.remove(...blocks, wick);
     const { spark, rays } = sparkOf(R * 0.6);
@@ -710,6 +714,23 @@ function blow(dt) {
   shoot(dt);
   for (const [c, m] of items) if (m.parent === world) m.visible = !gone(c);   // (one shown since: the same)
   for (const m of marks) if (m.userData.cells.some(gone)) mark(m, m.userData.cells, ...m.userData.band);   // (a mark: off the cells gone)
+}
+// the magma end (game.js's): the board drawn again, its ground as one (magma under the pillars: sunk), each pillar and
+// its cap a cork of its own, lifted off straight at its doom, faster and faster (flight)
+const sunk = (c) => game.end === 'magma' && game.doom[c] < Infinity;
+function cork() {
+  if (!columns) {
+    world.remove(...blocks, wick);
+    const ground = bag();
+    columns = game.cells.map((c) => {
+      const pillars = bag(), caps = bag();
+      column(c, ground, pillars, caps);
+      return pillars.pos.length ? world.add(new THREE.Group().add(meshOf(pillars, BRICK), meshOf(caps, CAP))).children.at(-1) : null;
+    });
+    solids = [meshOf(ground, SOLID), ...pipes.values()];
+    world.add(solids[0]);
+  }
+  columns.forEach((g, c) => g?.position.copy(game.cells[c].center).multiplyScalar(flight(c)));
 }
 // the planet's heart's blasts, SHOTS a second: each a bomb's line of fire, from its middle to a cell left, drawn at
 // random; the line cut in 9, its front there in 9 of a blast's front's steps, as it is long
