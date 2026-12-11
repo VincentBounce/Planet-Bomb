@@ -6,7 +6,7 @@ import { button, tabs } from './ui.js';
 import { setMusic, sound } from './sound.js';
 import { NICKNAME, ROOM, join, mine, newRoom, order, room, rooms, send, show } from './online.js';
 
-const VERSION = '0.1.215';   // (the only source: set by tools/ship.sh at each commit, never by hand)
+const VERSION = '0.1.216';   // (the only source: set by tools/ship.sh at each commit, never by hand)
 const R = 100;                       // the globe's radius
 export const query = new URLSearchParams(location.search);   // (the link as opened: newGame rewrites it; debug.js reads it)
 let F = 2 * Math.max(2, Math.round((Number(query.get('f')) || 12) / 2));   // the icosahedron's faces cut into F × F (even: the pillars need it)
@@ -946,9 +946,10 @@ function showHud() {
   }
 }
 
-// the sky over you as you stand (me: your way up) on the globe: its colours (its gradient's middle, halfway, edge) by
-// the sun's height over you, h, from −1 at midnight to 1 at noon, each between the two of SKY round it, mixed in
-// proportion: the night, the blue hour, dusk, the golden hour, the day; the stars as dark as it
+// the sky as the camera sees it (over: its way up from the planet's middle, over you or where a turned view looks): its
+// colours (its gradient's middle, halfway, edge) by the sun's height there, h, from −1 at midnight to 1 at noon, each
+// between the two of SKY round it, mixed in proportion: the night, the blue hour, dusk, the golden hour, the day; the
+// stars as dark as it
 const SKY = [
   [-0.45, 0x2c3a78, 0x151c45, 0x070a1d],
   [-0.15, 0x5a6fa8, 0x355c7d, 0x1e2a5a],
@@ -958,11 +959,12 @@ const SKY = [
 ];
 const mixed = [new THREE.Color(), new THREE.Color(), new THREE.Color()];
 let skyCss = '';   // (set again only as it changes)
-const stars = new THREE.Points(new THREE.BufferGeometry().setFromPoints(Array.from({ length: 700 }, () => new THREE.Vector3().randomDirection().multiplyScalar(R * 7))),
+const stars = new THREE.Points(new THREE.BufferGeometry().setFromPoints(Array.from({ length: 700 }, () => new THREE.Vector3().randomDirection().multiplyScalar(R * 4))),   // (round the camera, at the far end of its view: at the sky's infinity)
   new THREE.PointsMaterial({ color: 0xffffff, size: 2, sizeAttenuation: false, transparent: true, opacity: 0, depthWrite: false }));
 scene.add(stars);
-function night(me) {
-  const h = THREE.MathUtils.clamp(me.dot(SUN), SKY[0][0], SKY.at(-1)[0]), i = Math.max(1, SKY.findIndex(([at]) => at >= h));
+function night(over) {
+  stars.position.copy(camera.position);
+  const h = THREE.MathUtils.clamp(over.dot(SUN), SKY[0][0], SKY.at(-1)[0]), i = Math.max(1, SKY.findIndex(([at]) => at >= h));
   const [a, b] = [SKY[i - 1], SKY[i]], k = (h - a[0]) / (b[0] - a[0]);
   mixed.forEach((c, j) => c.set(a[j + 1]).lerp(new THREE.Color(b[j + 1]), k));
   const css = `radial-gradient(circle at 50% 30%, #${mixed[0].getHexString()} 0%, #${mixed[1].getHexString()} 45%, #${mixed[2].getHexString()} 100%)`;
@@ -1144,7 +1146,7 @@ function frame() {
   if (held.size || view.goal >= 0 || home) turn.slerp(new THREE.Quaternion(), 1 - Math.exp(-dt * 5));
   camera.position.applyQuaternion(turn);
   camera.quaternion.premultiply(turn);
-  night(me);
+  night(camera.position.clone().normalize());
   const you0 = game.players[seat];   // (an item you picked up: a sound, sour for a curse)
   if (you0.picked) { sound[CURSES.includes(you0.picked) ? 'curse' : 'pickup'](); you0.picked = null; }
   showHud();
