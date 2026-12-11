@@ -6,7 +6,7 @@ import { button, tabs } from './ui.js';
 import { setMusic, sound } from './sound.js';
 import { NICKNAME, ROOM, join, mine, newRoom, order, room, rooms, send, show } from './online.js';
 
-const VERSION = '0.1.189';   // (the only source: set by tools/ship.sh at each commit, never by hand)
+const VERSION = '0.1.190';   // (the only source: set by tools/ship.sh at each commit, never by hand)
 const R = 100;                       // the globe's radius
 export const query = new URLSearchParams(location.search);   // (the link as opened: newGame rewrites it; debug.js reads it)
 let F = 2 * Math.max(2, Math.round((Number(query.get('f')) || 12) / 2));   // the icosahedron's faces cut into F × F (even: the pillars need it)
@@ -714,27 +714,25 @@ function wayOn(cell, x, y) {
 }
 // how far the way out of cell through its edge k leads the keys' way x, y (its cosine): the way square to the edge,
 // through its middle, into the neighbour, as steering.by says: on the ground, the keys' way there as the camera has it;
-// or on screen, the edge as the camera shows it, the keys' way as pressed (a diagonal at 45° there)
+// or on screen, the edge as the camera shows it, the keys' way as pressed (a diagonal at 45° there). The corners turn
+// round the cell anticlockwise seen from outside (hexsphere.js), on screen too: the edge's way out is on its right
 export const steering = { by: 'screen' };   // (debug.js: ground or screen, to compare)
 const flat = (v) => v.clone().multiplyScalar(R).project(camera).multiply(new THREE.Vector3(innerWidth, innerHeight, 0));
 function alongEdge(cell, k, x, y) {
-  const c = game.cells[cell], a = c.corners[k], b = c.corners[(k + 1) % c.corners.length], to = game.cells[c.nb[k]].center;
-  if (steering.by === 'ground') {
-    const out = b.clone().sub(a).cross(c.center).normalize();
-    return (out.dot(to.clone().sub(c.center)) < 0 ? out.negate() : out).dot(wayOn(cell, x, y));
-  }
-  const [A, B, C, T] = [a, b, c.center, to].map(flat), e = B.sub(A), out = new THREE.Vector3(-e.y, e.x, 0).normalize();
-  return (out.dot(T.sub(C)) < 0 ? out.negate() : out).dot(new THREE.Vector3(x, y, 0).normalize());
+  const c = game.cells[cell], a = c.corners[k], b = c.corners[(k + 1) % c.corners.length];
+  if (steering.by === 'ground') return b.clone().sub(a).cross(c.center).normalize().dot(wayOn(cell, x, y));
+  const e = flat(b).sub(flat(a));
+  return new THREE.Vector3(e.y, -e.x, 0).normalize().dot(new THREE.Vector3(x, y, 0).normalize());
 }
 // p's step under way with the keys x, y: on (1) when their way leads ahead, back (−1) when behind, else on to the
-// nearer end; no key, stopped (0) (the walk's, and the cells shown ahead of you)
+// nearer end (ahead or behind: within about 72°); no key, stopped (0) (the walk's, and the cells shown ahead of you)
 function goOn(p, x, y) {
   if (!x && !y) return 0;
   const along = alongEdge(p.cell, game.cells[p.cell].nb.indexOf(p.to), x, y);
   return along > 0.3 ? 1 : along < -0.3 ? -1 : p.t >= 0.5 ? 1 : -1;
 }
 // p's step from cell with the keys x, y: the free neighbour whose way in (alongEdge) makes the least angle with theirs,
-// within 45°, else 60° (a wall ahead slid round), a pipe as any cell; −1 none (the walk's, and the cells shown ahead)
+// within about 45°, else 63° (a wall ahead slid round), a pipe as any cell; −1 none (the walk's, and the cells ahead)
 function stepFrom(p, cell, x, y) {
   const { cells } = game, at = { ...p, cell };
   let best = -1, off = Infinity;
@@ -747,13 +745,16 @@ function stepFrom(p, cell, x, y) {
   }
   return -1;
 }
-// you: the keys held give a way on screen. Between two cells, as on a 2D grid: on along the step when the way leads
-// ahead, back when behind, else on to the nearer end; no key, you stop there. On a cell: a step to the free neighbour
-// whose way from this cell makes the least angle with the way on screen, as the camera has it now (not the nearest the
-// line that way: the cells are not all as wide), among those ahead (within 45°, else 60°), a wall ahead slid round
-function think(p) {
+// the arrows held, their way on screen: x, y, each −1, 0 or 1
+function arrows() {
   let x = 0, y = 0;
   for (const k of held) { x += KEYS[k][0]; y += KEYS[k][1]; }
+  return [x, y];
+}
+// you: the arrows held give a way on screen. Between two cells, as on a 2D grid, goOn: on, back, or stopped with no
+// key. On a cell, stepFrom: a step through the edge whose way out lies nearest theirs, a wall ahead slid round
+function think(p) {
+  const [x, y] = arrows();
   if (x || y) view.goal = -1;
   // (a cell clicked: on along the shortest way, step by step, till there or no way left)
   if (view.goal >= 0) {
@@ -763,14 +764,13 @@ function think(p) {
       p.go = next >= 0 && next !== p.to ? -1 : 1;
       return;
     }
-    // (there: on it, or out of its twin when it is a pipe, the one opposite)
-    const next = game.wayTo(p, view.goal), { cells } = game, out = cells[view.goal].pent && cells[p.cell].center.dot(cells[view.goal].center) < -0.99;
-    if (next < 0 || next === p.cell || out) { view.goal = -1; return; }
+    // (there: on it, or out of its twin when it is a pipe)
+    const next = game.wayTo(p, view.goal);
+    if (next < 0 || next === p.cell || game.twin.get(view.goal) === p.cell) { view.goal = -1; return; }
     game.move(p, next);
     p.go = 1;
     return;
   }
-  const { cells } = game;
   if (p.to >= 0) {
     p.go = goOn(p, x, y);
     return;
@@ -815,9 +815,7 @@ function play(dt) {
 const AHEAD = [0.6, 0.35, 0.15];
 const aheads = AHEAD.map((opacity) => scene.add(new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }))).children.at(-1));
 function showAhead() {
-  let x = 0, y = 0;
-  for (const k of held) { x += KEYS[k][0]; y += KEYS[k][1]; }
-  const p = game.players[seat], { cells } = game, way = [];
+  const [x, y] = arrows(), p = game.players[seat], { cells } = game, way = [];
   if ((x || y) && p.alive && !p.warp && view.goal < 0) {
     // (under way: from where the step ends as the keys take it, its cell ahead or the one it left)
     for (let c = p.to < 0 ? stepFrom(p, p.cell, x, y) : goOn(p, x, y) > 0 ? p.to : p.cell; c >= 0 && way.length < AHEAD.length; c = cells[c].pent ? -1 : stepFrom(p, c, x, y)) way.push(c);   // (a pipe: the last)
