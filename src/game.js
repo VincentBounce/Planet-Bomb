@@ -249,12 +249,11 @@ export function makeGame(f, seed, people) {
     p.warp = null;
     return false;
   }
-  // a step goes on (go 1), stops (0) or turns back to its cell (−1): a human's as its keys say, a bot's always on, and
-  // anyone's past the middle of a step into a pipe (on it, it falls in); cursed slow, at half its speed; at its end,
-  // into a pipe from the cell by: a warp
+  // a step goes on (go 1), stops (0) or turns back to its cell (−1): a human's as its keys say, a bot's always on;
+  // cursed slow, at half its speed; at its end, into a pipe from the cell by: a warp
   function step(p, dt) {
-    const pace = p.speed * (p.curse?.kind === 'slow' ? 0.5 : 1), go = p.bot || (twin.has(p.to) && p.t >= 0.5) ? 1 : p.go;
-    if (p.to >= 0 && (p.t += (go * dt * pace) / STEP) >= 1) {
+    const pace = p.speed * (p.curse?.kind === 'slow' ? 0.5 : 1);
+    if (p.to >= 0 && (p.t += ((p.bot ? 1 : p.go) * dt * pace) / STEP) >= 1) {
       const by = p.cell;
       p.cell = p.to; p.to = -1; p.t = 0;
       if (twin.has(p.cell)) { p.warp = { from: p.cell, by, t: 0 }; p.cell = twin.get(p.cell); }
