@@ -665,6 +665,19 @@ function column(c, ground, pillars, caps) {
   rimmed(caps, c, R + s * WALL, s * 0.04, land.rim, land.frame);   // (a stone cap)
   if (land.top) band(caps, c, R + s * WALL, BELT, 0, land.top);
 }
+// magma: a ball's colour by a noise moving through it, dark red crust, orange, white-hot veins
+const MAGMA = new THREE.ShaderMaterial({
+  uniforms: { time: { value: 0 } },
+  vertexShader: 'varying vec3 p; void main() { p = normalize(position) * 3.0; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+  fragmentShader: `uniform float time; varying vec3 p;
+    float h(vec3 q) { return fract(sin(dot(q, vec3(127.1, 311.7, 74.7))) * 43758.5453); }
+    float n(vec3 q) { vec3 i = floor(q), f = fract(q); f = f * f * (3.0 - 2.0 * f);
+      return mix(mix(mix(h(i), h(i + vec3(1, 0, 0)), f.x), mix(h(i + vec3(0, 1, 0)), h(i + vec3(1, 1, 0)), f.x), f.y),
+                 mix(mix(h(i + vec3(0, 0, 1)), h(i + vec3(1, 0, 1)), f.x), mix(h(i + vec3(0, 1, 1)), h(i + vec3(1, 1, 1)), f.x), f.y), f.z); }
+    void main() { vec3 q = p + vec3(0.0, time * 0.3, 0.0); float v = 0.55 * n(q) + 0.3 * n(q * 2.1 - time * 0.2) + 0.15 * n(q * 4.3);
+      vec3 c = mix(vec3(0.35, 0.03, 0.0), vec3(1.0, 0.35, 0.02), smoothstep(0.3, 0.55, v));
+      gl_FragColor = vec4(mix(c, vec3(1.0, 0.95, 0.6), smoothstep(0.6, 0.75, v)), 1.0); }`,
+});
 // the planet blowing off, its fuse burnt out (game.js's doom): the board drawn again cell by cell, each column with what
 // stands on it (a crate, an item, a pipe), and at its doom shot out into space, faster and faster, tumbling; the
 // planet's fuse gone; its heart, molten, seen as it opens: a white-hot ball in a red glow, beating faster and faster,
@@ -674,7 +687,7 @@ function blow(dt) {
   if (!columns) {
     world.remove(...blocks, wick);
     const glow = new THREE.MeshBasicMaterial({ color: 0xff4a10, transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending, depthWrite: false });
-    heart = new THREE.Group().add(new THREE.Mesh(new THREE.SphereGeometry(R, 48, 24), new THREE.MeshBasicMaterial({ color: 0xffe9a0 })));
+    heart = new THREE.Group().add(new THREE.Mesh(new THREE.SphereGeometry(R, 48, 24), MAGMA));
     heart.add(new THREE.Mesh(new THREE.SphereGeometry(R * 1.35, 48, 24), glow), new THREE.PointLight(0xffa040, 8, R * 3, 0));
     heart.userData.beat = 0;
     world.add(heart);
@@ -697,6 +710,7 @@ function blow(dt) {
     g.rotateOnAxis(g.userData.axis, dt * 3);
   });
   const k = Math.min(1, (game.time - ROUND) / WAVE);
+  MAGMA.uniforms.time.value = clock.elapsedTime;
   heart.scale.setScalar((0.25 + 0.35 * k) * (1 + 0.06 * Math.sin((heart.userData.beat += dt * (4 + 12 * k)))));
   for (const [b, m] of bombs) m.visible = !gone(b.cell);   // (its cell gone: blown with it)
   for (const [c, m] of items) if (m.parent === world) m.visible = !gone(c);   // (one shown since: the same)
