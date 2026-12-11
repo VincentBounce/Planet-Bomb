@@ -6,7 +6,7 @@ import { button, tabs } from './ui.js';
 import { setMusic, sound } from './sound.js';
 import { NICKNAME, ROOM, join, mine, newRoom, order, room, rooms, send, show } from './online.js';
 
-const VERSION = '0.1.219';   // (the only source: set by tools/ship.sh at each commit, never by hand)
+const VERSION = '0.1.220';   // (the only source: set by tools/ship.sh at each commit, never by hand)
 const R = 100;                       // the globe's radius
 export const query = new URLSearchParams(location.search);   // (the link as opened: newGame rewrites it; debug.js reads it)
 let F = 2 * Math.max(2, Math.round((Number(query.get('f')) || 12) / 2));   // the icosahedron's faces cut into F × F (even: the pillars need it)
@@ -227,18 +227,18 @@ function planetFuse() {
   const { cells, wall } = game, root = cells.filter((c) => wall[c.id] === 'pillar').reduce((a, b) => (b.center.dot(SUN) < a.center.dot(SUN) ? b : a)).center;
   const side = POLE.clone().cross(root).normalize(), at = (h, k) => root.clone().multiplyScalar(R + s * h).addScaledVector(side, s * k);
   const bend = new THREE.CubicBezierCurve3(at(WALL, 0), at(5, 0), at(8, 3), at(6, 7));   // (in steps: up, over, hanging back)
-  const fuse = new THREE.Mesh(new THREE.TubeGeometry(bend, 96, s * 0.15, 8), mat(0xb08a5a)), { spark, rays } = sparkOf(s * 3);
+  const fuse = new THREE.Mesh(new THREE.TubeGeometry(bend, 360, s * 0.15, 8), mat(0xb08a5a)), { spark, rays } = sparkOf(s * 3);
   spark.add(new THREE.PointLight(0xffa040, 2.5, s * 30, 0));
   const g = new THREE.Group().add(fuse, spark);
-  g.userData = { bend, fuse, spark, rays, bits: 96, lit: clock.elapsedTime };   // (lit: when its spark began)
+  g.userData = { bend, fuse, spark, rays, bits: 360, lit: clock.elapsedTime };   // (lit: when its spark began)
   return g;
 }
-// a bomb's fuse burnt down to its share left (1 dropped, 0 blowing): the spark at its end, sputtering, its rays shot
-// out anew each frame
+// a bomb's fuse burnt down to its share left (1 dropped, 0 blowing): its pieces left drawn, the spark gliding down it
+// (just at that share, over the last piece's end), sputtering, its rays shot out anew each frame
 function burn(m, left) {
   const { bend, fuse, spark, rays, bits: all } = m.userData, bits = Math.max(1, Math.ceil(all * left));
   fuse.geometry.setDrawRange(0, bits * 8 * 6);   // (a piece: its 8 sides, 2 triangles each)
-  spark.position.copy(bend.getPoint(bits / all));
+  spark.position.copy(bend.getPoint(Math.max(left, 1 / all)));
   spark.scale.setScalar(0.7 + Math.random() * 0.6);
   for (const ray of rays) { ray.quaternion.random(); ray.scale.y = 0.3 + Math.random(); }
 }
