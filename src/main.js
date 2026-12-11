@@ -6,7 +6,7 @@ import { button, tabs } from './ui.js';
 import { setMusic, sound } from './sound.js';
 import { NICKNAME, ROOM, join, mine, newRoom, order, room, rooms, send, show } from './online.js';
 
-const VERSION = '0.1.263';   // (the only source: set by tools/ship.sh at each commit, never by hand)
+const VERSION = '0.1.264';   // (the only source: set by tools/ship.sh at each commit, never by hand)
 const R = 100;                       // the globe's radius
 export const query = new URLSearchParams(location.search);   // (the link as opened: newGame rewrites it; debug.js reads it)
 let F = 2 * Math.max(2, Math.round((Number(query.get('f')) || 12) / 2));   // the icosahedron's faces cut into F × F (even: the pillars need it)
@@ -319,6 +319,7 @@ function rod(s, a, b, r, material) {
 // each item's token, about a third of a step high, its middle at 0, as the HUD shows it: a little bomb 💣 (one more),
 // a flame 🔥 (a longer blast), a rabbit 🐇 (faster), a ladder 🪜 (crates climbed), a glove 🥊 (bombs pushed), a shield 🛡️
 // (blasts harmless); the curse: a snail 🐌 (slower)
+const LADDER = 0xd9a265, GREY = new THREE.Color(0x8c8c8c);   // (the ladder's wood; grey, the walker's blinking as climbing wears off)
 const TOKEN = {
   // (a dark ball 0.15 high round its middle, a short collar on its top, the fuse out of it, bending over to the side;
   // userData: the fuse's curve and its mesh, a bomb's to burn down)
@@ -375,7 +376,7 @@ const TOKEN = {
   },
   // (two wooden rails, four rungs: their heights, a walker's two)
   climb(s, rungs = [-0.13, -0.045, 0.045, 0.13]) {
-    const g = new THREE.Group(), wood = mat(0xd9a265, { roughness: 0.8 });
+    const g = new THREE.Group(), wood = mat(LADDER, { roughness: 0.8 });
     for (const x of [-0.08, 0.08]) g.add(rod(s, [x, -0.2, 0], [x, 0.2, 0], 0.02, wood));
     for (const y of rungs) g.add(rod(s, [-0.08, y, 0], [0.08, y, 0], 0.015, wood));
     return g;
@@ -620,7 +621,7 @@ export function addBuddy(p) {
   ladder.children[0].position.y = k * 0.2;   // (its foot on the ground)
   ladder.position.z = (r + k * 0.02 - at.y * Math.sin(lean)) / Math.cos(lean);
   ladder.rotation.x = lean;
-  ladder.userData.wood = Object.assign(ladder.children[0].children[0].material, { transparent: true });   // (its rails' and rungs' one wood: fading)
+  ladder.userData.wood = ladder.children[0].children[0].material;   // (its rails' and rungs' one wood: blinking)
   g.add(ladder);
   buddies.push({ g, aura, ladder, face: nb.clone().sub(cells[p.cell].center), gone: 0, stride: 0 });
 }
@@ -1192,9 +1193,9 @@ function frame() {
     b.aura.scale.set(wide, tall, wide);
     b.aura.visible = seen && p.shield > 0;
     b.ladder.visible = p.climb > 0;
-    // (its wood blinking, fading out and back, as fast as the shield's sweep turns: slowly at first, faster and faster)
+    // (its wood blinking grey and back, as fast as the shield's sweep turns: slowly at first, faster and faster)
     b.blink = (b.blink ?? 0) + dt * 5 * wearing(p.climb);
-    b.ladder.userData.wood.opacity = 0.6 + 0.4 * Math.cos(b.blink);
+    b.ladder.userData.wood.color.set(LADDER).lerp(GREY, 0.5 - 0.5 * Math.cos(b.blink));
     // (legs swung while it steps, at rest standing straight)
     b.stride = p.to >= 0 && (p.bot || p.go) ? b.stride + dt * 14 * p.speed : 0;
     b.g.userData.legs.forEach((hip, k) => { hip.rotation.x = 0.6 * Math.sin(b.stride + k * Math.PI); });
