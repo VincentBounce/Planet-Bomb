@@ -6,7 +6,7 @@ import { button, tabs } from './ui.js';
 import { setMusic, sound } from './sound.js';
 import { NICKNAME, ROOM, join, mine, newRoom, order, room, rooms, send, show } from './online.js';
 
-const VERSION = '0.1.206';   // (the only source: set by tools/ship.sh at each commit, never by hand)
+const VERSION = '0.1.207';   // (the only source: set by tools/ship.sh at each commit, never by hand)
 const R = 100;                       // the globe's radius
 export const query = new URLSearchParams(location.search);   // (the link as opened: newGame rewrites it; debug.js reads it)
 let F = 2 * Math.max(2, Math.round((Number(query.get('f')) || 12) / 2));   // the icosahedron's faces cut into F × F (even: the pillars need it)
@@ -77,6 +77,17 @@ function rimmed(out, cell, r, drop, line, inside) {
     const w = cell.corners[(i + 1) % cell.corners.length];
     put(v, r); put(v, r - drop); put(w, r); put(w, r); put(v, r - drop); put(w, r - drop);
   });
+}
+// snow lapping over a top's edges down its sides, from the radius r: its depth d along the rim (u, 0 to 1 round it) a
+// wave of two sines, a few drips beyond (a sine's peaks, its power high: narrow), its phases from the cell's id; in steps
+function drape(out, cell, r, step, color) {
+  const n = cell.corners.length, f = cell.id * 1.7, c = new THREE.Color(color), put = (v) => { out.pos.push(v.x, v.y, v.z); out.col.push(c.r, c.g, c.b); out.uv.push(0, 0); };
+  const d = (u) => step * (0.05 + 0.02 * Math.sin(2 * Math.PI * 3 * u + f) + 0.012 * Math.sin(2 * Math.PI * 7 * u + 2 * f) + 0.12 * Math.max(0, Math.sin(2 * Math.PI * 5 * u + 3 * f)) ** 10);
+  const at = (k) => cell.corners[Math.floor(k / 10) % n].clone().lerp(cell.corners[(Math.floor(k / 10) + 1) % n], (k % 10) / 10).normalize();
+  for (let k = 0; k < n * 10; k++) {
+    const a = at(k), b = at(k + 1), [da, db] = [d(k / (n * 10)), d((k + 1) / (n * 10))];
+    [a.clone().multiplyScalar(r), a.clone().multiplyScalar(r - da), b.clone().multiplyScalar(r), b.clone().multiplyScalar(r), a.clone().multiplyScalar(r - da), b.clone().multiplyScalar(r - db)].forEach(put);
+  }
 }
 function meshOf(out, material) {
   const g = new THREE.BufferGeometry();
@@ -625,7 +636,7 @@ export function drawBoard() {
     if (wall[c.id] !== 'pillar') continue;
     prism(pillars, c, R, R + s * WALL, frozen(c) ? FROST : 0xffffff);
     rimmed(caps, c, R + s * WALL, s * 0.04, 0x4b505e, 0xc9d0de);   // (a stone cap)
-    if (frozen(c)) band(caps, c, R + s * WALL, BELT, 0, SNOW);   // (snow on it)
+    if (frozen(c)) { band(caps, c, R + s * WALL, BELT, 0, SNOW); drape(caps, c, R + s * WALL, s, SNOW); }   // (snow on it, lapping over)
   }
   solids = [meshOf(ground, SOLID), meshOf(pillars, BRICK)];
   world.add(...solids, meshOf(caps, CAP));
@@ -637,7 +648,7 @@ export function drawBoard() {
     const out = bag(), cap = bag();
     prism(out, c, R, R + s * LID, frozen(c) ? FROST : 0xffffff);
     rimmed(cap, c, R + s * LID, s * 0.04, 0x5a3a1c, 0x8a5a2b);   // (a crate's darker rim)
-    if (frozen(c)) band(cap, c, R + s * LID, BELT, 0, SNOW);
+    if (frozen(c)) { band(cap, c, R + s * LID, BELT, 0, SNOW); drape(cap, c, R + s * LID, s, SNOW); }
     crates.set(c.id, meshOf(out, CRATE).add(meshOf(cap, CAP)));
     world.add(crates.get(c.id));
   }
