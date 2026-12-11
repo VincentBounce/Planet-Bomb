@@ -6,7 +6,7 @@ import { button, tabs } from './ui.js';
 import { setMusic, sound } from './sound.js';
 import { NICKNAME, ROOM, join, mine, newRoom, order, room, rooms, send, show } from './online.js';
 
-const VERSION = '0.1.271';   // (the only source: set by tools/ship.sh at each commit, never by hand)
+const VERSION = '0.1.272';   // (the only source: set by tools/ship.sh at each commit, never by hand)
 const R = 100;                       // the globe's radius
 export const query = new URLSearchParams(location.search);   // (the link as opened: newGame rewrites it; debug.js reads it)
 let F = 2 * Math.max(2, Math.round((Number(query.get('f')) || 12) / 2));   // the icosahedron's faces cut into F × F (even: the pillars need it)
@@ -487,6 +487,12 @@ function spark(pts, u, big = 1) {
 function smokeFrom(q) {
   if (Math.random() > 0.12) return;
   smoke.list.push({ p: q.p.clone(), v: q.p.clone().normalize().multiplyScalar(s * 1.4).add(jitter(s * 0.3)), age: 0, life: 0.8 + Math.random() * 0.6, size: [s * 0.8, s * 1.9], tint: smokeTint });
+}
+// a walker gone at q: a puff of dark smoke swelling out of it, a few sparks up
+const CHAR = new THREE.Color(0x1d1714), ash = (f) => [0.2, 0.18, 0.18, 0.7 * Math.min(1, f * 6) * (1 - f)];
+function puff(q) {
+  for (let k = 0; k < 24; k++) smoke.list.push({ p: q.clone().add(jitter(s * 0.25)), v: q.clone().normalize().multiplyScalar(s * 0.8).add(jitter(s * 1.6)), age: 0, life: 0.7 + Math.random() * 0.6, size: [s * 0.7, s * 2], tint: ash });
+  for (let k = 0; k < 10; k++) spark([q, q.clone().multiplyScalar(1.1)], Math.random(), 0.6);
 }
 // a blast's emitter: each line's points (its bomb, its cells, half a cell past the last), how far its fire has run
 const emitters = new Map();
@@ -1198,11 +1204,15 @@ function frame() {
     // (legs swung while it steps, at rest standing straight)
     b.stride = p.to >= 0 && (p.bot || p.go) ? b.stride + dt * 14 * p.speed : 0;
     b.g.userData.legs.forEach((hip, k) => { hip.rotation.x = 0.6 * Math.sin(b.stride + k * Math.PI); });
+    // (dead: burnt black, a stiff hop, then gone in a puff of smoke and a few sparks, 0.4 s in)
     if (!p.alive && !flight(game.at(p))) {
       if (!b.gone) sound.die();
-      b.gone = Math.min(1, b.gone + dt * 1.5);
-      b.g.scale.setScalar(Math.max(0.001, 1 - b.gone));
-      b.g.rotateY(b.gone * 12);
+      const was = b.gone;
+      b.gone = Math.min(1, b.gone + dt * 2.5);
+      for (const m of b.g.userData.solid) m.color.lerp(CHAR, Math.min(1, dt * 12));
+      b.g.translateY(s * 0.4 * Math.sin(Math.PI * b.gone));
+      if (was < 1 && b.gone === 1) puff(b.g.position.clone().addScaledVector(b.g.position.clone().normalize(), s * BUDDY * 0.6));
+      b.g.visible &&= b.gone < 1;
     }
   });
   // (another walker near you: seen through, the nearer the more; see-through only while fading, its program then made
