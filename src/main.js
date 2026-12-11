@@ -6,7 +6,7 @@ import { button, tabs } from './ui.js';
 import { setMusic, sound } from './sound.js';
 import { NICKNAME, ROOM, join, mine, newRoom, order, room, rooms, send, show } from './online.js';
 
-const VERSION = '0.1.210';   // (the only source: set by tools/ship.sh at each commit, never by hand)
+const VERSION = '0.1.211';   // (the only source: set by tools/ship.sh at each commit, never by hand)
 const R = 100;                       // the globe's radius
 export const query = new URLSearchParams(location.search);   // (the link as opened: newGame rewrites it; debug.js reads it)
 let F = 2 * Math.max(2, Math.round((Number(query.get('f')) || 12) / 2));   // the icosahedron's faces cut into F × F (even: the pillars need it)
@@ -624,9 +624,8 @@ export function drawBoard() {
     prism(ground, c, R - s, R, new THREE.Color(frozen(c) ? SNOW : 0x8fd16a).offsetHSL(0, 0, frozen(c) ? -tint / 3 : tint));
     if (wall[c.id] !== 'pillar') continue;
     prism(pillars, c, R, R + s * WALL, frozen(c) ? FROST : 0xffffff);
-    // (a stone cap; frozen, snow over it, its rim folded deeper down the sides: snow lapping over)
-    rimmed(caps, c, R + s * WALL, s * (frozen(c) ? 0.08 : 0.04), frozen(c) ? SNOW : 0x4b505e, frozen(c) ? SNOW : 0xc9d0de);
-    if (frozen(c)) band(caps, c, R + s * WALL, BELT, 0, SNOW);
+    rimmed(caps, c, R + s * WALL, s * 0.04, 0x4b505e, 0xc9d0de);   // (a stone cap)
+    if (frozen(c)) band(caps, c, R + s * WALL, BELT, 0, SNOW);   // (snow on it)
   }
   solids = [meshOf(ground, SOLID), meshOf(pillars, BRICK)];
   world.add(...solids, meshOf(caps, CAP));
