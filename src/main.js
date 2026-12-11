@@ -6,7 +6,7 @@ import { button, tabs } from './ui.js';
 import { setMusic, sound } from './sound.js';
 import { NICKNAME, ROOM, join, mine, newRoom, order, room, rooms, send, show } from './online.js';
 
-const VERSION = '0.1.255';   // (the only source: set by tools/ship.sh at each commit, never by hand)
+const VERSION = '0.1.256';   // (the only source: set by tools/ship.sh at each commit, never by hand)
 const R = 100;                       // the globe's radius
 export const query = new URLSearchParams(location.search);   // (the link as opened: newGame rewrites it; debug.js reads it)
 let F = 2 * Math.max(2, Math.round((Number(query.get('f')) || 12) / 2));   // the icosahedron's faces cut into F × F (even: the pillars need it)
@@ -233,7 +233,7 @@ function planetFuse() {
     const [h, k] = [WALL + 5 + 3 * Math.cos(lean / 2), 3 * Math.sin(lean / 2)];
     return new THREE.CubicBezierCurve3(at(WALL, 0), at(WALL + 5, 0), at(h, k), at(h + 3 * Math.cos(lean), k + 3 * Math.sin(lean)));
   };
-  const fuse = new THREE.Mesh(undefined, mat(0xb08a5a)), { spark, rays } = sparkOf(s * 3);
+  const fuse = new THREE.Mesh(undefined, ROPE), { spark, rays } = sparkOf(s * 3);
   const light = new THREE.PointLight(0xffa040, 6, s * 16, 0);   // (its glow on the ground under it, from up to 8 steps above it)
   spark.add(light);
   const g = new THREE.Group().add(fuse, spark);
@@ -252,8 +252,15 @@ function sway(m, t) {
   d.fuse.geometry.dispose();
   d.fuse.geometry = fuseOf(d.bend, d.bits, s * 0.15);
 }
-// a fuse's rope along its curve, in so many pieces (it burns down by them), its thickness r
-const fuseOf = (bend, bits, r) => new THREE.TubeGeometry(bend, bits, r, 8);
+// a fuse's rope along its curve, in so many pieces (it burns down by them), its thickness r: twisted, its stripes
+// slanting round it (ROPE), a turn every 6 of its radii (its length along u, its way round along v)
+const fuseOf = (bend, bits, r) => {
+  const g = new THREE.TubeGeometry(bend, bits, r, 8), uv = g.attributes.uv, turns = bend.getLength() / (r * 6);
+  for (let i = 0; i < uv.count; i++) uv.setX(i, uv.getX(i) * turns);
+  return g;
+};
+// a rope's twist: light and dark stripes slanting at 45°, a stripe of each a turn (a helix once wrapped round a tube)
+const ROPE = mat(0xffffff, { map: drawn((g, n) => { for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) { g.fillStyle = (i + j) % n < n / 2 ? '#c9a46a' : '#6b4a2a'; g.fillRect(i, j, 1, 1); } }, 16) });
 // a bomb's fuse burnt down to its share left (1 dropped, 0 blowing): its pieces left drawn, the spark gliding down it
 // (just at that share, over the last piece's end), sputtering, its rays shot out anew each frame
 function burn(m, left) {
@@ -316,7 +323,7 @@ const TOKEN = {
     const g = new THREE.Group(), dark = mat(0x262338, { roughness: 0.25, metalness: 0.2 }), collar = new THREE.Mesh(new THREE.CylinderGeometry(s * 0.055, s * 0.055, s * 0.05, 16), dark);
     collar.position.y = s * 0.16;
     const bend = new THREE.QuadraticBezierCurve3(...[[0, 0.18, 0], [0, 0.27, 0], [-0.09, 0.28, 0]].map(([x, y, z]) => new THREE.Vector3(x, y, z).multiplyScalar(s)));
-    const fuse = new THREE.Mesh(fuseOf(bend, FUSE_BITS, s * 0.018), mat(0xb08a5a));
+    const fuse = new THREE.Mesh(fuseOf(bend, FUSE_BITS, s * 0.018), ROPE);
     g.add(ball(s * 0.15, dark), collar, fuse);
     g.userData = { bend, fuse };
     return g;
