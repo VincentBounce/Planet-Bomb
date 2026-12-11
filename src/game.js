@@ -8,15 +8,15 @@ export const SINK = 0.3, TRAVEL = 0.8, RISE = 0.3;   // a warp through a pipe: d
 const STEP = 0.2;             // a step's seconds at speed 1
 const CRATES = 0.6;           // the share of free cells under a crate
 const LOOT = 0.3;             // the share of crates hiding an item
-// the items: bonuses (one more bomb, a longer blast, faster, bombs pushed; for a while, crates climbed, blasts harmless;
-// a curse cured) and curses (slower, bombs dropped on their own, blasts of one cell)
-export const CURSES = ['slow', 'spew', 'short'];
-export const ITEMS = ['bomb', 'fire', 'speed', 'climb', 'punch', 'shield', 'cure', ...CURSES];
-// the odds of a crate's item, out of 12: one more bomb and a longer blast 2 in 3 between them, faster, bombs pushed,
-// crates climbed and blasts harmless 1 in 3; a curse cured and the curses none for now
-const ODDS = { bomb: 4, fire: 4, speed: 1, punch: 1, climb: 1, shield: 1 };
+// the items: bonuses (one more bomb, a longer blast, faster, bombs pushed; for a while, crates climbed, blasts harmless)
+// and curses (slower: a step of speed less)
+export const CURSES = ['slow'];
+export const ITEMS = ['bomb', 'fire', 'speed', 'climb', 'punch', 'shield', ...CURSES];
+// the odds of a crate's item, out of 13: one more bomb and a longer blast 8 in 13 between them, faster, bombs pushed,
+// crates climbed, blasts harmless and slower 1 in 13 each
+const ODDS = { bomb: 4, fire: 4, speed: 1, punch: 1, climb: 1, shield: 1, slow: 1 };
 export const ROUND = 180, WAVE = 40;   // the planet's fuse's seconds, then its cells' blown off, one after another
-export const LASTS = 12;             // a curse's seconds, or a power's (climb, shield)
+export const LASTS = 12;             // a power's seconds (climb, shield)
 const SLIDE = 0.08;           // a pushed bomb's seconds a cell
 const CHAIN = 0.1;            // a bomb's seconds once a blast reaches it
 // the seats: their colours, a bot's name from its colour (main.js's people and the server's, both from here)
@@ -165,7 +165,7 @@ export function makeGame(f, seed, people) {
   function dropBomb(p) {
     const c = at(p);
     if (!p.alive || wall[c] || bombAt(c) || bombs.filter((b) => b.owner === p.id).length >= p.bombs) return;   // (none on a crate)
-    bombs.push({ id: made++, cell: c, t: FUSE, fire: p.curse?.kind === 'short' ? 1 : p.fire, owner: p.id });
+    bombs.push({ id: made++, cell: c, t: FUSE, fire: p.fire, owner: p.id });
     piped(bombs.at(-1));
   }
   // (a bomb on a pipe, dropped or pushed in: through it at once, its fuse burning on, out of the other; warp: its way,
@@ -182,10 +182,9 @@ export function makeGame(f, seed, people) {
     if (it === 'bomb') p.bombs++;
     else if (it === 'fire') p.fire++;
     else if (it === 'speed') p.speed = Math.min(p.speed + 0.25, 2);
+    else if (it === 'slow') p.speed = Math.max(p.speed - 0.25, 0.5);   // (a step of speed, both ways: 0.5 to 2)
     else if (it === 'punch') p.punch = true;
     else if (it === 'climb' || it === 'shield') p[it] = LASTS;   // (its seconds left)
-    else if (it === 'cure') p.curse = null;
-    else p.curse = { kind: it, t: LASTS };   // (a curse: it replaces the one before)
   }
 
   // the bots ──────────────────────────────────────────────────
@@ -268,9 +267,7 @@ export function makeGame(f, seed, people) {
     for (const p of players) {
       const driven = !p.bot && !think;
       if (!p.alive || (driven ? p.warp : warping(p, dt))) continue;
-      if (p.curse && (p.curse.t -= dt) <= 0) p.curse = null;
       for (const power of ['climb', 'shield']) if (p[power] > 0) p[power] = Math.max(0, p[power] - dt);
-      if (p.curse?.kind === 'spew') dropBomb(p);   // (whenever it may)
       if (!p.bot && !driven) think(p, dt);
       if (!driven) step(p, dt);
       pickUp(p);
@@ -286,11 +283,11 @@ export function makeGame(f, seed, people) {
     return false;
   }
   // a step goes on (go 1) or stops (0): a human's as its keys say, a bot's always on (another way: a turn, never back);
-  // a step's whole way as long as a step from middle to middle, a turned one's as long as it is (t of it); cursed slow,
-  // at half its speed; at its end, into a pipe from the cell by: a warp
+  // a step's whole way as long as a step from middle to middle, a turned one's as long as it is (t of it), at its speed;
+  // at its end, into a pipe from the cell by: a warp
   function step(p, dt) {
     if (p.to < 0) return;
-    const pace = p.speed * (p.curse?.kind === 'slow' ? 0.5 : 1), to = cells[p.to].center;
+    const pace = p.speed, to = cells[p.to].center;
     const long = startOf(p).distanceTo(to) / cells[p.cell].center.distanceTo(to);
     if ((p.t += ((p.bot ? 1 : Math.max(0, p.go)) * dt * pace) / (STEP * long)) < 1) return;
     const by = p.cell;

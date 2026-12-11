@@ -6,15 +6,15 @@ import { button, tabs } from './ui.js';
 import { setMusic, sound } from './sound.js';
 import { NICKNAME, ROOM, join, mine, newRoom, order, room, rooms, send, show } from './online.js';
 
-const VERSION = '0.1.259';   // (the only source: set by tools/ship.sh at each commit, never by hand)
+const VERSION = '0.1.260';   // (the only source: set by tools/ship.sh at each commit, never by hand)
 const R = 100;                       // the globe's radius
 export const query = new URLSearchParams(location.search);   // (the link as opened: newGame rewrites it; debug.js reads it)
 let F = 2 * Math.max(2, Math.round((Number(query.get('f')) || 12) / 2));   // the icosahedron's faces cut into F × F (even: the pillars need it)
 // a planet of f's people, solo: you in the first seat, bots in the others
 const peopleOf = (f) => SEATS.slice(0, seatsOf(f)).map((p, i) => (i ? { ...p, bot: true } : { name: 'You', color: p.color, bot: false }));
 // the items' bubbles: the bonuses bright, the curses dark red
-const VOMIT = 0x8aa41e, CURSED = 0.5;   // (a curse's bubble glitching; its opacity, more than a bonus's)
-const ITEM_COLOR = { bomb: 0x6a5cff, fire: 0xff7a2a, speed: 0x2ad4e8, climb: 0x5cc95a, punch: 0xff6b6b, shield: 0x7ab8ff, cure: 0xdff6ff, slow: 0x6a2238, spew: 0x6a2238, short: 0x6a2238 };
+const CURSED = 0.5;   // (a curse's bubble's opacity, more than a bonus's)
+const ITEM_COLOR = { bomb: 0x6a5cff, fire: 0xff7a2a, speed: 0x2ad4e8, climb: 0x5cc95a, punch: 0xff6b6b, shield: 0x7ab8ff, slow: 0x6a2238 };
 
 // ── renderer, scene, camera, light ───────────────────────────
 const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
@@ -314,8 +314,7 @@ function rod(s, a, b, r, material) {
 }
 // each item's token, about a third of a step high, its middle at 0, as the HUD shows it: a little bomb 💣 (one more),
 // a flame 🔥 (a longer blast), a rabbit 🐇 (faster), a ladder 🪜 (crates climbed), a glove 🥊 (bombs pushed), a shield 🛡️
-// (blasts harmless); the curses: a snail 🐌 (slower), a
-// brown bomb with three fuses 💩 (bombs dropped on their own), a candle 🕯️ (blasts of one cell)
+// (blasts harmless); the curse: a snail 🐌 (slower)
 const TOKEN = {
   // (a dark ball 0.15 high round its middle, a short collar on its top, the fuse out of it, bending over to the side;
   // userData: the fuse's curve and its mesh, a bomb's to burn down)
@@ -343,13 +342,6 @@ const TOKEN = {
       g.add(ear, inner, ball(s * 0.016, ink, s * 0.14, s * 0.05, z * s * 0.045));
     }
     return g;
-  },
-  // (a flask: a glass cone, flat below, a narrow neck with a lip, bright green up to its middle, its glass see-through)
-  cure(s) {
-    const shape = (points) => new THREE.LatheGeometry(points.map(([x, y]) => new THREE.Vector2(x * s, y * s)), 24);
-    const glass = new THREE.Mesh(shape([[0, -0.2], [0.17, -0.2], [0.19, -0.17], [0.06, 0.07], [0.06, 0.19], [0.08, 0.21], [0.07, 0.23]]), mat(0xcdefff, { roughness: 0.05, transparent: true, opacity: 0.4, depthWrite: false, side: THREE.DoubleSide }));
-    const liquid = new THREE.Mesh(shape([[0, -0.19], [0.165, -0.19], [0.18, -0.17], [0.125, -0.06], [0, -0.06]]), glow(0x2ee05a));
-    return new THREE.Group().add(liquid, glass);
   },
   // (a red fist, its thumb, a white cuff)
   punch(s) {
@@ -394,37 +386,15 @@ const TOKEN = {
     for (const z of [-0.03, 0.03]) g.add(rod(s, [0.14, -0.05, z], [0.18, 0.08, z * 1.6], 0.01, skin), ball(s * 0.022, mat(0x1d1b2e), s * 0.18, s * 0.09, s * z * 1.6));
     return g;
   },
-  // (the bomb token gone brown, three fuses out of its collar a third of a turn apart)
-  spew(s) {
-    const g = TOKEN.bomb(s), [body, collar, fuse] = g.children;
-    body.material = collar.material = mat(0x6b3e1e, { roughness: 0.4 });
-    for (const k of [1, 2]) g.add(fuse.clone().rotateY((k * 2 * Math.PI) / 3));
-    return g;
-  },
-  // (a short candle melting, drips down its side, its wick, a tiny flame)
-  short(s) {
-    const g = new THREE.Group(), wax = mat(0xf3ead2, { roughness: 0.6 }), candle = new THREE.Mesh(new THREE.CylinderGeometry(s * 0.08, s * 0.085, s * 0.1, 20), wax);
-    candle.position.y = -s * 0.03;
-    g.add(candle, rod(s, [0, 0.02, 0], [0, 0.06, 0], 0.008, mat(0x2a2320)));
-    for (const [q, l] of [[0.3, 0.045], [2.1, 0.03], [4.2, 0.055]]) {
-      const drip = ball(s * 0.022, wax, Math.cos(q) * s * 0.083, s * (0.02 - l / 2), Math.sin(q) * s * 0.083);
-      drip.scale.y = (l / 0.022) * 0.5;
-      g.add(drip);
-    }
-    const tiny = teardrop(s * 0.025, glow(0xffb020));
-    tiny.position.y = s * 0.09;
-    tiny.scale.y = 1.5;
-    return g.add(tiny);
-  },
 };
 // the tokens grown in their bubble: the flames, the ladder
-const GROWN = { fire: [1.2, 1, 1.2], short: [1.6, 1.6, 1.6], climb: [1.6, 1.6, 1.6] };
+const GROWN = { fire: [1.2, 1, 1.2], climb: [1.6, 1.6, 1.6] };
 // an item: its token in a bubble of its colour as big as a bomb (userData.gem: the two, floating and turning)
 function itemMesh(kind, s) {
   const gem = new THREE.Group(), g = new THREE.Group();
   const token = TOKEN[kind]((s * BALL) / 0.3);   // (the tokens drawn for a bubble of 0.3 step)
   token.scale.set(...(GROWN[kind] ?? [1, 1, 1]));   // (some grown to fill their bubble)
-  if (['climb', 'cure', 'bomb', 'spew', 'short', 'punch'].includes(kind)) token.rotation.z = 0.25;   // (leaning a little: turning, it sways)
+  if (['climb', 'bomb', 'punch'].includes(kind)) token.rotation.z = 0.25;   // (leaning a little: turning, it sways)
   const bubble = new THREE.Mesh(new THREE.SphereGeometry(s * BALL, 32, 20), mat(ITEM_COLOR[kind], { emissive: ITEM_COLOR[kind], emissiveIntensity: 0.3, roughness: 0.1, transparent: true, opacity: CURSES.includes(kind) ? CURSED : 0.35, depthWrite: false }));
   gem.add(bubble, token);
   g.add(gem, shadow(s * (BALL - 0.02)));
@@ -1121,18 +1091,6 @@ function frame() {
     if (!game.item[c]) { m.removeFromParent(); items.delete(c); continue; }   // (from the world, or its cell's column)
     m.userData.gem.position.y = s * (BALL + 0.15 + 0.08 * Math.sin(t * 3 + c));
     m.userData.gem.rotation.y = t * 1.6;
-    // (a curse's bubble glitching as a picture on an old TV: now and then, for a few frames, nearly opaque vomit green and
-    // jolted sideways, then back)
-    const { bubble, kind } = m.userData;
-    if (CURSES.includes(kind)) {
-      m.userData.next = (m.userData.next ?? Math.random() * 2) - dt;
-      const on = m.userData.next < 0;
-      if (m.userData.next < -0.04 - Math.random() * 0.1) m.userData.next = 0.4 + Math.random() * 2;
-      bubble.material.color.set(on ? VOMIT : ITEM_COLOR[kind]);
-      bubble.material.emissive.set(on ? VOMIT : ITEM_COLOR[kind]);
-      bubble.material.opacity = on ? 0.75 : CURSED;
-      m.userData.gem.position.x = on ? (Math.random() - 0.5) * s * 0.25 : 0;
-    }
     // (a bonus flame twinkling: its body to its tongues' orange and back, its tongues the other way)
     if (game.item[c] === 'fire') {
       const { body, tongue } = m.userData.token.userData, k = 0.5 + 0.5 * Math.sin(t * 6 + c);

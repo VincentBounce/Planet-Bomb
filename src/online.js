@@ -27,7 +27,7 @@ const queue = [];
 let shown = null, behind = Infinity;   // (behind: the least a state has taken to come, the server's clock apart)
 // your seat (−1: a room full, watching): your walker not played behind but ahead, by your page: each frame of yours a
 // command (game.js's command), numbered, walked at once and sent; at each state, your walker set as the server has it
-// (its place, its speed and curse: all of it, the latest), then the commands it has not walked yet (after its ack, the
+// (its place, its speed: all of it, the latest), then the commands it has not walked yet (after its ack, the
 // last it walked) walked again over it: the same steps
 export let mine = -1;
 const pending = [];
