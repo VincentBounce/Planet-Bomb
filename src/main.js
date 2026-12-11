@@ -6,7 +6,7 @@ import { button, tabs } from './ui.js';
 import { setMusic, sound } from './sound.js';
 import { NICKNAME, ROOM, join, mine, newRoom, order, room, rooms, send, show } from './online.js';
 
-const VERSION = '0.1.217';   // (the only source: set by tools/ship.sh at each commit, never by hand)
+const VERSION = '0.1.218';   // (the only source: set by tools/ship.sh at each commit, never by hand)
 const R = 100;                       // the globe's radius
 export const query = new URLSearchParams(location.search);   // (the link as opened: newGame rewrites it; debug.js reads it)
 let F = 2 * Math.max(2, Math.round((Number(query.get('f')) || 12) / 2));   // the icosahedron's faces cut into F × F (even: the pillars need it)
@@ -617,7 +617,7 @@ const BIOMES = {
 const POLE = new THREE.Vector3(0, 0, 1);
 function biome(c) {
   const lat = Math.abs(c.center.dot(POLE)), off = 0.04 * ((c.id * 7919) % 5);
-  return BIOMES[lat > 0.78 + off ? 'snow' : lat < 0.2 + off ? 'sand' : 'grass'];
+  return BIOMES[lat > 0.78 + off ? 'snow' : lat < 0.1 + off / 2 ? 'sand' : 'grass'];
 }
 // the board drawn as the game has it: its ground, walls, pipes, crates, its walkers at their places (debug.js: again,
 // once emptied)
