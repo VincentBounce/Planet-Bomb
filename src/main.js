@@ -6,7 +6,7 @@ import { button, tabs } from './ui.js';
 import { setMusic, sound } from './sound.js';
 import { NICKNAME, ROOM, join, mine, newRoom, order, room, rooms, send, show } from './online.js';
 
-const VERSION = '0.1.196';   // (the only source: set by tools/ship.sh at each commit, never by hand)
+const VERSION = '0.1.197';   // (the only source: set by tools/ship.sh at each commit, never by hand)
 const R = 100;                       // the globe's radius
 export const query = new URLSearchParams(location.search);   // (the link as opened: newGame rewrites it; debug.js reads it)
 let F = 2 * Math.max(2, Math.round((Number(query.get('f')) || 12) / 2));   // the icosahedron's faces cut into F × F (even: the pillars need it)
@@ -573,10 +573,9 @@ export function addBuddy(p) {
   // (shielded: a bluish bubble round it, as an item's; a lune of light, a slice of the sphere
   // between two meridians, sweeping round it)
   const aura = new THREE.Mesh(new THREE.SphereGeometry(s * BUDDY * 0.62, 32, 20), mat(ITEM_COLOR.shield, { emissive: ITEM_COLOR.shield, emissiveIntensity: 0.3, roughness: 0.1, transparent: true, opacity: 0.3, depthWrite: false }));
-  aura.position.y = s * BUDDY * 0.55;
   aura.userData.lune = new THREE.Mesh(new THREE.SphereGeometry(s * BUDDY * 0.63, 12, 20, 0, 0.7), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.35, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
   aura.add(aura.userData.lune);
-  world.add(g.add(aura));
+  world.add(g, aura);   // (beside it, not on it: turned as the camera, its sweep its own as the walker turns)
   buddies.push({ g, aura, face: nb.clone().sub(cells[p.cell].center), gone: 0, stride: 0 });
 }
 // one of each item laid round you, on the free cells nearest (&items, debug.js)
@@ -991,7 +990,6 @@ function frame() {
       b.face.applyAxisAngle(from.clone().cross(from.clone().sub(cells[p.warp.by].center)).normalize(), Math.PI);
     }
     b.warping = p.warp ? (w >= SINK ? 'across' : 'down') : null;
-    b.aura.visible = p.shield > 0;
     // (its sweep: a turn about every 1.3 s at first, faster and faster, e times faster every 4.8 s, as the shield wears off)
     b.aura.userData.lune.rotation.y += dt * 5 * Math.exp(2.5 * (1 - (p.shield ?? 0) / LASTS));
     let lift = height(p.cell), tall = 1, wide = 1, seen = true;
@@ -1011,6 +1009,9 @@ function frame() {
     stand(b.g, pos, b.face, lift);
     b.g.scale.set(wide, tall, wide);
     b.g.visible = seen;
+    stand(b.aura, pos, view.fwd, lift + s * BUDDY * 0.55 * tall);   // (round its middle, squeezed with it)
+    b.aura.scale.set(wide, tall, wide);
+    b.aura.visible = seen && p.shield > 0;
     // (legs swung while it steps, at rest standing straight)
     b.stride = p.to >= 0 && (p.bot || p.go) ? b.stride + dt * 14 * p.speed : 0;
     b.g.userData.legs.forEach((hip, k) => { hip.rotation.x = 0.6 * Math.sin(b.stride + k * Math.PI); });
