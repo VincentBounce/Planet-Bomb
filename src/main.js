@@ -6,7 +6,7 @@ import { button, tabs } from './ui.js';
 import { setMusic, sound } from './sound.js';
 import { NICKNAME, ROOM, join, mine, newRoom, order, room, rooms, send, show } from './online.js';
 
-const VERSION = '0.1.248';   // (the only source: set by tools/ship.sh at each commit, never by hand)
+const VERSION = '0.1.249';   // (the only source: set by tools/ship.sh at each commit, never by hand)
 const R = 100;                       // the globe's radius
 export const query = new URLSearchParams(location.search);   // (the link as opened: newGame rewrites it; debug.js reads it)
 let F = 2 * Math.max(2, Math.round((Number(query.get('f')) || 12) / 2));   // the icosahedron's faces cut into F × F (even: the pillars need it)
@@ -208,7 +208,8 @@ function bombMesh(s) {
   g.userData = { ...body.userData, spark, rays, solid, bits: FUSE_BITS };
   return g;
 }
-// a fuse's spark, of a bomb's size at s: a white-hot core, an orange glow, rays shot out (burn)
+// a fuse's spark, of a bomb's size at s: a white-hot core, an orange glow, rays shot out (burn); its glow a flat picture
+// facing the camera, drawn its radius toward it (burn): never cutting through what the spark lies on (a bomb's ball)
 function sparkOf(s) {
   const spark = new THREE.Group(), glowing = new THREE.Sprite(new THREE.SpriteMaterial({ map: BLOB, color: 0xff9a2a, blending: THREE.AdditiveBlending, depthWrite: false }));
   glowing.scale.setScalar(s * 0.7);
@@ -218,6 +219,7 @@ function sparkOf(s) {
     return ray;
   });
   spark.add(ball(s * 0.06, new THREE.MeshBasicMaterial({ color: 0xfffbe0 })), glowing);
+  spark.userData.glowing = glowing;
   return { spark, rays };
 }
 // the planet's own fuse, a bomb's as the planet is one: rooted on the pillar at midnight (the one nearest −SUN), a rope
@@ -256,6 +258,8 @@ function burn(m, left) {
   const { bend, fuse, spark, rays, bits: all } = m.userData, bits = Math.max(1, Math.ceil(all * left));
   fuse.geometry.setDrawRange(0, bits * 8 * 6);   // (a piece: its 8 sides, 2 triangles each)
   spark.position.copy(bend.getPoint(Math.max(left, 1 / all)));
+  const { glowing } = spark.userData;
+  glowing.position.copy(spark.worldToLocal(camera.position.clone())).setLength(glowing.scale.x / 2);
   spark.scale.setScalar(0.7 + Math.random() * 0.6);
   for (const ray of rays) { ray.quaternion.random(); ray.scale.y = 0.3 + Math.random(); }
 }
