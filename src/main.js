@@ -6,7 +6,7 @@ import { button, tabs } from './ui.js';
 import { setMusic, sound } from './sound.js';
 import { NICKNAME, ROOM, join, mine, newRoom, order, room, rooms, send, show } from './online.js';
 
-const VERSION = '0.1.174';   // (the only source: set by tools/ship.sh at each commit, never by hand)
+const VERSION = '0.1.175';   // (the only source: set by tools/ship.sh at each commit, never by hand)
 const R = 100;                       // the globe's radius
 export const query = new URLSearchParams(location.search);   // (the link as opened: newGame rewrites it; debug.js reads it)
 let F = 2 * Math.max(2, Math.round((Number(query.get('f')) || 12) / 2));   // the icosahedron's faces cut into F × F (even: the pillars need it)
@@ -633,7 +633,7 @@ export function drawBoard() {
   game.players.forEach(addBuddy);
   // the camera's forward, a tangent at your place: along one of your cell's lines, to a free cell
   const mine = cells[game.players[seat].cell], to = mine.nb.find((n) => !wall[n]);
-  view = { fwd: cells[to].center.clone().sub(mine.center).normalize(), line: null, zoom: 1, shake: 0, goal: -1 };
+  view = { fwd: cells[to].center.clone().sub(mine.center).normalize(), zoom: 1, shake: 0, goal: -1 };
   hover.visible = false; hover.userData.cell = -1;   // (another board: the hovered cell found anew)
   // (?items: one of each item laid round you on the free cells nearest, to look at them)
   if (showcase) layItems();
@@ -707,8 +707,7 @@ addEventListener('wheel', (e) => zoomBy(e.deltaY * 0.001), { passive: true });
 // you: the keys held give a way on screen. Between two cells, as on a 2D grid: on along the step when the way leads
 // ahead, back when behind, else on to the nearer end; no key, you stop there. On a cell: a step to the free neighbour
 // nearest the way on screen from this cell, as the camera has it now (the great circle from it that way), among those
-// ahead (within 45°, else 60°), a wall ahead slid round; but two steps straight on with the same keys, you keep straight
-// on
+// ahead (within 45°, else 60°), a wall ahead slid round
 function think(p) {
   let x = 0, y = 0;
   for (const k of held) { x += KEYS[k][0]; y += KEYS[k][1]; }
@@ -735,8 +734,7 @@ function think(p) {
     p.go = !x && !y ? 0 : along > 0.3 ? 1 : along < -0.3 ? -1 : p.t >= 0.5 ? 1 : -1;
     return;
   }
-  if (!x && !y) { view.line = null; return; }
-  if (view.line?.key !== `${x},${y}`) view.line = { key: `${x},${y}`, from: -1, run: 0 };
+  if (!x && !y) return;
   const axis = here.clone().cross(way).normalize();
   // (the way ahead walled: the free neighbour nearest it within 60°, a slide round the wall)
   let best = -1, off = Infinity;
@@ -747,14 +745,7 @@ function think(p) {
     }
     if (best >= 0) break;
   }
-  // (two steps or more straight on with the same keys: straight on still, while it is free and still goes the keys' way
-  // as a step going on must, above: the grid's line drifts off it, and a step across it would turn back, again and again)
-  const on = view.line.from >= 0 ? game.ahead(view.line.from, p.cell) : -1;
-  const onward = on >= 0 && cells[on].center.clone().sub(here).normalize().dot(way) > 0.3;
-  if (view.line.run >= 2 && onward && game.canStep(p, on) && !cells[best]?.pent) best = on;
   if (best < 0) return;
-  view.line.run = best === on ? view.line.run + 1 : 1;
-  view.line.from = p.cell;
   game.move(p, best);
   p.go = 1;
 }
