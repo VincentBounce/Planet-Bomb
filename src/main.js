@@ -6,7 +6,7 @@ import { button, tabs } from './ui.js';
 import { setMusic, sound } from './sound.js';
 import { NICKNAME, ROOM, join, mine, newRoom, order, room, rooms, send, show } from './online.js';
 
-const VERSION = '0.1.195';   // (the only source: set by tools/ship.sh at each commit, never by hand)
+const VERSION = '0.1.196';   // (the only source: set by tools/ship.sh at each commit, never by hand)
 const R = 100;                       // the globe's radius
 export const query = new URLSearchParams(location.search);   // (the link as opened: newGame rewrites it; debug.js reads it)
 let F = 2 * Math.max(2, Math.round((Number(query.get('f')) || 12) / 2));   // the icosahedron's faces cut into F × F (even: the pillars need it)
@@ -591,7 +591,8 @@ export let game;   // (debug.js reads it)
 let showcase = query.has('items');   // (&items: one of each item round you, the link's game only)
 export let seat = 0;   // (yours among the players: online, the room's seat you took; debug.js reads it)
 export let view;      // (the camera's way, the cell clicked: debug.js's autoplay clicks)
-let world, s, crates, items, bombs, buddies, solids, pipes;   // (solids: the ground, the walls, the pipes, for the mouse)
+export let s, buddies;   // (a step's length, the walkers drawn: debug.js's marks)
+let world, crates, items, bombs, solids, pipes;   // (solids: the ground, the walls, the pipes, for the mouse)
 // a game from its seed; online, the room's people and its walls and items as they are (a game going on)
 export function newGame(seed, people = peopleOf(F), board) {   // (debug.js: a board bared)
   history.replaceState(null, '', ROOM ? `?room=${ROOM}&f=${F}${room.watching ? '&watch' : ''}` : `?f=${F}&seed=${seed}${showcase ? '&items' : ''}`);

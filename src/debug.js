@@ -2,7 +2,8 @@
 // right of the keys', hidden till G: Stop | Rec, a recording of your moves, and Copy, to paste it; Items, one of each item round you and a dummy, a buddy standing still, on the free cell nearest
 // you; Empty, Walls only, Walls + Pipes, a board bared (solo); You or AI, your seat played by you or by this page (a test player); online, the way to the room and back, the
 // put backs, Copy.
-import { addBuddy, aheads, drawBoard, game, layItems, newGame, query, seat, view } from './main.js';
+import * as THREE from 'three';
+import { addBuddy, aheads, buddies, drawBoard, game, layItems, newGame, query, s, seat, view } from './main.js';
 import { ROOM, net, send, timing } from './online.js';
 import { button, tabs } from './ui.js';
 
@@ -48,6 +49,26 @@ let ai = query.has('autoplay');
 tabs(row, [{ value: 'you', label: 'You', title: 'Your keys and mouse' }, { value: 'ai', label: 'AI', title: 'This page by itself, as the bots play' }],
   ai ? 'ai' : 'you', (v) => { ai = v === 'ai'; });
 
+// your walker drawn as itself, or as a mark on the ground where it stands, a point or a cross (turned as it faces), to
+// see its way exactly (its body hidden, the mark its child: it follows it)
+let look = 'buddy', worn = null;
+tabs(row, [{ value: 'buddy', label: 'Buddy', title: 'Your walker as it is' }, { value: 'point', label: 'Point', title: 'A point on the ground where you stand' }, { value: 'cross', label: 'Cross', title: 'A cross on the ground where you stand, turned as you face' }],
+  look, (v) => { look = v; });
+const red = new THREE.MeshBasicMaterial({ color: 0xff2040, depthTest: false });
+(function marked() {
+  const g = buddies?.[seat]?.g;
+  if (g && (worn?.parent !== g || worn.userData.look !== look)) {
+    worn?.removeFromParent();
+    worn = look === 'point' ? new THREE.Mesh(new THREE.SphereGeometry(s * 0.08, 12, 8), red)
+      : look === 'cross' ? new THREE.Group().add(...[1, -1].map((k) => new THREE.Mesh(new THREE.BoxGeometry(s * 0.5, s * 0.02, s * 0.06), red).rotateY(k * Math.PI / 4)))
+      : new THREE.Group();
+    worn.userData.look = look;
+    worn.renderOrder = 2;
+    g.add(worn);
+    g.children.forEach((m) => { if (m !== worn) m.visible = look === 'buddy'; });
+  }
+  requestAnimationFrame(marked);
+})();
 // a recording of your moves, to paste (Copy): from Rec, the keys pressed and let go, the cells clicked, and each change
 // of your walker's step (from a cell to another, going on 1, stopped 0, turning back −1, warping) and of the cells shown
 // ahead, each at its seconds from Rec; Stop ends it, kept till the next Rec
