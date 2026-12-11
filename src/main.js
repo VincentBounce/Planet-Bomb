@@ -6,7 +6,7 @@ import { button, tabs } from './ui.js';
 import { setMusic, sound } from './sound.js';
 import { NICKNAME, ROOM, join, mine, newRoom, order, room, rooms, send, show } from './online.js';
 
-const VERSION = '0.1.235';   // (the only source: set by tools/ship.sh at each commit, never by hand)
+const VERSION = '0.1.236';   // (the only source: set by tools/ship.sh at each commit, never by hand)
 const R = 100;                       // the globe's radius
 export const query = new URLSearchParams(location.search);   // (the link as opened: newGame rewrites it; debug.js reads it)
 let F = 2 * Math.max(2, Math.round((Number(query.get('f')) || 12) / 2));   // the icosahedron's faces cut into F × F (even: the pillars need it)
@@ -239,12 +239,14 @@ function planetFuse() {
   sway(g, 0);
   return g;
 }
-// the planet's fuse bent to its lean at time t, as in an uneven wind: three waves added (4, 6.7 and 11.3 s, never in step:
-// its sway seldom the same), up to 180° to the north (its tip down) or to the south
+// the planet's fuse bent to its lean at time t, as in the wind: gusts (two waves added, 3 and 7.3 s, never in step),
+// blowing it the same way again and again, the wind turning slowly from the north to the south and back (37 s), up to
+// 180° (its tip down)
 function sway(m, t) {
   const d = m.userData;
   const wave = (period) => Math.sin((2 * Math.PI * t) / period);
-  d.bend = d.bendOf(Math.PI * (0.5 * wave(4) + 0.3 * wave(6.7) + 0.2 * wave(11.3)));
+  const gust = ((1 + 0.6 * wave(3) + 0.4 * wave(7.3)) / 2) ** 2;   // (0 to 1: lulls and gusts)
+  d.bend = d.bendOf(Math.PI * wave(37) * gust);
   d.fuse.geometry.dispose();
   d.fuse.geometry = new THREE.TubeGeometry(d.bend, d.bits, s * 0.15, 8);
 }
