@@ -6,7 +6,7 @@ import { button, tabs } from './ui.js';
 import { setMusic, sound } from './sound.js';
 import { NICKNAME, ROOM, join, mine, newRoom, order, room, rooms, send, show } from './online.js';
 
-const VERSION = '0.1.265';   // (the only source: set by tools/ship.sh at each commit, never by hand)
+const VERSION = '0.1.266';   // (the only source: set by tools/ship.sh at each commit, never by hand)
 const R = 100;                       // the globe's radius
 export const query = new URLSearchParams(location.search);   // (the link as opened: newGame rewrites it; debug.js reads it)
 let F = 2 * Math.max(2, Math.round((Number(query.get('f')) || 12) / 2));   // the icosahedron's faces cut into F × F (even: the pillars need it)
@@ -371,11 +371,11 @@ const TOKEN = {
     face.position.z = s * 0.03;
     return new THREE.Group().add(rim, face).rotateY(Math.PI / 2);   // (its face to +x, as the others face)
   },
-  // (two wooden rails, four rungs: their heights, a walker's two)
-  climb(s, rungs = [-0.13, -0.045, 0.045, 0.13]) {
+  // (two wooden rails, four rungs)
+  climb(s) {
     const g = new THREE.Group(), wood = mat(0xd9a265, { roughness: 0.8 });
     for (const x of [-0.08, 0.08]) g.add(rod(s, [x, -0.2, 0], [x, 0.2, 0], 0.02, wood));
-    for (const y of rungs) g.add(rod(s, [-0.08, y, 0], [0.08, y, 0], 0.015, wood));
+    for (const y of [-0.13, -0.045, 0.045, 0.13]) g.add(rod(s, [-0.08, y, 0], [0.08, y, 0], 0.015, wood));
     return g;
   },
   // (a grey-green body, a round shell its spiral raised on its side, two eye stalks)
@@ -611,11 +611,11 @@ export function addBuddy(p) {
   aura.userData.lune = new THREE.Mesh(new THREE.SphereGeometry(s * BUDDY * 0.63, 12, 20, 0, 0.7), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.35, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
   aura.add(aura.userData.lune);
   world.add(g, aura);   // (beside it, not on it: turned as the camera, its sweep its own as the walker turns)
-  // (climbing crates: the ladder's token with two rungs held before it, from its feet to its middle, leaning ahead as
+  // (climbing crates: the ladder's token held before it, as big as in its bubble, its foot on the ground, leaning ahead as
   // steep as a step up, LID high over EDGE, its rails grazing its body)
-  const k = s * BUDDY * 1.9, ladder = new THREE.Group().add(TOKEN.climb(k, [-0.07, 0.07]));
+  const k = ((s * BALL) / 0.3) * GROWN.climb[1], ladder = new THREE.Group().add(TOKEN.climb(k));
   ladder.children[0].position.y = k * 0.2;   // (its foot on the ground)
-  ladder.position.z = s * 0.32;
+  ladder.position.z = s * 0.34;
   ladder.rotation.x = Math.atan2(EDGE, LID);
   ladder.userData.wood = Object.assign(ladder.children[0].children[0].material, { transparent: true });   // (its rails' and rungs' one wood: fading)
   g.add(ladder);
