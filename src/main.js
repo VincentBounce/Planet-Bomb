@@ -6,7 +6,7 @@ import { button, tabs } from './ui.js';
 import { setMusic, sound } from './sound.js';
 import { NICKNAME, ROOM, join, mine, newRoom, order, room, rooms, send, show } from './online.js';
 
-const VERSION = '0.1.204';   // (the only source: set by tools/ship.sh at each commit, never by hand)
+const VERSION = '0.1.205';   // (the only source: set by tools/ship.sh at each commit, never by hand)
 const R = 100;                       // the globe's radius
 export const query = new URLSearchParams(location.search);   // (the link as opened: newGame rewrites it; debug.js reads it)
 let F = 2 * Math.max(2, Math.round((Number(query.get('f')) || 12) / 2));   // the icosahedron's faces cut into F × F (even: the pillars need it)
@@ -611,7 +611,7 @@ export function newGame(seed, people = peopleOf(F), board) {   // (debug.js: a b
 // by cell: snow on the ground, snow on the pillars' and crates' tops, their sides frosted
 const POLE = new THREE.Vector3(0, 0, 1), ICE = 0.78;
 const frozen = (c) => Math.abs(c.center.dot(POLE)) > ICE + 0.04 * ((c.id * 7919) % 5);
-const SNOW = 0xeef4ff, FROST = 0xd6e4ff;
+const SNOW = 0xd8e8ff, FROST = 0xb4ccff;   // (bluish: icy)
 export function drawBoard() {
   if (world) scene.remove(world);
   const { cells, wall } = game;
