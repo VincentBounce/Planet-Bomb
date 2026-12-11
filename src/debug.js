@@ -8,7 +8,7 @@ import { button, tabs } from './ui.js';
 
 // its frame, right of the keys': its buttons, then online its lines
 const frame = Object.assign(document.createElement('div'), { className: 'panel' });
-const row = Object.assign(frame.appendChild(document.createElement('div')), { style: 'display:flex;gap:8px' });
+const row = Object.assign(frame.appendChild(document.createElement('div')), { style: 'display:flex;flex-direction:column;align-items:flex-start;gap:6px' });   // (a control a line)
 document.getElementById('panels').appendChild(frame);
 // (hidden at first, shown and hidden again by G)
 frame.hidden = true;
