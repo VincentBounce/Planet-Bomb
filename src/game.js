@@ -3,8 +3,8 @@
 import * as THREE from 'three';
 import { hexSphere } from './hexsphere.js';
 
-// the Earth's frame, every place on it built from it: ZERO, the first player's start, under the sun at noon; NORTH,
-// straight ahead of it, the snowy pole's way; EAST, on its right
+// the Earth's frame, every place on it built from it: ZERO, under the sun at noon, the first player starting near it;
+// NORTH, ahead of it, the snowy pole's way; EAST, on its right
 export const ZERO = new THREE.Vector3(0, 1, 0), NORTH = new THREE.Vector3(0, 0, 1), EAST = NORTH.clone().cross(ZERO);
 
 export const FUSE = 2.4;      // a bomb's seconds before it blows
@@ -74,14 +74,10 @@ export function makeGame(f, seed, people) {
     return seen;
   }
   // the spawns: as many points spread evenly on the sphere as people (a Fibonacci spiral's round ZERO, half a step in
-  // from its ends: evenly), all turned so that the first person's is at ZERO; each the free cell nearest
-  const spiral = (i) => {
-    const h = 1 - (2 * i + 1) / people.length, r = Math.sqrt(1 - h * h);
-    return ZERO.clone().multiplyScalar(h).addScaledVector(NORTH, Math.cos(i * GOLDEN) * r).addScaledVector(EAST, Math.sin(i * GOLDEN) * r);
-  };
-  const onZero = new THREE.Quaternion().setFromUnitVectors(spiral(0), ZERO);
+  // from its ends: the first person's near ZERO), each the free cell nearest
   const spawns = people.map((_, i) => {
-    const at = spiral(i).applyQuaternion(onZero);
+    const h = 1 - (2 * i + 1) / people.length, r = Math.sqrt(1 - h * h);
+    const at = ZERO.clone().multiplyScalar(h).addScaledVector(NORTH, Math.cos(i * GOLDEN) * r).addScaledVector(EAST, Math.sin(i * GOLDEN) * r);
     return cells.filter((c) => !wall[c.id] && !c.pent).reduce((a, b) => (b.center.dot(at) > a.center.dot(at) ? b : a)).id;
   });
   const room = new Set(spawns.flatMap((s) => [...within(s, 2)]));
