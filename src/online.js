@@ -54,7 +54,7 @@ export function join(f, current, board, gone) {
     if (m.seed === undefined && m.size !== undefined) return void (room.size = m.size);
     if (m.seed === undefined) {
       queue.push(m);
-      world(current(), m);
+      layWorld(current(), m);
       behind = Math.min(behind, Date.now() - m.at);
       const game = current(), p = game.players[mine], q = m.players[mine];
       if (!p) return;
@@ -108,7 +108,7 @@ function walkers(game, m) {
   m.players.forEach((q, i) => i !== mine && Object.assign(game.players[i], q, { warp: q.warp && { ...q.warp } }));
 }
 // a state's world laid into the page's game: each bomb and blast its object kept by its id (main.js draws them by it)
-function world(game, m) {
+function layWorld(game, m) {
   merge(game.bombs, m.bombs);
   merge(game.blasts, m.blasts);
   game.flames.clear();
