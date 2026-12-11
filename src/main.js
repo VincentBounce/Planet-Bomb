@@ -6,7 +6,7 @@ import { button, tabs } from './ui.js';
 import { setMusic, sound } from './sound.js';
 import { NICKNAME, ROOM, join, mine, newRoom, order, room, rooms, send, show } from './online.js';
 
-const VERSION = '0.1.229';   // (the only source: set by tools/ship.sh at each commit, never by hand)
+const VERSION = '0.1.230';   // (the only source: set by tools/ship.sh at each commit, never by hand)
 const R = 100;                       // the globe's radius
 export const query = new URLSearchParams(location.search);   // (the link as opened: newGame rewrites it; debug.js reads it)
 let F = 2 * Math.max(2, Math.round((Number(query.get('f')) || 12) / 2));   // the icosahedron's faces cut into F × F (even: the pillars need it)
@@ -220,28 +220,36 @@ function sparkOf(s) {
   return { spark, rays };
 }
 // the planet's own fuse, a bomb's as the planet is one: rooted on the pillar at midnight (the one nearest −SUN), a rope
-// rising from it square to the ground, leaning toward the north (the way to POLE), then bending back up, an S: the
-// middle of a Cornu spiral (its bend changing sides at its middle: θ = 4·lean·(u − u²), u from 0 to 1 along it), its
-// spark burning down it the round's time long (ROUND), a light round it lighting the night
+// rising from it square to the ground, a plain bend (an arc: its way turned evenly, θ = lean·u, u from 0 to 1 along it)
+// swaying from the north (the way to POLE) to the south and back (sway), its spark burning down it the round's time
+// long (ROUND), a light round it lighting the night
 const ROUND = 180;   // (s)
 function planetFuse() {
   const { cells, wall } = game, root = cells.filter((c) => wall[c.id] === 'pillar').reduce((a, b) => (b.center.dot(SUN) < a.center.dot(SUN) ? b : a)).center;
   const side = POLE.clone().addScaledVector(root, -POLE.dot(root)).normalize(), at = (h, k) => root.clone().multiplyScalar(R + s * h).addScaledVector(side, s * k);
-  const long = 12, lean = (120 * Math.PI) / 180, points = [];   // (its length in steps, its lean at its middle)
-  for (let k = 0, x = 0, y = WALL, θ = 0; k <= 120; k++) {
-    points.push(at(y, x));
-    const ds = long / 120, u = (k + 1) / 120;
-    θ = 4 * lean * (u - u * u);   // (square to the ground at both ends)
-    x += Math.sin(θ) * ds;
-    y += Math.cos(θ) * ds;
-  }
-  const bend = new THREE.CatmullRomCurve3(points);
-  const fuse = new THREE.Mesh(new THREE.TubeGeometry(bend, 360, s * 0.15, 8), mat(0xb08a5a)), { spark, rays } = sparkOf(s * 3);
+  const bendOf = (lean, long = 10) => {   // (its length in steps)
+    const points = [];
+    for (let k = 0, x = 0, y = WALL; k <= 120; k++) {
+      points.push(at(y, x));
+      x += (Math.sin((lean * (k + 0.5)) / 120) * long) / 120;
+      y += (Math.cos((lean * (k + 0.5)) / 120) * long) / 120;
+    }
+    return new THREE.CatmullRomCurve3(points);
+  };
+  const fuse = new THREE.Mesh(undefined, mat(0xb08a5a)), { spark, rays } = sparkOf(s * 3);
   const light = new THREE.PointLight(0xffa040, 6, s * 16, 0);   // (its glow on the ground under it, from up to 8 steps above it)
   spark.add(light);
   const g = new THREE.Group().add(fuse, spark);
-  g.userData = { bend, fuse, spark, rays, light, bits: 360, lit: clock.elapsedTime };   // (lit: when its spark began)
+  g.userData = { bendOf, fuse, spark, rays, light, bits: 360, lit: clock.elapsedTime };   // (lit: when its spark began)
+  sway(g, 0);
   return g;
+}
+// the planet's fuse bent to its lean at time t: 60° to the north, then to the south, 4 s a sway there and back
+function sway(m, t) {
+  const d = m.userData;
+  d.bend = d.bendOf((Math.PI / 3) * Math.sin((t * Math.PI) / 2));
+  d.fuse.geometry.dispose();
+  d.fuse.geometry = new THREE.TubeGeometry(d.bend, d.bits, s * 0.15, 8);
 }
 // a bomb's fuse burnt down to its share left (1 dropped, 0 blowing): its pieces left drawn, the spark gliding down it
 // (just at that share, over the last piece's end), sputtering, its rays shot out anew each frame
@@ -1178,6 +1186,7 @@ function frame() {
   camera.position.applyQuaternion(turn);
   camera.quaternion.premultiply(turn);
   night(camera.position.clone().normalize());
+  sway(wick, clock.elapsedTime);
   burn(wick, Math.max(0, 1 - (clock.elapsedTime - wick.userData.lit) / ROUND));
   const you0 = game.players[seat];   // (an item you picked up: a sound, sour for a curse)
   if (you0.picked) { sound[CURSES.includes(you0.picked) ? 'curse' : 'pickup'](); you0.picked = null; }
