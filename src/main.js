@@ -6,7 +6,7 @@ import { button, tabs } from './ui.js';
 import { setMusic, sound } from './sound.js';
 import { NICKNAME, ROOM, join, mine, newRoom, order, room, rooms, send, show } from './online.js';
 
-const VERSION = '0.1.240';   // (the only source: set by tools/ship.sh at each commit, never by hand)
+const VERSION = '0.1.241';   // (the only source: set by tools/ship.sh at each commit, never by hand)
 const R = 100;                       // the globe's radius
 export const query = new URLSearchParams(location.search);   // (the link as opened: newGame rewrites it; debug.js reads it)
 let F = 2 * Math.max(2, Math.round((Number(query.get('f')) || 12) / 2));   // the icosahedron's faces cut into F × F (even: the pillars need it)
@@ -757,7 +757,8 @@ function under(e) {
   const [first] = pointer.intersectObjects([...solids, ...crates.values()], true);
   if (!first) return -1;
   hit.copy(first.point).addScaledVector(pointer.ray.direction, 0.01).normalize();
-  return game.cells.reduce((a, b) => (b.center.dot(hit) > a.center.dot(hit) ? b : a)).id;
+  const c = game.cells.reduce((a, b) => (b.center.dot(hit) > a.center.dot(hit) ? b : a)).id;
+  return game.time < game.doom[c] ? c : -1;   // (a cell blown off: gone, the view turned by a drag there)
 }
 renderer.domElement.addEventListener('pointerdown', (e) => {
   if (e.button === 2) return game.dropBomb(game.players[seat]);
@@ -1214,8 +1215,9 @@ function frame() {
   const one = new THREE.Vector3(0, R + s * 13, -s * 9), down = edge(one, new THREE.Vector3(0, 0, 1), new THREE.Vector3(0, R, s * 1.2).sub(one));
   const { toward, side, grazing } = edge(eye, view.fwd), a = grazing - down;
   camera.lookAt(toward.multiplyScalar(Math.cos(a)).addScaledVector(side, Math.sin(a)).multiplyScalar(R).add(eye).add(shake));
-  // (the hand's turn over it, going back to none as you walk, a cell clicked, or a double click off the planet)
-  if (held.size || view.goal >= 0 || home) turn.slerp(new THREE.Quaternion(), 1 - Math.exp(-dt * 5));
+  // (the hand's turn over it, going back to none as you walk, a cell clicked, or a double click off the planet; out:
+  // none, the view yours)
+  if ((game.players[seat].alive && (held.size || view.goal >= 0)) || home) turn.slerp(new THREE.Quaternion(), 1 - Math.exp(-dt * 5));
   camera.position.applyQuaternion(turn);
   camera.quaternion.premultiply(turn);
   night(camera.position.clone().normalize());
