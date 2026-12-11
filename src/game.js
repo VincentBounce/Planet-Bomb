@@ -15,7 +15,7 @@ export const ITEMS = ['bomb', 'fire', 'speed', 'climb', 'punch', 'shield', 'cure
 // the odds of a crate's item, out of 12: one more bomb and a longer blast 2 in 3 between them, faster, bombs pushed,
 // crates climbed and blasts harmless 1 in 3; a curse cured and the curses none for now
 const ODDS = { bomb: 4, fire: 4, speed: 1, punch: 1, climb: 1, shield: 1 };
-export const ROUND = 180, WAVE = 4;   // the planet's fuse's seconds, then its cells' blown off, a wave over the planet
+export const ROUND = 180, WAVE = 8;   // the planet's fuse's seconds, then its cells' blown off, one after another
 export const LASTS = 12;             // a curse's seconds, or a power's (climb, shield)
 const SLIDE = 0.08;           // a pushed bomb's seconds a cell
 const CHAIN = 0.1;            // a bomb's seconds once a blast reaches it
@@ -78,10 +78,19 @@ export function makeGame(f, seed, people) {
   }
 
   // the planet's end: its fuse (main.js draws it) rooted on the pillar at midnight (the one nearest −SUN, the sun along
-  // y), burnt out at ROUND; then each cell blown off into space at its doom, a wave from that pillar to the far side
-  // over WAVE: a walker on a cell blown, gone (the last one gone wins)
+  // y), burnt out at ROUND; then each cell blown off into space at its doom, one after another from that pillar to the
+  // far side over WAVE: a walker on a cell blown, gone (the last one gone wins)
   const root = cells.filter((c) => wall[c.id] === 'pillar').reduce((a, b) => (b.center.y < a.center.y ? b : a));
-  const doom = cells.map((c) => ROUND + (Math.acos(Math.min(1, c.center.dot(root.center))) / Math.PI) * WAVE);
+  // (one after another along a spiral from that pillar to the far side, one cell wide: its arms a step apart; a cell's
+  // place on it, u: its arm, n, from how far it lies (d), then how far round (φ, from the north, 0 to 1))
+  const r = root.center, north = r.clone().set(0, 0, 1).addScaledVector(r, -r.z).normalize(), east = r.clone().cross(north);
+  const turns = Math.PI / Math.acos(cells[0].center.dot(cells[cells[0].nb[0]].center));   // (π over a step's angle)
+  const u = cells.map(({ center: c }) => {
+    const d = Math.acos(Math.min(1, c.dot(r))), φ = (Math.atan2(c.dot(east), c.dot(north)) / (2 * Math.PI) + 1) % 1;
+    return Math.round((d / Math.PI) * turns - φ) + φ;
+  });
+  const doom = [];
+  [...cells.keys()].sort((a, b) => u[a] - u[b]).forEach((c, k) => { doom[c] = ROUND + (WAVE * k) / cells.length; });
 
   // (a person may start with more: { bombs: 2 })
   const players = people.map((p, id) => ({ bombs: 1, fire: 1, speed: 1, ...p, id, cell: spawns[id], to: -1, t: 0, alive: true, wait: 0 }));
