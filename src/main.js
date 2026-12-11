@@ -6,7 +6,7 @@ import { button, tabs } from './ui.js';
 import { setMusic, sound } from './sound.js';
 import { NICKNAME, ROOM, join, mine, newRoom, order, room, rooms, send, show } from './online.js';
 
-const VERSION = '0.1.250';   // (the only source: set by tools/ship.sh at each commit, never by hand)
+const VERSION = '0.1.251';   // (the only source: set by tools/ship.sh at each commit, never by hand)
 const R = 100;                       // the globe's radius
 export const query = new URLSearchParams(location.search);   // (the link as opened: newGame rewrites it; debug.js reads it)
 let F = 2 * Math.max(2, Math.round((Number(query.get('f')) || 12) / 2));   // the icosahedron's faces cut into F × F (even: the pillars need it)
@@ -260,7 +260,11 @@ function burn(m, left) {
   spark.position.copy(bend.getPoint(Math.max(left, 1 / all)));
   const { glowing } = spark.userData;
   glowing.position.copy(spark.worldToLocal(camera.position.clone())).setLength(glowing.scale.x / 2);
-  spark.scale.setScalar(0.7 + Math.random() * 0.6);
+  sputter(spark, rays);
+}
+// a spark sputtering: its size a little more or less round size, its rays shot out anew (each frame)
+function sputter(spark, rays, size = 1) {
+  spark.scale.setScalar(size * (0.7 + Math.random() * 0.6));
   for (const ray of rays) { ray.quaternion.random(); ray.scale.y = 0.3 + Math.random(); }
 }
 // a teardrop, round below and pointed above, its middle at its round part's centre
@@ -638,7 +642,7 @@ export let view;      // (the camera's way, the cell clicked: debug.js's autopla
 export let s, buddies;   // (a step's length, the walkers drawn: debug.js's marks)
 export let wick;   // (the planet's fuse: debug.js's light switch)
 let world, crates, items, bombs, solids, pipes, blocks, columns, heart;   // (solids: the ground, the walls, the pipes, for the mouse; blocks: the board's
-// ground, walls and caps in one each; columns: the board cell by cell, as it blows off; heart: its molten heart then)
+// ground, walls and caps in one each; columns: the board cell by cell, as it blows off; heart: its spark then)
 // a game from its seed; online, the room's people and its walls and items as they are (a game going on)
 export function newGame(seed, people = peopleOf(F), board) {   // (debug.js: a board bared)
   history.replaceState(null, '', ROOM ? `?room=${ROOM}&f=${F}${room.watching ? '&watch' : ''}` : `?f=${F}&seed=${seed}${showcase ? '&items' : ''}`);
@@ -671,17 +675,16 @@ function column(c, ground, pillars, caps) {
 }
 // the planet blowing off, its fuse burnt out (game.js's doom): the board drawn again cell by cell, each column with what
 // stands on it (a crate, an item, a pipe), and at its doom shot out into space, faster and faster, tumbling; the
-// planet's fuse gone; its heart, molten, seen as it opens: a white-hot ball in a red glow, beating faster and faster,
-// growing as it goes (a quarter of the planet's radius, then three fifths: its glow under the ground)
+// planet's fuse gone, its spark now the planet's heart, seen as it opens: a bomb's spark, big, at its middle, with its
+// light, sputtering, growing as it goes (half its size, then once and a half)
 function blow(dt) {
   if (game.time < ROUND) return;
   if (!columns) {
     world.remove(...blocks, wick);
-    const glow = new THREE.MeshBasicMaterial({ color: 0xff4a10, transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending, depthWrite: false });
-    heart = new THREE.Group().add(new THREE.Mesh(new THREE.SphereGeometry(R, 48, 24), new THREE.MeshBasicMaterial({ color: 0xffe9a0 })));
-    heart.add(new THREE.Mesh(new THREE.SphereGeometry(R * 1.35, 48, 24), glow), new THREE.PointLight(0xffa040, 8, R * 3, 0));
-    heart.userData.beat = 0;
-    world.add(heart);
+    const { spark, rays } = sparkOf(R * 0.6);
+    spark.add(new THREE.PointLight(0xffa040, 8, R * 3, 0));
+    world.add((heart = spark));
+    heart.userData.rays = rays;
     columns = game.cells.map((c) => {
       const ground = bag(), pillars = bag(), caps = bag(), g = new THREE.Group();
       column(c, ground, pillars, caps);
@@ -700,8 +703,7 @@ function blow(dt) {
     g.position.copy(game.cells[c].center).multiplyScalar(R + flight(c));
     g.rotateOnAxis(g.userData.axis, dt * 3);
   });
-  const k = Math.min(1, (game.time - ROUND) / WAVE);
-  heart.scale.setScalar((0.25 + 0.35 * k) * (1 + 0.06 * Math.sin((heart.userData.beat += dt * (4 + 12 * k)))));
+  sputter(heart, heart.userData.rays, 0.5 + Math.min(1, (game.time - ROUND) / WAVE));
   for (const [b, m] of bombs) m.visible = !gone(b.cell);   // (its cell gone: blown with it)
   for (const [c, m] of items) if (m.parent === world) m.visible = !gone(c);   // (one shown since: the same)
   for (const m of marks) if (m.userData.cells.some(gone)) mark(m, m.userData.cells, ...m.userData.band);   // (a mark: off the cells gone)
