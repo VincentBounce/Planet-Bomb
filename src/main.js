@@ -6,7 +6,7 @@ import { button, tabs } from './ui.js';
 import { setMusic, sound } from './sound.js';
 import { NICKNAME, ROOM, join, mine, newRoom, order, room, rooms, send, show } from './online.js';
 
-const VERSION = '0.1.268';   // (the only source: set by tools/ship.sh at each commit, never by hand)
+const VERSION = '0.1.269';   // (the only source: set by tools/ship.sh at each commit, never by hand)
 const R = 100;                       // the globe's radius
 export const query = new URLSearchParams(location.search);   // (the link as opened: newGame rewrites it; debug.js reads it)
 let F = 2 * Math.max(2, Math.round((Number(query.get('f')) || 12) / 2));   // the icosahedron's faces cut into F × F (even: the pillars need it)
@@ -1034,6 +1034,10 @@ button(document.getElementById('bar'), 'Rooms', 'The rooms with people in them: 
   listRooms();
 });
 setInterval(() => roomList.hidden || listRooms(), 2000);
+// Info: how it plays and the credits (index.html's #info), Info again or Close: away
+const info = document.getElementById('info');
+button(info, 'Close', 'Info away', () => { info.hidden = true; }).style.marginTop = '8px';
+button(document.getElementById('bar'), 'Info', 'How it plays, the credits', () => { info.hidden = !info.hidden; });
 const hex = (c) => '#' + c.toString(16).padStart(6, '0');
 let hudText = '';
 function showHud() {
