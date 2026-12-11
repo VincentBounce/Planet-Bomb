@@ -6,7 +6,7 @@ import { button, tabs } from './ui.js';
 import { setMusic, sound } from './sound.js';
 import { NICKNAME, ROOM, join, mine, newRoom, order, room, rooms, send, show } from './online.js';
 
-const VERSION = '0.1.262';   // (the only source: set by tools/ship.sh at each commit, never by hand)
+const VERSION = '0.1.263';   // (the only source: set by tools/ship.sh at each commit, never by hand)
 const R = 100;                       // the globe's radius
 export const query = new URLSearchParams(location.search);   // (the link as opened: newGame rewrites it; debug.js reads it)
 let F = 2 * Math.max(2, Math.round((Number(query.get('f')) || 12) / 2));   // the icosahedron's faces cut into F × F (even: the pillars need it)
@@ -601,7 +601,8 @@ function fall(dt) {
   }
 }
 
-// a power wearing off (climb, shield; its seconds left): 1 as it starts, e times more every 4.8 s, e^2.5 as it ends
+// a power wearing off (climb, shield; its seconds left): 1 as it starts, e times more every 4.8 s, e^2.5 as it ends (the
+// shield's sweep and the ladder's blinking that fast)
 const wearing = (left) => Math.exp(2.5 * (1 - (left ?? 0) / LASTS));
 // a player's buddy drawn, facing a neighbour of its cell
 export function addBuddy(p) {
@@ -619,6 +620,7 @@ export function addBuddy(p) {
   ladder.children[0].position.y = k * 0.2;   // (its foot on the ground)
   ladder.position.z = (r + k * 0.02 - at.y * Math.sin(lean)) / Math.cos(lean);
   ladder.rotation.x = lean;
+  ladder.userData.wood = Object.assign(ladder.children[0].children[0].material, { transparent: true });   // (its rails' and rungs' one wood: fading)
   g.add(ladder);
   buddies.push({ g, aura, ladder, face: nb.clone().sub(cells[p.cell].center), gone: 0, stride: 0 });
 }
@@ -1190,7 +1192,9 @@ function frame() {
     b.aura.scale.set(wide, tall, wide);
     b.aura.visible = seen && p.shield > 0;
     b.ladder.visible = p.climb > 0;
-    b.ladder.scale.y = 1 - (wearing(p.climb) - 1) / (Math.E ** 2.5 - 1);   // (melting down to its foot, as fast as the shield's sweep turns)
+    // (its wood blinking, fading out and back, as fast as the shield's sweep turns: slowly at first, faster and faster)
+    b.blink = (b.blink ?? 0) + dt * 5 * wearing(p.climb);
+    b.ladder.userData.wood.opacity = 0.6 + 0.4 * Math.cos(b.blink);
     // (legs swung while it steps, at rest standing straight)
     b.stride = p.to >= 0 && (p.bot || p.go) ? b.stride + dt * 14 * p.speed : 0;
     b.g.userData.legs.forEach((hip, k) => { hip.rotation.x = 0.6 * Math.sin(b.stride + k * Math.PI); });
