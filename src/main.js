@@ -6,7 +6,7 @@ import { button, tabs } from './ui.js';
 import { setMusic, sound } from './sound.js';
 import { NICKNAME, ROOM, join, mine, newRoom, order, room, rooms, send, show } from './online.js';
 
-const VERSION = '0.1.241';   // (the only source: set by tools/ship.sh at each commit, never by hand)
+const VERSION = '0.1.242';   // (the only source: set by tools/ship.sh at each commit, never by hand)
 const R = 100;                       // the globe's radius
 export const query = new URLSearchParams(location.search);   // (the link as opened: newGame rewrites it; debug.js reads it)
 let F = 2 * Math.max(2, Math.round((Number(query.get('f')) || 12) / 2));   // the icosahedron's faces cut into F × F (even: the pillars need it)
@@ -35,7 +35,7 @@ sun.position.set(-0.5, 1, 0.6);
 camera.add(sun);
 
 // ── shapes ───────────────────────────────────────────────────
-// a cell's prism from radius r0 to r1, its rim shrunk toward its center (1: the cell's own), pushed into out (bag());
+// a cell's prism from radius r0 to r1, closed at both ends, its rim shrunk toward its center (1: the cell's own), pushed into out (bag());
 // its texture's coordinates: each side's from its edge (u) and its height (v); the top's at the sides' scale (an edge
 // across, the height up), laid along one of its edges drawn by its id (walls and crates not all turned alike)
 const bag = () => ({ pos: [], col: [], uv: [] });
@@ -52,6 +52,7 @@ function prism(out, cell, r0, r1, color, shrink = 1) {
     put(k, r1, top, [0, 0]); put(v, r1, top, flat(v)); put(w, r1, top, flat(w));
     put(v, r1, side, [0, 1]); put(v, r0, side, [0, 0]); put(w, r1, side, [1, 1]);
     put(w, r1, side, [1, 1]); put(v, r0, side, [0, 0]); put(w, r0, side, [1, 0]);
+    put(k, r0, top, [0, 0]); put(w, r0, top, flat(w)); put(v, r0, top, flat(v));   // (its bottom, as its top: seen as the planet blows off)
   });
 }
 // a band on a cell's top at radius r, following its edges: from `from` to `to` of the way out from its center (1: its
