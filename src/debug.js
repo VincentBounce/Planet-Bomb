@@ -82,7 +82,7 @@ document.querySelector('canvas').addEventListener('pointerdown', (e) => setTimeo
 (function watch() {
   const p = game?.players[seat], step = p && `${p.cell}→${p.to} go ${p.go ?? 0}${p.warp ? ' warp' : ''}`;
   if (rec.on && step && step !== rec.last) note(`step ${(rec.last = step)} t ${p.t.toFixed(2)}`);
-  const ahead = aheads.map((m) => m.userData.cell).filter((c) => c >= 0).join(' ');   // (the cells shown ahead, as they change)
+  const ahead = aheads.flatMap((m) => m.userData.cells ?? []).join(' ');   // (the cells shown ahead, as they change)
   if (rec.on && ahead !== rec.ahead) note(`ahead ${(rec.ahead = ahead) || '-'}`);
   requestAnimationFrame(watch);
 })();

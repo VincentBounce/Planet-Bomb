@@ -6,7 +6,7 @@ import { button, tabs } from './ui.js';
 import { setMusic, sound } from './sound.js';
 import { NICKNAME, ROOM, join, mine, newRoom, order, room, rooms, send, show } from './online.js';
 
-const VERSION = '0.1.200';   // (the only source: set by tools/ship.sh at each commit, never by hand)
+const VERSION = '0.1.201';   // (the only source: set by tools/ship.sh at each commit, never by hand)
 const R = 100;                       // the globe's radius
 export const query = new URLSearchParams(location.search);   // (the link as opened: newGame rewrites it; debug.js reads it)
 let F = 2 * Math.max(2, Math.round((Number(query.get('f')) || 12) / 2));   // the icosahedron's faces cut into F × F (even: the pillars need it)
@@ -635,7 +635,8 @@ export function drawBoard() {
   // the camera's forward, a tangent at your place: along one of your cell's lines, to a free cell
   const mine = cells[game.players[seat].cell], to = mine.nb.find((n) => !wall[n]);
   view = { fwd: cells[to].center.clone().sub(mine.center).normalize(), zoom: 1, shake: 0, goal: -1 };
-  for (const m of [hover, ...aheads]) Object.assign(m, { visible: false }).userData.cell = -1;   // (another board, its own pipes: the marks found anew)
+  marks.clear();   // (another board, its own pipes and bombs: the marks found anew)
+  for (const m of [hover, ...aheads]) mark(m, []);
   // (?items: one of each item laid round you on the free cells nearest, to look at them)
   if (showcase) layItems();
   showcase = false;   // (the link's first game only: a new game is a plain one)
@@ -646,7 +647,7 @@ export function drawBoard() {
 const KEYS = { ArrowUp: [0, 1], KeyW: [0, 1], ArrowDown: [0, -1], KeyS: [0, -1], ArrowLeft: [-1, 0], KeyA: [-1, 0], ArrowRight: [1, 0], KeyD: [1, 0] };
 const held = new Set();
 addEventListener('keydown', (e) => {
-  if (KEYS[e.code]) { held.add(e.code); mark(hover, -1); }   // (the keys: the mouse's mark away, back as it moves)
+  if (KEYS[e.code]) { held.add(e.code); mark(hover, []); }   // (the keys: the mouse's mark away, back as it moves)
   else if (e.code === 'Space') game.dropBomb(game.players[seat]);
   else if (e.code === 'KeyR') another();
   else if (e.code === 'Minus' || e.code === 'Equal') zoomBy(e.code === 'Minus' ? 0.25 : -0.25);
@@ -678,29 +679,32 @@ const hover = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMate
 hover.renderOrder = -1;   // (before the see-through things over it: the bubbles show on top)
 scene.add(hover);
 const lipOf = (c) => pipes.get(c)?.userData.lip.material.color;
-// a cell marked by mesh (the mouse's, the cells ahead's), in its colour and opacity: a rim laid round its top (a
-// pillar's, a crate's, the ground), or, a pipe, its own lip in that colour, mixed into its green as the rim is seen
-// through; −1: none, the rim away and the lip green again
-function mark(mesh, c) {
-  mesh.visible = false;
-  lipOf(mesh.userData.cell)?.set(LIP);
-  mesh.userData.cell = c;
-  if (c < 0) return;
-  const { cells, wall } = game;
-  if (cells[c].pent) return lipOf(c).lerp(mesh.material.color, mesh.material.opacity);
-  const top = wall[c] === 'pillar' ? WALL : wall[c] === 'crate' ? LID : 0, out = bag();
-  band(out, cells[c], R + s * top, 1, BELT, 0xffffff);
+// cells marked by mesh (the mouse's, the cells ahead's, a bomb's reach), in its colour and opacity: on each top (a
+// pillar's, a crate's, the ground) a band from from to to of the way from its middle to its corners (a rim round it by
+// default, inside the belt filled: 0), or, a pipe, its own lip in that colour (lips(), each frame); [] none
+const marks = new Set();
+function mark(mesh, list, from = 1, to = BELT) {
+  const { cells, wall } = game, out = bag();
+  marks.add(mesh);
+  mesh.userData.cells = list;
+  for (const c of list) if (!cells[c].pent) band(out, cells[c], R + s * (wall[c] === 'pillar' ? WALL : wall[c] === 'crate' ? LID : 0), from, to, 0xffffff);
   mesh.geometry.dispose();
   mesh.geometry = meshOf(out, mesh.material).geometry;
-  mesh.visible = true;
+  mesh.visible = out.pos.length > 0;
+}
+// the pipes' lips as the marks have them: green, mixed into the colour of each mark on it as it is seen through (its
+// opacity now: a bomb's reach beating), the latest over the others
+function lips() {
+  for (const c of pipes.keys()) lipOf(c).set(LIP);
+  for (const m of marks) for (const c of m.userData.cells) if (pipes.has(c)) lipOf(c).lerp(m.material.color, m.material.opacity);
 }
 renderer.domElement.addEventListener('pointermove', (e) => {
   const c = under(e);
-  if (c === hover.userData.cell) return;
+  if (c === (hover.userData.cells[0] ?? -1)) return;
   if (c >= 0) hover.material.color.set(game.wayTo(game.players[seat], c) >= 0 ? 0xffffff : 0xff3b3b);
-  mark(hover, c);
+  mark(hover, c >= 0 ? [c] : []);
 });
-renderer.domElement.addEventListener('pointerleave', () => mark(hover, -1));
+renderer.domElement.addEventListener('pointerleave', () => mark(hover, []));
 renderer.domElement.addEventListener('contextmenu', (e) => e.preventDefault());
 renderer.domElement.addEventListener('dblclick', (e) => { if (under(e) < 0) view.zoom = 1; });   // (off the planet: the zoom back as it starts)
 addEventListener('blur', () => held.clear());
@@ -830,7 +834,7 @@ function showAhead() {
       c = next;
     }
   }
-  aheads.forEach((m, i) => way[i] !== m.userData.cell && mark(m, way[i] ?? -1));
+  aheads.forEach((m, i) => way[i] !== m.userData.cells[0] && mark(m, i < way.length ? [way[i]] : []));
 }
 
 // ── the HUD ──────────────────────────────────────────────────
@@ -955,7 +959,7 @@ function frame() {
   }
   const height = (c) => (cells[c].pent ? s * PIPE : wall[c] === 'crate' ? s * LID : 0);   // (a pipe's mouth, a crate's top: stood on)
   for (const [b, m] of bombs) {
-    if (!game.bombs.includes(b)) { world.remove(m, m.userData.danger); bombs.delete(b); continue; }
+    if (!game.bombs.includes(b)) { world.remove(m, m.userData.danger); marks.delete(m.userData.danger); bombs.delete(b); continue; }
     // (pushed: sliding; through a pipe: as a walker; else on its cell, up on a pipe's mouth)
     const way = b.warp && piped(b.warp, b.cell, SLIM_BOMB), face = cells[cells[b.cell].nb[0]].center;
     if (b.warp && !m.userData.warping) sound.warp(nearness(cells[b.warp.from], 14), SINK + TRAVEL);
@@ -973,11 +977,8 @@ function frame() {
     const reach = b.slide || b.warp ? [] : game.blastOf(b.cell, b.fire), key = reach.join();
     if (m.userData.reach !== key) {
       m.userData.reach = key;
-      const out = bag();
-      for (const c of reach) band(out, cells[c], R + height(c) + s * 0.01, BELT, 0, 0xffffff);
       m.userData.danger ??= world.add(new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial({ color: 0xff2a2a, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }))).children.at(-1);
-      m.userData.danger.geometry.dispose();
-      m.userData.danger.geometry = meshOf(out, m.userData.danger.material).geometry;
+      mark(m.userData.danger, reach, BELT, 0);
     }
     m.userData.danger.material.opacity = (0.25 + 0.65 * due) * (0.7 + 0.3 * Math.sin(m.userData.phase / 2));   // (a beat in two of the bomb's: calmer)
     const under = game.players.some((p) => p.alive && (p.cell === b.cell || p.to === b.cell));   // (someone's step touching it, able to come back on it: seen through it)
@@ -1077,6 +1078,7 @@ function frame() {
   const you0 = game.players[seat];   // (an item you picked up: a sound, sour for a curse)
   if (you0.picked) { sound[CURSES.includes(you0.picked) ? 'curse' : 'pickup'](); you0.picked = null; }
   showHud();
+  lips();
   renderer.render(scene, camera);
   requestAnimationFrame(frame);
 }
