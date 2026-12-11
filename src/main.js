@@ -6,7 +6,7 @@ import { button, tabs } from './ui.js';
 import { setMusic, sound } from './sound.js';
 import { NICKNAME, ROOM, join, mine, newRoom, order, room, rooms, send, show } from './online.js';
 
-const VERSION = '0.1.220';   // (the only source: set by tools/ship.sh at each commit, never by hand)
+const VERSION = '0.1.221';   // (the only source: set by tools/ship.sh at each commit, never by hand)
 const R = 100;                       // the globe's radius
 export const query = new URLSearchParams(location.search);   // (the link as opened: newGame rewrites it; debug.js reads it)
 let F = 2 * Math.max(2, Math.round((Number(query.get('f')) || 12) / 2));   // the icosahedron's faces cut into F × F (even: the pillars need it)
@@ -220,13 +220,13 @@ function sparkOf(s) {
   return { spark, rays };
 }
 // the planet's own fuse, a bomb's as the planet is one: rooted on the pillar at midnight (the one nearest −SUN), a rope
-// curving up over the night side and hanging back a little, its spark burning down it the round's time long (ROUND),
-// a light round it lighting the night
+// rising over the night side in a light S (a cubic Bézier, its two pulls each side of the line from end to end), its
+// spark burning down it the round's time long (ROUND), a light round it lighting the night
 const ROUND = 180;   // (s)
 function planetFuse() {
   const { cells, wall } = game, root = cells.filter((c) => wall[c.id] === 'pillar').reduce((a, b) => (b.center.dot(SUN) < a.center.dot(SUN) ? b : a)).center;
   const side = POLE.clone().cross(root).normalize(), at = (h, k) => root.clone().multiplyScalar(R + s * h).addScaledVector(side, s * k);
-  const bend = new THREE.CubicBezierCurve3(at(WALL, 0), at(5, 0), at(8, 3), at(6, 7));   // (in steps: up, over, hanging back)
+  const bend = new THREE.CubicBezierCurve3(at(WALL, 0), at(6, 0.5), at(4, 6), at(7, 7));   // (in steps; its pulls each side of its chord: a light S)
   const fuse = new THREE.Mesh(new THREE.TubeGeometry(bend, 360, s * 0.15, 8), mat(0xb08a5a)), { spark, rays } = sparkOf(s * 3);
   spark.add(new THREE.PointLight(0xffa040, 2.5, s * 30, 0));
   const g = new THREE.Group().add(fuse, spark);
