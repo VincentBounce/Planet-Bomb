@@ -6,7 +6,7 @@ import { button, tabs } from './ui.js';
 import { setMusic, sound } from './sound.js';
 import { NICKNAME, ROOM, join, mine, newRoom, order, room, rooms, send, show } from './online.js';
 
-const VERSION = '0.1.232';   // (the only source: set by tools/ship.sh at each commit, never by hand)
+const VERSION = '0.1.233';   // (the only source: set by tools/ship.sh at each commit, never by hand)
 const R = 100;                       // the globe's radius
 export const query = new URLSearchParams(location.search);   // (the link as opened: newGame rewrites it; debug.js reads it)
 let F = 2 * Math.max(2, Math.round((Number(query.get('f')) || 12) / 2));   // the icosahedron's faces cut into F × F (even: the pillars need it)
@@ -220,21 +220,16 @@ function sparkOf(s) {
   return { spark, rays };
 }
 // the planet's own fuse, a bomb's as the planet is one: rooted on the pillar at midnight (the one nearest −SUN), a rope
-// rising from it square to the ground, curling more and more, a crook (an Euler spiral: its bend growing as it goes,
-// θ = lean·u², u from 0 to 1 along it) swaying from the north (the way to POLE) to the south and back (sway), its spark burning down it the round's time
+// rising from it square to the ground, then bent, a crook (a cubic Bézier: its last two points turned round its top by
+// half its lean, then all of it, its tip pointing that way) swaying from the north (the way to POLE) to the south and back (sway), its spark burning down it the round's time
 // long (ROUND), a light round it lighting the night
 const ROUND = 180;   // (s)
 function planetFuse() {
   const { cells, wall } = game, root = cells.filter((c) => wall[c.id] === 'pillar').reduce((a, b) => (b.center.dot(SUN) < a.center.dot(SUN) ? b : a)).center;
   const side = POLE.clone().addScaledVector(root, -POLE.dot(root)).normalize(), at = (h, k) => root.clone().multiplyScalar(R + s * h).addScaledVector(side, s * k);
-  const bendOf = (lean, long = 10) => {   // (its length in steps)
-    const points = [];
-    for (let k = 0, x = 0, y = WALL; k <= 120; k++) {
-      points.push(at(y, x));
-      x += (Math.sin(lean * ((k + 0.5) / 120) ** 2) * long) / 120;
-      y += (Math.cos(lean * ((k + 0.5) / 120) ** 2) * long) / 120;
-    }
-    return new THREE.CatmullRomCurve3(points);
+  const bendOf = (lean) => {   // (up 5 steps, then 3 more turned half its lean, then 3 turned all of it: in steps)
+    const [h, k] = [WALL + 5 + 3 * Math.cos(lean / 2), 3 * Math.sin(lean / 2)];
+    return new THREE.CubicBezierCurve3(at(WALL, 0), at(WALL + 5, 0), at(h, k), at(h + 3 * Math.cos(lean), k + 3 * Math.sin(lean)));
   };
   const fuse = new THREE.Mesh(undefined, mat(0xb08a5a)), { spark, rays } = sparkOf(s * 3);
   const light = new THREE.PointLight(0xffa040, 6, s * 16, 0);   // (its glow on the ground under it, from up to 8 steps above it)
