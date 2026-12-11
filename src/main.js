@@ -6,7 +6,7 @@ import { button, tabs } from './ui.js';
 import { setMusic, sound } from './sound.js';
 import { NICKNAME, ROOM, join, mine, newRoom, order, room, rooms, send, show } from './online.js';
 
-const VERSION = '0.1.199';   // (the only source: set by tools/ship.sh at each commit, never by hand)
+const VERSION = '0.1.200';   // (the only source: set by tools/ship.sh at each commit, never by hand)
 const R = 100;                       // the globe's radius
 export const query = new URLSearchParams(location.search);   // (the link as opened: newGame rewrites it; debug.js reads it)
 let F = 2 * Math.max(2, Math.round((Number(query.get('f')) || 12) / 2));   // the icosahedron's faces cut into F × F (even: the pillars need it)
@@ -968,7 +968,7 @@ function frame() {
     m.scale.set(beat * (way?.wide ?? 1), beat * (way?.tall ?? 1), beat * (way?.wide ?? 1));
     if ((m.userData.tick = (m.userData.tick ?? 0) - dt) <= 0) { m.userData.tick = 0.05 + (0.25 * b.t) / FUSE; sound.fuse(nearness(cells[b.cell], 10)); }   // (its fuse crackling faster)
     burn(m, b.t / FUSE);
-    // (the cells its blast will reach, as the rules have them now: their inner hexagons red, beating as it beats, faint
+    // (the cells its blast will reach, as the rules have them now: their inner hexagons red, beating half as fast as it, faint
     // when dropped, strong as it nears its end; none while it slides or goes through a pipe)
     const reach = b.slide || b.warp ? [] : game.blastOf(b.cell, b.fire), key = reach.join();
     if (m.userData.reach !== key) {
@@ -979,7 +979,7 @@ function frame() {
       m.userData.danger.geometry.dispose();
       m.userData.danger.geometry = meshOf(out, m.userData.danger.material).geometry;
     }
-    m.userData.danger.material.opacity = (0.25 + 0.65 * due) * (0.7 + 0.3 * Math.sin(m.userData.phase));
+    m.userData.danger.material.opacity = (0.25 + 0.65 * due) * (0.7 + 0.3 * Math.sin(m.userData.phase / 2));   // (a beat in two of the bomb's: calmer)
     const under = game.players.some((p) => p.alive && (p.cell === b.cell || p.to === b.cell));   // (someone's step touching it, able to come back on it: seen through it)
     for (const mat of m.userData.solid) mat.opacity = under ? 0.4 : 1;
   }
