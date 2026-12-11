@@ -53,10 +53,10 @@ export function makeGame(f, seed, people) {
   // cell in four; two lines in three through a free cell run on, the third meets pillars. The 12 pentagons (all even
   // too) are pipes instead: a walker stepping in comes out of the opposite one, on the planet's far side
   const wall = cells.map((c) => (!c.pent && c.weights.every(([, w]) => w % 2 === 0) ? 'pillar' : null));
-  // a small lake on the equator, a quarter turn east of ZERO: the cell there and the six round it, walked round, never
-  // into (a wall, its own: a blast stops on its shore)
-  const lake = cells.reduce((a, b) => (b.center.dot(EAST) > a.center.dot(EAST) ? b : a));
-  for (const c of [lake.id, ...lake.nb]) if (!cells[c].pent) wall[c] = 'lake';
+  // a lake on the equator, a quarter turn east of ZERO: the cells within 0.18 to 0.26 of a radian of it (a share of the
+  // sphere: a cell or two on a tiny planet, some forty on a huge one), its shore put off cell by cell as the poles'
+  // edge; walked round, never into (a wall, its own: a blast stops on its shore)
+  for (const { id, center: c, pent } of cells) if (!pent && Math.acos(Math.min(1, c.dot(EAST))) < 0.26 - 0.02 * ((id * 7919) % 5)) wall[id] = 'lake';
   const pipes = cells.filter((c) => c.pent), twin = new Map(pipes.map((a) => [a.id, pipes.find((b) => b.center.dot(a.center) < -0.99).id]));
   const item = new Array(N).fill(null), hidden = new Array(N).fill(null);   // an item on a cell, under a crate
   const bombs = [], flames = new Map();   // flames: cell → seconds left
