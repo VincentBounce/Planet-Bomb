@@ -6,7 +6,7 @@ import { button, tabs } from './ui.js';
 import { setMusic, sound } from './sound.js';
 import { NICKNAME, ROOM, join, mine, newRoom, order, room, rooms, send, show } from './online.js';
 
-const VERSION = '0.1.201';   // (the only source: set by tools/ship.sh at each commit, never by hand)
+const VERSION = '0.1.202';   // (the only source: set by tools/ship.sh at each commit, never by hand)
 const R = 100;                       // the globe's radius
 export const query = new URLSearchParams(location.search);   // (the link as opened: newGame rewrites it; debug.js reads it)
 let F = 2 * Math.max(2, Math.round((Number(query.get('f')) || 12) / 2));   // the icosahedron's faces cut into F × F (even: the pillars need it)
@@ -24,7 +24,12 @@ document.body.appendChild(renderer.domElement);
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(45, 1, 1, R * 10);
 scene.add(camera);
-scene.add(new THREE.HemisphereLight(0xfff4e8, 0x6a7fa8, 1.6));
+// the day side: the globe's half toward SUN, lit warm from there, bluish from the other side (the night side); the sky
+// over you day or night as you stand (night, below)
+const SUN = new THREE.Vector3(0, 1, 0);
+const sky = new THREE.HemisphereLight(0xfff4e8, 0x6a7fa8, 1.6);
+sky.position.copy(SUN);
+scene.add(sky);
 const sun = new THREE.DirectionalLight(0xffffff, 1.8);   // over the camera's shoulder: the side seen is always lit
 sun.position.set(-0.5, 1, 0.6);
 camera.add(sun);
@@ -906,6 +911,18 @@ function showHud() {
   }
 }
 
+// the sky over you as you stand (me: your way up) on the globe, day or night: the day's on the day side, the night's,
+// dark blue, starred, on the other, the one into the other round the line between them
+const nightSky = document.getElementById('night');
+const stars = new THREE.Points(new THREE.BufferGeometry().setFromPoints(Array.from({ length: 700 }, () => new THREE.Vector3().randomDirection().multiplyScalar(R * 7))),
+  new THREE.PointsMaterial({ color: 0xffffff, size: 2, sizeAttenuation: false, transparent: true, opacity: 0, depthWrite: false }));
+scene.add(stars);
+function night(me) {
+  const dark = THREE.MathUtils.smoothstep(-me.dot(SUN), -0.25, 0.25);
+  nightSky.style.opacity = dark.toFixed(3);
+  stars.material.opacity = dark;
+}
+
 // the camera at cam, ahead the way fwd: toward the planet's middle, the side ahead square to it, and the angle from the
 // first to the ray grazing the planet ahead, its pillars' tops (its top edge on screen); with a look, the angle from
 // that ray down to it
@@ -1075,6 +1092,7 @@ function frame() {
   const one = new THREE.Vector3(0, R + s * 13, -s * 9), down = edge(one, new THREE.Vector3(0, 0, 1), new THREE.Vector3(0, R, s * 1.2).sub(one));
   const { toward, side, grazing } = edge(camera.position, view.fwd), a = grazing - down;
   camera.lookAt(toward.multiplyScalar(Math.cos(a)).addScaledVector(side, Math.sin(a)).multiplyScalar(R).add(camera.position).add(shake));
+  night(me);
   const you0 = game.players[seat];   // (an item you picked up: a sound, sour for a curse)
   if (you0.picked) { sound[CURSES.includes(you0.picked) ? 'curse' : 'pickup'](); you0.picked = null; }
   showHud();
