@@ -6,7 +6,7 @@ import { button, tabs } from './ui.js';
 import { setMusic, sound } from './sound.js';
 import { NICKNAME, ROOM, join, mine, newRoom, order, room, rooms, send, show } from './online.js';
 
-const VERSION = '0.1.299';   // (the only source: set by tools/ship.sh at each commit, never by hand)
+const VERSION = '0.1.300';   // (the only source: set by tools/ship.sh at each commit, never by hand)
 const R = 100;                       // the globe's radius
 export const query = new URLSearchParams(location.search);   // (the link as opened: newGame rewrites it; debug.js reads it)
 let F = 2 * Math.max(2, Math.round((Number(query.get('f')) || 12) / 2));   // the icosahedron's faces cut into F × F (even: the pillars need it)
@@ -967,7 +967,7 @@ function roomGame(m) {
 function play(dt) {
   show(game);
   const p = game.players[seat];
-  if (watching() && !p.alive) seat = Math.max(0, game.players.findIndex((q) => q.alive));   // (watching: the next alive followed)
+  if (watching() && !p.alive) follow(Math.max(0, game.players.findIndex((q) => q.alive)));   // (watching: the next alive followed)
   if (watching() || !p.alive) return;
   if (!p.warp) think(p);
   const k = { dt, move: aim.move, go: p.go ?? 0, bomb: aim.bomb };
@@ -1050,7 +1050,13 @@ tabs(foot, [{ value: 'off', label: '🔇', title: 'No music' }, { value: 'on', l
 button(document.getElementById('bar'), `Planet Bomb v${VERSION}`, 'How it plays, the credits', () => { info.hidden = !info.hidden; });
 const hex = (c) => '#' + c.toString(16).padStart(6, '0');
 let hudText = '';
-hud.addEventListener('click', (e) => { const i = e.target.closest('.follow')?.dataset.i; if (i) { seat = Number(i); home = true; } });
+// watching: another walker followed, the camera gliding over to it (glide)
+function follow(i) {
+  view.glide = { from: buddies[seat].g.position.clone().normalize(), t: 0 };
+  seat = i;
+  home = true;
+}
+hud.addEventListener('click', (e) => { const i = e.target.closest('.follow')?.dataset.i; if (i) follow(Number(i)); });
 function showHud() {
   // (a row a player, a column each: its colour, its name, its lasting gains, the rabbits as levels, 1 at the start;
   // watching, a name alive clicked: that walker followed)
@@ -1243,6 +1249,12 @@ function frame() {
   }
   if (!you.warp) view.warp = null;
   let me = buddies[seat].g.position.clone().normalize();
+  // (gliding to a walker followed: over the sphere from where the camera was, 0.8 s, easing in and out)
+  if (view.glide) {
+    const g = view.glide, k = 0.5 - 0.5 * Math.cos(Math.PI * Math.min(1, (g.t += dt / 0.8)));
+    me = g.from.clone().applyQuaternion(new THREE.Quaternion().slerp(new THREE.Quaternion().setFromUnitVectors(g.from, me), k));
+    if (g.t >= 1) view.glide = null;
+  }
   if (across >= 0) {
     const a = Math.PI * (0.5 - 0.5 * Math.cos(Math.PI * across)), { from, axis, fwd } = view.warp;
     me = from.clone().applyAxisAngle(axis, a);
