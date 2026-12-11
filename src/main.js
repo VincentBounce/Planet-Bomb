@@ -6,7 +6,7 @@ import { button, tabs } from './ui.js';
 import { setMusic, sound } from './sound.js';
 import { NICKNAME, ROOM, join, mine, newRoom, order, room, rooms, send, show } from './online.js';
 
-const VERSION = '0.1.242';   // (the only source: set by tools/ship.sh at each commit, never by hand)
+const VERSION = '0.1.243';   // (the only source: set by tools/ship.sh at each commit, never by hand)
 const R = 100;                       // the globe's radius
 export const query = new URLSearchParams(location.search);   // (the link as opened: newGame rewrites it; debug.js reads it)
 let F = 2 * Math.max(2, Math.round((Number(query.get('f')) || 12) / 2));   // the icosahedron's faces cut into F × F (even: the pillars need it)
@@ -545,11 +545,11 @@ function scorch(b) {
   geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
   const m = new THREE.Mesh(geo, SCORCHED.clone());
   world.add(m);
-  scorches.push({ m, age: 0 });
+  scorches.push({ m, age: 0, doom: Math.min(...[b.cell, ...b.lines.flat()].map((c) => game.doom[c])) });   // (doom: its first cell's, blown off)
 }
 function fade(dt) {
   for (const c of [...scorches]) {
-    if ((c.age += dt / SCORCH) >= 1) { world.remove(c.m); scorches.splice(scorches.indexOf(c), 1); continue; }
+    if ((c.age += dt / SCORCH) >= 1 || game.time >= c.doom) { world.remove(c.m); scorches.splice(scorches.indexOf(c), 1); continue; }
     c.m.material.opacity = 1 - c.age;
   }
 }
