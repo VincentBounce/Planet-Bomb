@@ -1,5 +1,5 @@
 // The developer's tools, never published (pages.yml and tools/bundle.py leave this file out), in a frame of their own
-// right of the keys', hidden till G: Items, one of each item round you and a dummy, a buddy standing still, on the free cell nearest
+// right of the keys', hidden till G: Stop | Rec, a recording of your moves, and Copy, to paste it; Items, one of each item round you and a dummy, a buddy standing still, on the free cell nearest
 // you; Empty, Walls only, Walls + Pipes, a board bared (solo); You or AI, your seat played by you or by this page (a test player); online, the way to the room and back, the
 // put backs, Copy.
 import { addBuddy, drawBoard, game, layItems, newGame, query, seat, view } from './main.js';
@@ -48,18 +48,38 @@ let ai = query.has('autoplay');
 tabs(row, [{ value: 'you', label: 'You', title: 'Your keys and mouse' }, { value: 'ai', label: 'AI', title: 'This page by itself, as the bots play' }],
   ai ? 'ai' : 'you', (v) => { ai = v === 'ai'; });
 
+// a recording of your moves, to paste (Copy): from Rec, the keys pressed and let go, the cells clicked, and each change
+// of your walker's step (from a cell to another, going on 1, stopped 0, turning back −1, warping), with the keys' line
+// (its keys, its steps straight on), each at its seconds from Rec; Stop ends it, kept till the next Rec
+const rec = { on: false, start: 0, lines: [], last: '' };
+tabs(row, [{ value: 'stop', label: 'Stop', title: 'Not recording: the last recording kept for Copy' }, { value: 'rec', label: 'Rec', title: 'Your keys, clicks and steps recorded, from now on' }], 'stop',
+  (v) => Object.assign(rec, v === 'rec' ? { on: true, start: performance.now(), lines: [], last: '' } : { on: false }));
+const note = (line) => rec.on && rec.lines.length < 5000 && rec.lines.push(`${((performance.now() - rec.start) / 1000).toFixed(2)} ${line}`);
+addEventListener('keydown', (e) => e.repeat || note(`key ${e.code} down`));
+addEventListener('keyup', (e) => note(`key ${e.code} up`));
+document.querySelector('canvas').addEventListener('pointerdown', (e) => setTimeout(() => note(`click ${e.button ? 'right' : 'left'}, goal ${view.goal}`)));
+(function watch() {
+  const p = game?.players[seat], step = p && `${p.cell}→${p.to} go ${p.go ?? 0}${p.warp ? ' warp' : ''}`;
+  if (rec.on && step && step !== rec.last) note(`step ${(rec.last = step)} t ${p.t.toFixed(2)} · line ${view.line?.key ?? '-'} run ${view.line?.run ?? 0}`);
+  requestAnimationFrame(watch);
+})();
+// (the recording, and online the ping and the last put backs)
+let shown = null;
+button(row, 'Copy', 'The recording, and online the ping and the last put backs, to paste', () =>
+  navigator.clipboard.writeText([shown?.innerText, timing.log.join('\n'), rec.lines.join('\n')].filter(Boolean).join('\n')));
+
 // online: the way to the room and back (ms), its middle and its most over the last 10 s, and the times your walker was
 // put back where the room has it, the last one told
 if (ROOM) {
   net.lag = Number(query.get('lag')) || 0;   // (&lag=200: a far player's way, ms there and back)
-  const shown = Object.assign(frame.appendChild(document.createElement('div')), { style: 'line-height:1.6;margin-top:6px' }), pings = [];
+  shown = Object.assign(frame.appendChild(document.createElement('div')), { style: 'line-height:1.6;margin-top:6px' });
+  const pings = [];
   setInterval(() => {
     if (timing.ping) pings.splice(0, pings.push(timing.ping) - 10);
     send({ ping: Date.now() });
     const middle = [...pings].sort((a, b) => a - b)[pings.length >> 1] ?? 0;
     shown.innerText = `ping ${middle} ms (max ${Math.max(0, ...pings)}) · put back ${timing.parted} · drops ${timing.drops}${timing.log.length ? `\nlast: ${timing.log.at(-1)}` : ''}`;
   }, 1000);
-  button(row, 'Copy', 'The ping and the last 10 put backs, to paste', () => navigator.clipboard.writeText(`${shown.innerText}\n${timing.log.join('\n')}`));
 }
 
 // the AI: your seat played by the bots' own mind (game.js's botThink), its steps and bombs asked as your keys ask them
