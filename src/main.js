@@ -6,7 +6,7 @@ import { button, tabs } from './ui.js';
 import { setMusic, sound } from './sound.js';
 import { NICKNAME, ROOM, join, mine, newRoom, order, room, rooms, send, show } from './online.js';
 
-const VERSION = '0.1.226';   // (the only source: set by tools/ship.sh at each commit, never by hand)
+const VERSION = '0.1.227';   // (the only source: set by tools/ship.sh at each commit, never by hand)
 const R = 100;                       // the globe's radius
 export const query = new URLSearchParams(location.search);   // (the link as opened: newGame rewrites it; debug.js reads it)
 let F = 2 * Math.max(2, Math.round((Number(query.get('f')) || 12) / 2));   // the icosahedron's faces cut into F × F (even: the pillars need it)
@@ -221,13 +221,13 @@ function sparkOf(s) {
 }
 // the planet's own fuse, a bomb's as the planet is one: rooted on the pillar at midnight (the one nearest −SUN), a rope
 // rising from it square to the ground, then curling toward the north (the way to POLE) more and more, a crook: an Euler
-// spiral (its bend growing as it goes: θ' = s/a², turned 300° at its end), its spark burning down it the round's time
+// spiral (its bend growing as it goes: θ' = s/a², turned 480° at its end), its spark burning down it the round's time
 // long (ROUND), a light round it lighting the night
 const ROUND = 180;   // (s)
 function planetFuse() {
   const { cells, wall } = game, root = cells.filter((c) => wall[c.id] === 'pillar').reduce((a, b) => (b.center.dot(SUN) < a.center.dot(SUN) ? b : a)).center;
   const side = POLE.clone().addScaledVector(root, -POLE.dot(root)).normalize(), at = (h, k) => root.clone().multiplyScalar(R + s * h).addScaledVector(side, s * k);
-  const long = 12, turned = (300 * Math.PI) / 180, points = [];   // (its length in steps, its turn at its end)
+  const long = 12, turned = (480 * Math.PI) / 180, points = [];   // (its length in steps, its turn at its end)
   for (let k = 0, x = 0, y = WALL, θ = 0; k <= 120; k++) {
     points.push(at(y, x));
     const ds = long / 120;
