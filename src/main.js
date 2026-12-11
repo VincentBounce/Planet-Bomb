@@ -6,7 +6,7 @@ import { button, tabs } from './ui.js';
 import { setMusic, sound } from './sound.js';
 import { NICKNAME, ROOM, join, mine, newRoom, order, room, rooms, send, show } from './online.js';
 
-const VERSION = '0.1.278';   // (the only source: set by tools/ship.sh at each commit, never by hand)
+const VERSION = '0.1.279';   // (the only source: set by tools/ship.sh at each commit, never by hand)
 const R = 100;                       // the globe's radius
 export const query = new URLSearchParams(location.search);   // (the link as opened: newGame rewrites it; debug.js reads it)
 let F = 2 * Math.max(2, Math.round((Number(query.get('f')) || 12) / 2));   // the icosahedron's faces cut into F × F (even: the pillars need it)
@@ -393,7 +393,7 @@ const TOKEN = {
   },
 };
 // the tokens grown in their bubble: the flames, the ladder, the shield
-const GROWN = { fire: [1.2, 1, 1.2], climb: [1.6, 1.6, 1.6], shield: [1.35, 1.35, 1.35] };
+const GROWN = { fire: [1.2, 1, 1.2], climb: [1.6, 1.6, 1.6], shield: [1.15, 1.15, 1.15] };
 // an item: its token in a bubble of its colour as big as a bomb (userData.gem: the two, floating and turning)
 function itemMesh(kind, s) {
   const gem = new THREE.Group(), g = new THREE.Group();
