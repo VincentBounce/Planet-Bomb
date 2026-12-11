@@ -6,7 +6,7 @@ import { button, tabs } from './ui.js';
 import { setMusic, sound } from './sound.js';
 import { NICKNAME, ROOM, join, mine, newRoom, order, room, rooms, send, show } from './online.js';
 
-const VERSION = '0.1.288';   // (the only source: set by tools/ship.sh at each commit, never by hand)
+const VERSION = '0.1.289';   // (the only source: set by tools/ship.sh at each commit, never by hand)
 const R = 100;                       // the globe's radius
 export const query = new URLSearchParams(location.search);   // (the link as opened: newGame rewrites it; debug.js reads it)
 let F = 2 * Math.max(2, Math.round((Number(query.get('f')) || 12) / 2));   // the icosahedron's faces cut into F × F (even: the pillars need it)
@@ -760,7 +760,7 @@ export function drawBoard() {
   game.players.forEach(addBuddy);
   // the camera's forward, a tangent at your place: along one of your cell's lines, to its free cell most to the north
   const mine = cells[game.players[seat].cell], to = mine.nb.filter((n) => !wall[n]).reduce((a, b) => (cells[b].center.dot(NORTH) > cells[a].center.dot(NORTH) ? b : a));
-  view = { fwd: cells[to].center.clone().sub(mine.center).normalize(), zoom: 1, shake: 0, goal: -1 };
+  view = { fwd: cells[to].center.clone().sub(mine.center).normalize(), zoom: view?.zoom ?? 1, shake: 0, goal: -1 };   // (the zoom kept)
   buddies[seat].face.copy(view.fwd).negate();   // (yours facing you, its back to the north)
   marks.clear();   // (another board, its own pipes and bombs: the marks found anew)
   for (const m of [hover, ...aheads]) mark(m, []);
