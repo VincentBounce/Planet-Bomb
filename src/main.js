@@ -6,7 +6,7 @@ import { button, tabs } from './ui.js';
 import { setMusic, sound } from './sound.js';
 import { NICKNAME, ROOM, join, mine, newRoom, order, room, rooms, send, show } from './online.js';
 
-const VERSION = '0.1.252';   // (the only source: set by tools/ship.sh at each commit, never by hand)
+const VERSION = '0.1.253';   // (the only source: set by tools/ship.sh at each commit, never by hand)
 const R = 100;                       // the globe's radius
 export const query = new URLSearchParams(location.search);   // (the link as opened: newGame rewrites it; debug.js reads it)
 let F = 2 * Math.max(2, Math.round((Number(query.get('f')) || 12) / 2));   // the icosahedron's faces cut into F × F (even: the pillars need it)
@@ -495,21 +495,12 @@ const mix = (a, b, f) => a.map((x, i) => x + (b[i] - x) * f);
 const fireTint = (f) => [...(f < 0.3 ? mix([1, 0.85, 0.3], [1, 0.38, 0.05], f / 0.3) : mix([1, 0.38, 0.05], [0.8, 0.08, 0.02], (f - 0.3) / 0.7)), (1 - f) ** 1.2];
 const smokeTint = (f) => [0.62, 0.6, 0.64, 0.22 * Math.min(1, f * 4) * (1 - f)];
 const jitter = (k) => new THREE.Vector3().randomDirection().multiplyScalar(k);
-// a fire particle at u along a line's points (0 its bomb, i its i-th cell), flying out along it and up
+// a fire particle at u along a line's points in space (0 its start, i its i-th point: a bomb's on the ground, the planet's
+// heart's through it), flying out along it and up
 function spark(pts, u, big = 1) {
-  const i = Math.min(Math.floor(u), pts.length - 2), at = pts[i].clone().lerp(pts[i + 1], u - i).normalize();
-  const out = pts[i + 1].clone().sub(pts[i]).normalize();
-  blaze(at.clone().multiplyScalar(R + s * 0.35).add(jitter(s * 0.15)), out.multiplyScalar(s * 1.2).addScaledVector(at, s * 0.8).add(jitter(s * 0.5)), big);
-}
-// a fire particle at p, flying at v
-function blaze(p, v, big = 1) {
-  fire.list.push({ p, v, age: 0, life: 0.3 + Math.random() * 0.25, size: [s * 1 * big, s * 1.7 * big], tint: fireTint });
-}
-// a jet of fire from the planet's heart to a cell blown off, its front at u of the way (0 to 1), particles all along
-// behind it, flying out
-function jet(c, u) {
-  const out = game.cells[c].center;
-  for (let k = 0; k < 4; k++) blaze(out.clone().multiplyScalar(R * u * Math.random()).add(jitter(s * 0.3)), out.clone().multiplyScalar(s * 3).add(jitter(s * 0.5)), 1.4);
+  const i = Math.min(Math.floor(u), pts.length - 2), at = pts[i].clone().lerp(pts[i + 1], u - i), out = pts[i + 1].clone().sub(pts[i]).normalize();
+  fire.list.push({ p: at.clone().add(jitter(s * 0.15)), v: out.multiplyScalar(s * 1.2).addScaledVector(at.normalize(), s * 0.8).add(jitter(s * 0.5)),
+    age: 0, life: 0.3 + Math.random() * 0.25, size: [s * 1 * big, s * 1.7 * big], tint: fireTint });
 }
 // a fire particle burnt out: now and then a puff of smoke where it was, rising
 function smokeFrom(q) {
@@ -518,8 +509,8 @@ function smokeFrom(q) {
 }
 // a blast's emitter: each line's points (its bomb, its cells, half a cell past the last), how far its fire has run
 const emitters = new Map();
-function emit(b, dt) {
-  const { lines, reach } = emitters.get(b), age = FLAME - b.t, front = age / FRONT;
+function emit({ lines, reach }, age, dt) {   // (age: since the blast began)
+  const front = age / FRONT;
   if (age < dt * 1.5) for (let k = 0; k < 14; k++) spark(lines[0], Math.random() * 0.3, 1.3);   // (the bomb's own burst)
   lines.forEach((pts, i) => {
     const end = Math.min(front, pts.length - 1), lit = reach[i];
@@ -581,9 +572,11 @@ function boom(b) {
   // a bomb it reached, a pipe; a line stopped at once by a pillar: half a cell toward it)
   const lines = b.lines.map((line, k) => {
     const pts = [b.cell, ...line].map((id) => cells[id].center), end = line.at(-1);
-    if (line.length && (wall[end] || cells[end].pent || all.some((x) => x.cell === end))) return pts;
-    const last = pts[pts.length - 1], before = line.length ? pts[pts.length - 2] : cells[c.nb[k]].center.clone().lerp(c.center, 2);
-    return [...pts, last.clone().lerp(before, -0.45).normalize()];
+    if (!line.length || !(wall[end] || cells[end].pent || all.some((x) => x.cell === end))) {
+      const last = pts[pts.length - 1], before = line.length ? pts[pts.length - 2] : cells[c.nb[k]].center.clone().lerp(c.center, 2);
+      pts.push(last.clone().lerp(before, -0.45).normalize());
+    }
+    return pts.map((v) => v.clone().multiplyScalar(R + s * 0.35));   // (its fire a little over the ground)
   });
   emitters.set(b, { lines, reach: lines.map(() => 0) });
   scorch(b);
@@ -685,7 +678,7 @@ function column(c, ground, pillars, caps) {
 // the planet blowing off, its fuse burnt out (game.js's doom): the board drawn again cell by cell, each column with what
 // stands on it (a crate, an item, a pipe), and at its doom shot out into space, faster and faster, tumbling; the
 // planet's fuse gone, its spark now the planet's heart, seen as it opens: a bomb's spark, big, at its middle, with its
-// light, sputtering, growing as it goes (half its size, then once and a half), a jet of fire from it to each cell blown
+// light, sputtering, growing as it goes (half its size, then once and a half), shooting blasts (shoot)
 function blow(dt) {
   if (game.time < ROUND) return;
   if (!columns) {
@@ -709,17 +702,29 @@ function blow(dt) {
   columns.forEach((g, c) => {
     const u = game.time - game.doom[c];
     if (u <= 0) return;
-    if (u < JET) jet(c, u / JET);   // (its jet, from the heart, as it goes)
     g.position.copy(game.cells[c].center).multiplyScalar(R + flight(c));
     g.rotateOnAxis(g.userData.axis, dt * 3);
   });
   sputter(heart, heart.userData.rays, 0.5 + Math.min(1, (game.time - ROUND) / WAVE));
+  shoot(dt);
   for (const [b, m] of bombs) m.visible = !gone(b.cell);   // (its cell gone: blown with it)
   for (const [c, m] of items) if (m.parent === world) m.visible = !gone(c);   // (one shown since: the same)
   for (const m of marks) if (m.userData.cells.some(gone)) mark(m, m.userData.cells, ...m.userData.band);   // (a mark: off the cells gone)
 }
-// a jet's seconds from the planet's heart to its cell
-const JET = 0.3;
+// the planet's heart's blasts, SHOTS a second: each a bomb's line of fire, from its middle to a cell left, drawn at
+// random; the line cut in 9, its front there in 9 of a blast's front's steps, as it is long
+const SHOTS = 6, shots = [];
+function shoot(dt) {
+  const left = game.cells.filter((c) => !gone(c.id));
+  if (left.length && Math.random() < dt * SHOTS) {
+    const to = left[Math.floor(Math.random() * left.length)].center;
+    shots.push({ age: 0, lines: [Array.from({ length: 10 }, (_, k) => to.clone().multiplyScalar(((R + s * 0.35) * k) / 9))], reach: [0] });
+  }
+  for (const b of [...shots]) {
+    if ((b.age += dt) < FLAME) emit(b, b.age, dt);
+    else shots.splice(shots.indexOf(b), 1);
+  }
+}
 // a cell blown off (past its doom): gone for everything drawn on it, the mouse, the marks, the scorches, the bombs, the items
 const gone = (c) => game.time >= game.doom[c];
 // how far a cell is shot out at the time, past its doom (s: 0, then on and on faster)
@@ -752,7 +757,7 @@ export function drawBoard() {
     world.add(crates.get(c.id));
   }
   world.add((wick = planetFuse()));
-  items = new Map(); bombs = new Map(); emitters.clear(); chips.length = scorches.length = fire.list.length = smoke.list.length = 0;
+  items = new Map(); bombs = new Map(); emitters.clear(); shots.length = 0; chips.length = scorches.length = fire.list.length = smoke.list.length = 0;
   buddies = [];
   game.players.forEach(addBuddy);
   // the camera's forward, a tangent at your place: along one of your cell's lines, to a free cell
@@ -1155,7 +1160,7 @@ function frame() {
     for (const mat of m.userData.solid) mat.opacity = under ? 0.4 : 1;
   }
   // the blasts: their fire runs out along their lines, burns, smokes
-  for (const b of game.blasts) { if (!emitters.has(b)) boom(b); emit(b, dt); }
+  for (const b of game.blasts) { if (!emitters.has(b)) boom(b); emit(emitters.get(b), FLAME - b.t, dt); }
   for (const b of emitters.keys()) if (!game.blasts.includes(b)) emitters.delete(b);
   fire.update(dt, smokeFrom);
   smoke.update(dt);
