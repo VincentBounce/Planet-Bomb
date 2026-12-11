@@ -6,7 +6,7 @@ import { button, tabs } from './ui.js';
 import { setMusic, sound } from './sound.js';
 import { NICKNAME, ROOM, join, mine, newRoom, order, room, rooms, send, show } from './online.js';
 
-const VERSION = '0.1.254';   // (the only source: set by tools/ship.sh at each commit, never by hand)
+const VERSION = '0.1.255';   // (the only source: set by tools/ship.sh at each commit, never by hand)
 const R = 100;                       // the globe's radius
 export const query = new URLSearchParams(location.search);   // (the link as opened: newGame rewrites it; debug.js reads it)
 let F = 2 * Math.max(2, Math.round((Number(query.get('f')) || 12) / 2));   // the icosahedron's faces cut into F × F (even: the pillars need it)
@@ -250,8 +250,10 @@ function sway(m, t) {
   const gust = ((1 + 0.6 * wave(3) + 0.4 * wave(7.3)) / 2) ** 2;   // (0 to 1: lulls and gusts)
   d.bend = d.bendOf(Math.PI * wave(37) * gust);
   d.fuse.geometry.dispose();
-  d.fuse.geometry = new THREE.TubeGeometry(d.bend, d.bits, s * 0.15, 8);
+  d.fuse.geometry = fuseOf(d.bend, d.bits, s * 0.15);
 }
+// a fuse's rope along its curve, in so many pieces (it burns down by them), its thickness r
+const fuseOf = (bend, bits, r) => new THREE.TubeGeometry(bend, bits, r, 8);
 // a bomb's fuse burnt down to its share left (1 dropped, 0 blowing): its pieces left drawn, the spark gliding down it
 // (just at that share, over the last piece's end), sputtering, its rays shot out anew each frame
 function burn(m, left) {
@@ -314,7 +316,7 @@ const TOKEN = {
     const g = new THREE.Group(), dark = mat(0x262338, { roughness: 0.25, metalness: 0.2 }), collar = new THREE.Mesh(new THREE.CylinderGeometry(s * 0.055, s * 0.055, s * 0.05, 16), dark);
     collar.position.y = s * 0.16;
     const bend = new THREE.QuadraticBezierCurve3(...[[0, 0.18, 0], [0, 0.27, 0], [-0.09, 0.28, 0]].map(([x, y, z]) => new THREE.Vector3(x, y, z).multiplyScalar(s)));
-    const fuse = new THREE.Mesh(new THREE.TubeGeometry(bend, FUSE_BITS, s * 0.018, 8), mat(0xb08a5a));
+    const fuse = new THREE.Mesh(fuseOf(bend, FUSE_BITS, s * 0.018), mat(0xb08a5a));
     g.add(ball(s * 0.15, dark), collar, fuse);
     g.userData = { bend, fuse };
     return g;
