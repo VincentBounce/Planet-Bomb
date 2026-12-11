@@ -6,7 +6,7 @@ import { button, tabs } from './ui.js';
 import { setMusic, sound } from './sound.js';
 import { NICKNAME, ROOM, join, mine, newRoom, order, room, rooms, send, show } from './online.js';
 
-const VERSION = '0.1.198';   // (the only source: set by tools/ship.sh at each commit, never by hand)
+const VERSION = '0.1.199';   // (the only source: set by tools/ship.sh at each commit, never by hand)
 const R = 100;                       // the globe's radius
 export const query = new URLSearchParams(location.search);   // (the link as opened: newGame rewrites it; debug.js reads it)
 let F = 2 * Math.max(2, Math.round((Number(query.get('f')) || 12) / 2));   // the icosahedron's faces cut into F × F (even: the pillars need it)
@@ -63,9 +63,10 @@ function band(out, cell, r, from, to, color) {
 // a wall's or a crate's top marked round its edges: a dark line at the rim, a lighter frame inside it
 // (laid on the top itself, drawn over it by CAP's depth offset; the dark line folded down the sides by drop, over the
 // sides' texture's last rows, which showed as a light line at the edge)
+const BELT = 0.8;   // a top's belt's inner edge, from its middle to its corners (the marks' rims, a bomb's reach inside it)
 function rimmed(out, cell, r, drop, line, inside) {
   band(out, cell, r, 1, 0.94, line);
-  band(out, cell, r, 0.94, 0.8, inside);
+  band(out, cell, r, 0.94, BELT, inside);
   const c = new THREE.Color(line), put = (v, h) => { out.pos.push(...v.clone().multiplyScalar(h).toArray()); out.col.push(c.r, c.g, c.b); out.uv.push(0, 0); };
   cell.corners.forEach((v, i) => {
     const w = cell.corners[(i + 1) % cell.corners.length];
@@ -688,7 +689,7 @@ function mark(mesh, c) {
   const { cells, wall } = game;
   if (cells[c].pent) return lipOf(c).lerp(mesh.material.color, mesh.material.opacity);
   const top = wall[c] === 'pillar' ? WALL : wall[c] === 'crate' ? LID : 0, out = bag();
-  band(out, cells[c], R + s * top, 1, 0.8, 0xffffff);
+  band(out, cells[c], R + s * top, 1, BELT, 0xffffff);
   mesh.geometry.dispose();
   mesh.geometry = meshOf(out, mesh.material).geometry;
   mesh.visible = true;
@@ -973,7 +974,7 @@ function frame() {
     if (m.userData.reach !== key) {
       m.userData.reach = key;
       const out = bag();
-      for (const c of reach) band(out, cells[c], R + height(c) + s * 0.01, 0.75, 0, 0xffffff);
+      for (const c of reach) band(out, cells[c], R + height(c) + s * 0.01, BELT, 0, 0xffffff);
       m.userData.danger ??= world.add(new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial({ color: 0xff2a2a, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }))).children.at(-1);
       m.userData.danger.geometry.dispose();
       m.userData.danger.geometry = meshOf(out, m.userData.danger.material).geometry;
