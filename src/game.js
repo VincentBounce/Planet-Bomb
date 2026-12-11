@@ -1,4 +1,4 @@
-// The rules: a hex sphere's cells, their walls (pillars that stand, crates that burn), the bombs and their blasts along
+// The rules: a hex sphere's cells, their walls (pillars that stand, crates that burn, a lake), the bombs and their blasts along
 // the grid's straight lines, the players and the bots. Nothing drawn here: main.js draws what this keeps.
 import * as THREE from 'three';
 import { hexSphere } from './hexsphere.js';
@@ -53,6 +53,10 @@ export function makeGame(f, seed, people) {
   // cell in four; two lines in three through a free cell run on, the third meets pillars. The 12 pentagons (all even
   // too) are pipes instead: a walker stepping in comes out of the opposite one, on the planet's far side
   const wall = cells.map((c) => (!c.pent && c.weights.every(([, w]) => w % 2 === 0) ? 'pillar' : null));
+  // a small lake on the equator, a quarter turn east of ZERO: the cell there and the six round it, walked round, never
+  // into (a wall, its own: a blast stops on its shore)
+  const lake = cells.reduce((a, b) => (b.center.dot(EAST) > a.center.dot(EAST) ? b : a));
+  for (const c of [lake.id, ...lake.nb]) if (!cells[c].pent) wall[c] = 'lake';
   const pipes = cells.filter((c) => c.pent), twin = new Map(pipes.map((a) => [a.id, pipes.find((b) => b.center.dot(a.center) < -0.99).id]));
   const item = new Array(N).fill(null), hidden = new Array(N).fill(null);   // an item on a cell, under a crate
   const bombs = [], flames = new Map();   // flames: cell → seconds left
