@@ -6,7 +6,7 @@ import { button, tabs } from './ui.js';
 import { setMusic, sound } from './sound.js';
 import { NICKNAME, ROOM, join, mine, newRoom, order, room, rooms, send, show } from './online.js';
 
-const VERSION = '0.1.306';   // (the only source: set by tools/ship.sh at each commit, never by hand)
+const VERSION = '0.1.307';   // (the only source: set by tools/ship.sh at each commit, never by hand)
 const R = 100;                       // the globe's radius
 export const query = new URLSearchParams(location.search);   // (the link as opened: newGame rewrites it; debug.js reads it)
 let F = 2 * Math.max(2, Math.round((Number(query.get('f')) || 12) / 2));   // the icosahedron's faces cut into F × F (even: the pillars need it)
@@ -38,6 +38,7 @@ camera.add(sun);
 // its texture's coordinates: each side's from its edge (u) and its height (v); the top's at the sides' scale (an edge
 // across, the height up), laid along one of its edges drawn by its id (walls and crates not all turned alike)
 const bag = () => ({ pos: [], col: [], uv: [] });
+const HOT = new THREE.Color(0xffd02a);   // (the planet's inside, its cells' bottoms)
 function prism(out, cell, r0, r1, color, shrink = 1) {
   const k = cell.center, rim = cell.corners.map((v) => k.clone().lerp(v, shrink).normalize());
   const top = new THREE.Color(color), side = top.clone().multiplyScalar(0.72);
@@ -51,7 +52,7 @@ function prism(out, cell, r0, r1, color, shrink = 1) {
     put(k, r1, top, [0, 0]); put(v, r1, top, flat(v)); put(w, r1, top, flat(w));
     put(v, r1, side, [0, 1]); put(v, r0, side, [0, 0]); put(w, r1, side, [1, 1]);
     put(w, r1, side, [1, 1]); put(v, r0, side, [0, 0]); put(w, r0, side, [1, 0]);
-    put(k, r0, top, [0, 0]); put(w, r0, top, flat(w)); put(v, r0, top, flat(v));   // (its bottom, as its top: seen as the planet blows off)
+    put(k, r0, HOT, [0, 0]); put(w, r0, HOT, flat(w)); put(v, r0, HOT, flat(v));   // (its bottom, hot: seen as the planet blows off, inside it)
   });
 }
 // a band on a cell's top at radius r, following its edges: from `from` to `to` of the way out from its center (1: its
@@ -684,14 +685,17 @@ function column(c, ground, pillars, caps) {
 // light, sputtering, growing as it goes (half its size, then once and a half), shooting blasts (shoot)
 function blow(dt) {
   if (game.time < ROUND) return;
+  const k = Math.min(1, (game.time - ROUND) / WAVE);
   if (!heart) {
     world.remove(...blocks, wick);
-    const { spark, rays } = sparkOf(R * 0.6);
+    // (the magma end's: a ball of magma, beating faster and faster; else a bomb's spark, big)
+    const { spark, rays } = game.end === 'magma' ? { spark: new THREE.Mesh(new THREE.SphereGeometry(R * 0.4, 48, 24), new THREE.MeshBasicMaterial({ color: 0xff8a1c })) } : sparkOf(R * 0.6);
     spark.add(new THREE.PointLight(0xffa040, 8, R * 3, 0));
     world.add((heart = spark));
-    heart.userData.rays = rays;
+    Object.assign(heart.userData, { rays, beat: 0 });
   }
-  sputter(heart, heart.userData.rays, 0.5 + Math.min(1, (game.time - ROUND) / WAVE));
+  if (game.end === 'magma') heart.scale.setScalar(1 + 0.06 * Math.sin((heart.userData.beat += dt * (4 + 12 * k))));
+  else sputter(heart, heart.userData.rays, 0.5 + k);
   shoot(dt);
   if (game.end === 'magma') return cork();
   if (!columns) {
