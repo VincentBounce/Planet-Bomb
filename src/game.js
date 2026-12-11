@@ -257,6 +257,7 @@ export function makeGame(f, seed, people) {
       }
       if (b.warp && (b.warp.t += dt) >= SINK + TRAVEL + RISE) b.warp = null;
     }
+    for (const b of [...bombs]) if (g.time >= doom[b.cell]) bombs.splice(bombs.indexOf(b), 1);   // (its cell blown off: gone with it, never blowing)
     for (let b; (b = bombs.find((x) => x.t <= 0)); ) explode(b);
     for (const [c, t] of flames) {
       if (t > dt) { flames.set(c, t - dt); continue; }
