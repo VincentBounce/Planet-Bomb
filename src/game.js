@@ -77,7 +77,7 @@ export function makeGame(f, seed, people) {
   }
 
   // (a person may start with more: { bombs: 2 })
-  const players = people.map((p, id) => ({ bombs: 1, fire: 2, speed: 1, ...p, id, cell: spawns[id], to: -1, t: 0, alive: true, wait: 0 }));
+  const players = people.map((p, id) => ({ bombs: 1, fire: 1, speed: 1, ...p, id, cell: spawns[id], to: -1, t: 0, alive: true, wait: 0 }));
   // the cell a player stands on: the one it leaves, past the step's middle the one it enters
   const at = (p) => (p.to >= 0 && p.t >= 0.5 ? p.to : p.cell);
   const bombAt = (c) => bombs.find((b) => b.cell === c);
@@ -276,7 +276,7 @@ export function makeGame(f, seed, people) {
 
   // a walker added on the cell c, after the game's start (debug.js's dummy)
   function addPlayer(p, c) {
-    players.push({ bombs: 1, fire: 2, speed: 1, ...p, id: players.length, cell: c, to: -1, t: 0, alive: true, wait: 0 });
+    players.push({ bombs: 1, fire: 1, speed: 1, ...p, id: players.length, cell: c, to: -1, t: 0, alive: true, wait: 0 });
     return players.at(-1);
   }
 
