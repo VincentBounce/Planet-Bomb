@@ -1,12 +1,12 @@
 // Planet Bomb: a bomb game on a hex sphere. The camera follows you from behind and above; the arrows walk along the
 // grid's lines, Space drops a bomb. The rules in game.js; here the drawing, the camera and the keys.
 import * as THREE from 'three';
-import { CURSES, FLAME, FUSE, ITEMS, LASTS, NORTH, RISE, ROUND, SEATS, SINK, TRAVEL, ZERO, makeGame, seatsOf } from './game.js';
+import { CURSES, FLAME, FUSE, ITEMS, POWER_SECONDS, NORTH, RISE, ROUND, SEATS, SINK, TRAVEL, ZERO, makeGame, seatsOf } from './game.js';
 import { button, tabs } from './ui.js';
 import { setMusic, sound } from './sound.js';
 import { NICKNAME, ROOM, join, mine, newRoom, order, room, rooms, send, show } from './online.js';
 
-const VERSION = '0.1.343';   // (the only source: set by tools/ship.sh at each commit, never by hand)
+const VERSION = '0.1.344';   // (the only source: set by tools/ship.sh at each commit, never by hand)
 const R = 100;                       // the globe's radius
 export const query = new URLSearchParams(location.search);   // (the link as opened: newGame rewrites it; debug.js reads it)
 let F = 2 * Math.max(2, Math.round((Number(query.get('f')) || 12) / 2));   // the icosahedron's faces cut into F × F (even: the pillars need it)
@@ -174,24 +174,24 @@ function buddy(color, s) {
 
   return g;
 }
-// a pipe, on a pentagon: a green tube, its wider rim, its dark mouth at PIPE steps high (a buddy stands on it)
+// a pipe, on a pentagon: a green tube, its wider rim, its dark mouth at PIPE_TOP steps high (a buddy stands on it)
 const MOUTH = 0.37;   // a pipe's inside's radius, in steps
 const SLIM = (2 * MOUTH) / (0.85 * BUDDY);   // (a buddy squeezed through it: as wide as its inside)
 const SLIM_BOMB = MOUTH / 0.6;   // (a bomb's: its radius BALL, below)
-// (WALL: a pillar's top, in steps, 4 rows of bricks; LID: a crate's, 3 of them: no sliver of a row above it; EDGE: a
-// step up or down, from −EDGE to EDGE of a step's way, −1 its cell's middle, 1 the next's: EDGE steps long)
-const PIPE = 0.65, WALL = 0.85, LID = WALL * 0.75, EDGE = 0.2;
-const LIP = 0x4ccf62;   // (a pipe's rim's green)
+// (PILLAR_TOP: a pillar's top, in steps, 4 rows of bricks; CRATE_TOP: a crate's, 3 of them: no sliver of a row above it; STEP_UP_SPAN: a
+// step up or down, from −STEP_UP_SPAN to STEP_UP_SPAN of a step's way, −1 its cell's middle, 1 the next's: STEP_UP_SPAN steps long)
+const PIPE_TOP = 0.65, PILLAR_TOP = 0.85, CRATE_TOP = PILLAR_TOP * 0.75, STEP_UP_SPAN = 0.2;
+const PIPE_LIP_GREEN = 0x4ccf62;   // (a pipe's rim's green)
 function pipeMesh(s) {
   const g = new THREE.Group(), green = mat(0x34b04a, { roughness: 0.35 }), tube = (r, h, y, m) => {
     const t = new THREE.Mesh(new THREE.CylinderGeometry(r, r, h, 28), m);
     t.position.y = y;
     return t;
   };
-  const lip = tube(s * 0.47, s * 0.18, s * 0.56, mat(LIP, { roughness: 0.35 }));
+  const lip = tube(s * 0.47, s * 0.18, s * 0.56, mat(PIPE_LIP_GREEN, { roughness: 0.35 }));
   g.add(tube(s * 0.38, s * 0.5, s * 0.25, green), lip);
   g.userData.lip = lip;   // (its rim: white or red when hovered)
-  g.add(tube(s * MOUTH, s * 0.02, s * PIPE, new THREE.MeshBasicMaterial({ color: 0x0d2a12 })), shadow(s * 0.5));
+  g.add(tube(s * MOUTH, s * 0.02, s * PIPE_TOP, new THREE.MeshBasicMaterial({ color: 0x0d2a12 })), shadow(s * 0.5));
   return g;
 }
 const BALL = 0.6;   // a bomb's radius, in steps (an item's bubble as big)
@@ -231,8 +231,8 @@ function planetFuse() {
   const root = game.cells[game.root].center;
   const side = NORTH.clone().addScaledVector(root, -NORTH.dot(root)).normalize(), at = (h, k) => root.clone().multiplyScalar(R + s * h).addScaledVector(side, s * k);
   const bendOf = (lean) => {   // (up 5 steps, then 3 more turned half its lean, then 3 turned all of it: in steps)
-    const [h, k] = [WALL + 5 + 3 * Math.cos(lean / 2), 3 * Math.sin(lean / 2)];
-    return new THREE.CubicBezierCurve3(at(WALL, 0), at(WALL + 5, 0), at(h, k), at(h + 3 * Math.cos(lean), k + 3 * Math.sin(lean)));
+    const [h, k] = [PILLAR_TOP + 5 + 3 * Math.cos(lean / 2), 3 * Math.sin(lean / 2)];
+    return new THREE.CubicBezierCurve3(at(PILLAR_TOP, 0), at(PILLAR_TOP + 5, 0), at(h, k), at(h + 3 * Math.cos(lean), k + 3 * Math.sin(lean)));
   };
   const fuse = new THREE.Mesh(undefined, ROPE), { spark, rays } = sparkOf(s * 3);
   const light = new THREE.PointLight(0xffa040, 6, s * 16, 0);   // (its glow on the ground under it, from up to 8 steps above it)
@@ -419,14 +419,14 @@ function piped(warp, cell, slim) {
   const w = warp.t, { cells } = game;
   if (w < SINK) {
     const k = w / SINK;
-    return { at: cells[warp.from].center, lift: s * PIPE - k * k * s * 1.4, tall: 1, wide: 1 + (slim - 1) * THREE.MathUtils.smoothstep(k, 0, 0.4), seen: true };
+    return { at: cells[warp.from].center, lift: s * PIPE_TOP - k * k * s * 1.4, tall: 1, wide: 1 + (slim - 1) * THREE.MathUtils.smoothstep(k, 0, 0.4), seen: true };
   }
   const k = Math.max(0, (w - SINK - TRAVEL) / RISE), back = 1 + 2.7 * (k - 1) ** 3 + 1.7 * (k - 1) ** 2;   // (an ease out, past its end and back)
-  return { at: cells[cell].center, lift: -s * 0.8 + (s * PIPE + s * 0.8) * back, tall: 1 + 0.3 * Math.sin(k * Math.PI), wide: slim + (1 - slim) * THREE.MathUtils.smoothstep(k, 0.5, 1), seen: w > SINK + TRAVEL };
+  return { at: cells[cell].center, lift: -s * 0.8 + (s * PIPE_TOP + s * 0.8) * back, tall: 1 + 0.3 * Math.sin(k * Math.PI), wide: slim + (1 - slim) * THREE.MathUtils.smoothstep(k, 0.5, 1), seen: w > SINK + TRAVEL };
 }
 
 // ── blasts: fire and smoke particles running along the lines, wood chips, a flash, a shake ──
-const FRONT = 0.035;   // a blast's front: seconds per cell, from the bomb out
+const BLAST_FRONT = 0.035;   // a blast's front: seconds per cell, from the bomb out
 // a soft blob, white at its middle, clear at its edge: each particle's picture, tinted
 const BLOB = (() => {
   const c = document.createElement('canvas'), g = c.getContext('2d');
@@ -495,7 +495,7 @@ function spark(pts, u, big = 1) {
   smoke.add(end, end.clone().normalize().multiplyScalar(s * 1.4).add(jitter(s * 0.3)), 0.8 + Math.random() * 0.6, [s * 0.8, s * 1.9], life);
 }
 // a walker gone at q: a puff of dark smoke swelling out of it, a few sparks up
-const CHAR = new THREE.Color(0x1d1714);
+const CHARRED = new THREE.Color(0x1d1714);
 function puff(q) {
   for (let k = 0; k < 24; k++) ash.add(q.clone().add(jitter(s * 0.25)), q.clone().normalize().multiplyScalar(s * 0.8).add(jitter(s * 1.6)), 0.7 + Math.random() * 0.6, [s * 0.7, s * 2]);
   for (let k = 0; k < 10; k++) spark([q, q.clone().multiplyScalar(1.1)], Math.random(), 0.6);
@@ -503,7 +503,7 @@ function puff(q) {
 // a blast's emitter: each line's points (its bomb, its cells, half a cell past the last), how far its fire has run
 const emitters = new Map();
 function emit({ lines, reach }, age, dt) {   // (age: since the blast began)
-  const front = age / FRONT;
+  const front = age / BLAST_FRONT;
   if (age < dt * 1.5) for (let k = 0; k < 14; k++) spark(lines[0], Math.random() * 0.3, 1.3);   // (the bomb's own burst)
   lines.forEach((pts, i) => {
     const end = Math.min(front, pts.length - 1), lit = reach[i];
@@ -606,7 +606,7 @@ function fall(dt) {
 
 // a power wearing off (climb, shield; its seconds left): 1 as it starts, e times more every 4.8 s, e^2.5 as it ends (the
 // shield's sweep and the ladder's blinking that fast)
-const wearing = (left) => Math.exp(2.5 * (1 - (left ?? 0) / LASTS));
+const wearing = (left) => Math.exp(2.5 * (1 - (left ?? 0) / POWER_SECONDS));
 // a player's buddy drawn, facing a neighbour of its cell
 export function addBuddy(p) {
   const { cells } = game, g = buddy(p.color, s * BUDDY), nb = cells[cells[p.cell].nb[0]].center;
@@ -617,11 +617,11 @@ export function addBuddy(p) {
   aura.add(aura.userData.lune);
   world.add(g, aura);   // (beside it, not on it: turned as the camera, its sweep its own as the walker turns)
   // (climbing crates: the ladder's token held before it, as big as in its bubble, its foot on the ground, leaning ahead as
-  // steep as a step up, LID high over EDGE, its rails grazing its body)
+  // steep as a step up, CRATE_TOP high over STEP_UP_SPAN, its rails grazing its body)
   const k = (s * BALL) / 0.3, ladder = new THREE.Group().add(TOKEN.climb(k));
   ladder.children[0].position.y = k * 0.2;   // (its foot on the ground)
   ladder.position.z = s * 0.34;
-  ladder.rotation.x = Math.atan2(EDGE, LID);
+  ladder.rotation.x = Math.atan2(STEP_UP_SPAN, CRATE_TOP);
   ladder.userData.wood = Object.assign(ladder.children[0].children[0].material, { transparent: true });   // (its rails' and rungs' one wood: fading)
   g.add(ladder);
   buddies.push({ g, aura, ladder, face: nb.clone().sub(cells[p.cell].center), gone: 0, stride: 0 });
@@ -656,9 +656,9 @@ const BIOMES = {
   grass: { ground: 0x8fd16a, shade: 1, wall: 0xffffff, rim: 0x4b505e, frame: 0xc9d0de, crate: 0xffffff },
   snow: { ground: 0xeef4ff, shade: -1 / 3, wall: 0xb4ccff, rim: 0x4b505e, frame: 0xc9d0de, crate: 0xb4ccff, top: 0xeef4ff },   // (frosted sides)
   sand: { ground: 0xe8c98a, shade: 1 / 2, wall: 0xf2d39a, rim: 0x6b5532, frame: 0xe2cc98, crate: 0xffffff },   // (sandstone)
-  lake: { ground: 0x3f9fe0, shade: 1 / 2 },   // (game.js's lake: its water DIP under the ground)
+  lake: { ground: 0x3f9fe0, shade: 1 / 2 },   // (game.js's lake: its water LAKE_DIP under the ground)
 };
-const DIP = 0.2;   // the lake's water under the ground, in steps
+const LAKE_DIP = 0.2;   // the lake's water under the ground, in steps
 // a cell's land: game.js's lake, else by its latitude from NORTH (square to ZERO: each pole half in the day, half in
 // the night): snow round the poles, sand round the equator, grass between; each edge put off a little cell by cell,
 // not a circle
@@ -669,11 +669,11 @@ function biome(c) {
 // a cell's column: its ground (the lake's into water), and its pillar and cap if it has one, laid into the bags given
 function column(c, ground, pillars, caps, water = ground) {
   const land = biome(c);
-  prism(game.wall[c.id] === 'lake' ? water : ground, c, R - s, R - (game.wall[c.id] === 'lake' ? s * DIP : 0), new THREE.Color(land.ground).offsetHSL(0, 0, 0.03 * ((c.id * 7919) % 5) * land.shade));
+  prism(game.wall[c.id] === 'lake' ? water : ground, c, R - s, R - (game.wall[c.id] === 'lake' ? s * LAKE_DIP : 0), new THREE.Color(land.ground).offsetHSL(0, 0, 0.03 * ((c.id * 7919) % 5) * land.shade));
   if (game.wall[c.id] !== 'pillar') return;
-  prism(pillars, c, R, R + s * WALL, land.wall);
-  rimmed(caps, c, R + s * WALL, s * 0.04, land.rim, land.frame);   // (a stone cap)
-  if (land.top) band(caps, c, R + s * WALL, BELT, 0, land.top);
+  prism(pillars, c, R, R + s * PILLAR_TOP, land.wall);
+  rimmed(caps, c, R + s * PILLAR_TOP, s * 0.04, land.rim, land.frame);   // (a stone cap)
+  if (land.top) band(caps, c, R + s * PILLAR_TOP, BELT, 0, land.top);
 }
 // the lake's ripples: each of its triangles lighter or darker as a wave rolls over it along NORTH, its crests two steps
 // apart, one every 2 s (its colours from its own, each frame)
@@ -686,7 +686,7 @@ function ripple(time) {
   }
   col.needsUpdate = true;
 }
-const CORE = R * 0.3, FULL = 1, RIM = 5 / 3;   // the planet's core's radius; its corona full to FULL, fading out to RIM, in core radii
+const CORE_RADIUS = R * 0.3, CORONA_FULL = 1, CORONA_RIM = 5 / 3;   // the planet's core's radius; its corona full to CORONA_FULL, fading out to CORONA_RIM, in core radii
 // the planet blowing off, its fuse burnt out (game.js's doom): the board drawn again cell by cell, each column with what
 // stands on it (a crate, an item, a pipe), and at its doom shot out into space, faster and faster, tumbling; the
 // planet's fuse gone, the planet's heart seen as it opens: an orange core at its middle, an orange corona round it, its
@@ -697,20 +697,20 @@ function blow(dt) {
     world.remove(...blocks, wick);
     world.add(new THREE.PointLight(0xffa040, 8, R * 3, 0));   // (its light on the inside)
     // (its core: an orange ball, unlit, as bright as the hot inside, cell by cell a little lighter or darker as the
-    // ground; its radius CORE)
+    // ground; its radius CORE_RADIUS)
     const core = bag();
-    for (const c of game.cells) prism(core, c, 0, CORE, FLAME_BODY.clone().offsetHSL(0, 0, -0.03 * ((c.id * 7919) % 5)));
+    for (const c of game.cells) prism(core, c, 0, CORE_RADIUS, FLAME_BODY.clone().offsetHSL(0, 0, -0.03 * ((c.id * 7919) % 5)));
     world.add(meshOf(core, new THREE.MeshBasicMaterial({ vertexColors: true })));
-    // (a corona round it, orange over the hot inside, in core radii: full from the core (1) to FULL, then fading out
-    // along an S to its rim, RIM)
+    // (a corona round it, orange over the hot inside, in core radii: full from the core (1) to CORONA_FULL, then fading out
+    // along an S to its rim, CORONA_RIM)
     const corona = drawn((g, n) => {
       const r = g.createRadialGradient(n / 2, n / 2, 0, n / 2, n / 2, n / 2);
-      for (let k = 0; k <= 10; k++) r.addColorStop((FULL + ((RIM - FULL) * k) / 10) / RIM, `rgba(255,255,255,${1 - THREE.MathUtils.smoothstep(k / 10, 0, 1)})`);
+      for (let k = 0; k <= 10; k++) r.addColorStop((CORONA_FULL + ((CORONA_RIM - CORONA_FULL) * k) / 10) / CORONA_RIM, `rgba(255,255,255,${1 - THREE.MathUtils.smoothstep(k / 10, 0, 1)})`);
       g.fillStyle = r; g.fillRect(0, 0, n, n);
     }, 64);
-    const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: corona, color: FLAME_BODY, depthWrite: false }));
-    halo.scale.setScalar(2 * RIM * CORE);
-    world.add(halo);
+    const coronaSprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: corona, color: FLAME_BODY, depthWrite: false }));
+    coronaSprite.scale.setScalar(2 * CORONA_RIM * CORE_RADIUS);
+    world.add(coronaSprite);
     columns = game.cells.map((c) => {
       const ground = bag(), pillars = bag(), caps = bag(), g = new THREE.Group();
       column(c, ground, pillars, caps);
@@ -773,9 +773,9 @@ export function drawBoard() {
     if (wall[c.id] !== 'crate') continue;
     const out = bag(), cap = bag();
     const land = biome(c);
-    prism(out, c, R, R + s * LID, land.crate);
-    rimmed(cap, c, R + s * LID, s * 0.04, 0x5a3a1c, 0x8a5a2b);   // (a crate's darker rim)
-    if (land.top) band(cap, c, R + s * LID, BELT, 0, land.top);
+    prism(out, c, R, R + s * CRATE_TOP, land.crate);
+    rimmed(cap, c, R + s * CRATE_TOP, s * 0.04, 0x5a3a1c, 0x8a5a2b);   // (a crate's darker rim)
+    if (land.top) band(cap, c, R + s * CRATE_TOP, BELT, 0, land.top);
     crates.set(c.id, meshOf(out, CRATE).add(meshOf(cap, CAP)));
     world.add(crates.get(c.id));
   }
@@ -848,7 +848,7 @@ function mark(mesh, list, from = 1, to = BELT) {
   marks.add(mesh);
   mesh.userData.cells = list = list.filter((c) => !gone(c));
   mesh.userData.band = [from, to];
-  for (const c of list) if (!cells[c].pent) band(out, cells[c], R + s * (wall[c] === 'pillar' ? WALL : wall[c] === 'crate' ? LID : wall[c] === 'lake' ? -DIP : 0), from, to, 0xffffff);
+  for (const c of list) if (!cells[c].pent) band(out, cells[c], R + s * (wall[c] === 'pillar' ? PILLAR_TOP : wall[c] === 'crate' ? CRATE_TOP : wall[c] === 'lake' ? -LAKE_DIP : 0), from, to, 0xffffff);
   mesh.geometry.dispose();
   mesh.geometry = meshOf(out, mesh.material).geometry;
   mesh.visible = out.pos.length > 0;
@@ -856,7 +856,7 @@ function mark(mesh, list, from = 1, to = BELT) {
 // the pipes' lips as the marks have them: green, mixed into the colour of each mark on it as it is seen through (its
 // opacity now: a bomb's reach beating), the latest over the others
 function lips() {
-  for (const c of pipes.keys()) lipOf(c).set(LIP);
+  for (const c of pipes.keys()) lipOf(c).set(PIPE_LIP_GREEN);
   for (const m of marks) for (const c of m.userData.cells) if (pipes.has(c)) lipOf(c).lerp(m.material.color, m.material.opacity);
 }
 renderer.domElement.addEventListener('pointermove', (e) => {
@@ -1131,7 +1131,7 @@ function night(over) {
 // that ray down to it
 function edge(cam, fwd, look) {
   const toward = cam.clone().negate().normalize(), side = fwd.clone().addScaledVector(toward, -fwd.dot(toward)).normalize();
-  const grazing = Math.asin(Math.min(1, (R + s * WALL) / cam.length()));
+  const grazing = Math.asin(Math.min(1, (R + s * PILLAR_TOP) / cam.length()));
   return look ? grazing - Math.atan2(look.dot(side), look.dot(toward)) : { toward, side, grazing };
 }
 
@@ -1165,7 +1165,7 @@ function frame() {
     bombs.set(b, bombMesh(s)); world.add(bombs.get(b)); stand(bombs.get(b), cells[b.cell].center, cells[cells[b.cell].nb[0]].center);
     sound.drop(nearness(cells[b.cell], 14));
   }
-  const height = (c) => (cells[c].pent ? s * PIPE : wall[c] === 'crate' ? s * LID : 0);   // (a pipe's mouth, a crate's top: stood on)
+  const height = (c) => (cells[c].pent ? s * PIPE_TOP : wall[c] === 'crate' ? s * CRATE_TOP : 0);   // (a pipe's mouth, a crate's top: stood on)
   for (const [b, m] of bombs) {
     if (!game.bombs.includes(b)) { world.remove(m, m.userData.danger); marks.delete(m.userData.danger); bombs.delete(b); continue; }
     // (pushed: sliding; through a pipe: as a walker; else on its cell, up on a pipe's mouth)
@@ -1225,7 +1225,7 @@ function frame() {
       if (p.to >= 0) {
         const from = cells[p.cell].center, to = cells[p.to].center, s = (pos.dot(to) - pos.dot(from)) / (1 - from.dot(to));
         b.face.copy(to).sub(game.startOf(p));
-        lift += (height(p.to) - lift) * THREE.MathUtils.smoothstep(s, -EDGE, EDGE);
+        lift += (height(p.to) - lift) * THREE.MathUtils.smoothstep(s, -STEP_UP_SPAN, STEP_UP_SPAN);
       }
     }
     lift += flight(game.at(p));   // (its cell blown off: shot out with it)
@@ -1247,7 +1247,7 @@ function frame() {
       if (!b.gone) sound.die();
       const was = b.gone;
       b.gone = Math.min(1, b.gone + dt * 2.5);
-      for (const m of b.g.userData.solid) m.color.lerp(CHAR, Math.min(1, dt * 12));
+      for (const m of b.g.userData.solid) m.color.lerp(CHARRED, Math.min(1, dt * 12));
       b.g.translateY(s * 0.4 * Math.sin(Math.PI * b.gone));
       if (was < 1 && b.gone === 1) puff(b.g.position.clone().addScaledVector(b.g.position.clone().normalize(), s * BUDDY * 0.6));
       b.g.visible &&= b.gone < 1;

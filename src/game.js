@@ -20,8 +20,8 @@ export const ITEMS = ['bomb', 'fire', 'speed', 'climb', 'punch', 'shield', ...CU
 // the odds of a crate's item, out of 13: one more bomb and a longer blast 8 in 13 between them, faster, bombs pushed,
 // crates climbed, blasts harmless and slower 1 in 13 each
 const ODDS = { bomb: 4, fire: 4, speed: 1, punch: 1, climb: 1, shield: 1, slow: 1 };
-export const ROUND = 180, BLOW = 0.1;   // the planet's fuse's seconds, then its cells' blown off, one after another: BLOW s a cell
-export const LASTS = 12;             // a power's seconds (climb, shield)
+export const ROUND = 180, BLOW_PER_CELL = 0.1;   // the planet's fuse's seconds, then its cells' blown off, one after another: BLOW_PER_CELL s a cell
+export const POWER_SECONDS = 12;             // a power's seconds (climb, shield)
 const SLIDE = 0.08;           // a pushed bomb's seconds a cell
 const CHAIN = 0.1;            // a bomb's seconds once a blast reaches it
 // the seats: their colours, a bot's name from its colour (main.js's people and the server's, both from here)
@@ -89,16 +89,16 @@ export function makeGame(f, seed, people) {
   }
 
   // the planet's end: its fuse (main.js draws it) rooted on the pillar at midnight (the one nearest −ZERO), burnt out at ROUND; then each cell blown off into space at its doom, one after another from that pillar out to the
-  // far side, BLOW s a cell on the whole: a walker on a cell blown, gone (the last one gone wins)
+  // far side, BLOW_PER_CELL s a cell on the whole: a walker on a cell blown, gone (the last one gone wins)
   const root = cells.filter((c) => wall[c.id] === 'pillar').reduce((a, b) => (b.center.dot(ZERO) < a.center.dot(ZERO) ? b : a));
   // (one after another at random from that pillar's rings out (ring: steps from it): of the cells left, the first ring's
   // most likely, the second's less, the third's seldom (6, 3, 1), the rings sliding out as the first one empties)
   const ring = Array(N).fill(-1), left = [root.id], doom = [];
   ring[root.id] = 0;
   for (const c of left) for (const n of cells[c].nb) if (ring[n] < 0) { ring[n] = ring[c] + 1; left.push(n); }
-  // (the fuse's own cell first, as the fuse burns out; then the others, each at a time drawn at random over BLOW s a cell)
+  // (the fuse's own cell first, as the fuse burns out; then the others, each at a time drawn at random over BLOW_PER_CELL s a cell)
   doom[left.shift()] = ROUND;
-  for (const when of left.map(() => ROUND + rand() * BLOW * N).sort((a, b) => a - b)) {
+  for (const when of left.map(() => ROUND + rand() * BLOW_PER_CELL * N).sort((a, b) => a - b)) {
     const first = Math.min(...left.map((c) => ring[c])), w = (c) => [6, 3, 1][ring[c] - first] ?? 0;
     let x = rand() * left.reduce((t, c) => t + w(c), 0);
     doom[left.splice(left.findIndex((c) => (x -= w(c)) < 0), 1)[0]] = when;
@@ -205,7 +205,7 @@ export function makeGame(f, seed, people) {
     else if (it === 'speed') p.speed = Math.min(p.speed + 0.25, 2);
     else if (it === 'slow') p.speed = Math.max(p.speed - 0.25, 0.5);   // (a step of speed, both ways: 0.5 to 2)
     else if (it === 'punch') p.punch = true;
-    else if (it === 'climb' || it === 'shield') p[it] = LASTS;   // (its seconds left)
+    else if (it === 'climb' || it === 'shield') p[it] = POWER_SECONDS;   // (its seconds left)
   }
 
   // the bots ──────────────────────────────────────────────────
