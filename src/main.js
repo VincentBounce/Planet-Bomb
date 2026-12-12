@@ -6,7 +6,7 @@ import { button, tabs } from './ui.js';
 import { setMusic, sound } from './sound.js';
 import { NICKNAME, ROOM, join, mine, newRoom, order, room, rooms, send, show } from './online.js';
 
-const VERSION = '0.1.328';   // (the only source: set by tools/ship.sh at each commit, never by hand)
+const VERSION = '0.1.329';   // (the only source: set by tools/ship.sh at each commit, never by hand)
 const R = 100;                       // the globe's radius
 export const query = new URLSearchParams(location.search);   // (the link as opened: newGame rewrites it; debug.js reads it)
 let F = 2 * Math.max(2, Math.round((Number(query.get('f')) || 12) / 2));   // the icosahedron's faces cut into F × F (even: the pillars need it)
@@ -647,7 +647,7 @@ export let seat = 0;   // (yours among the players: online, the room's seat you 
 export let view;      // (the camera's way, the cell clicked: debug.js's autoplay clicks)
 export let s, buddies;   // (a step's length, the walkers drawn: debug.js's marks)
 export let wick;   // (the planet's fuse: debug.js's light switch)
-let world, crates, items, bombs, solids, pipes, blocks, columns, heart;   // (solids: the ground, the walls, the pipes, for the mouse; blocks: the board's
+let world, crates, items, bombs, solids, pipes, blocks, columns, heart, lake;   // (solids: the ground, the walls, the pipes, for the mouse; blocks: the board's
 // ground, walls and caps in one each; columns: the board cell by cell, as it blows off; heart: its corona then)
 // a game from its seed; online, the room's people and its walls and items as they are (a game going on)
 export function newGame(seed, people = peopleOf(F), board) {   // (debug.js: a board bared)
@@ -673,14 +673,25 @@ function biome(c) {
   const lat = Math.abs(c.center.dot(NORTH)), off = 0.04 * ((c.id * 7919) % 5);
   return BIOMES[game.wall[c.id] === 'lake' ? 'lake' : lat > 0.78 + off ? 'snow' : lat < 0.1 + off / 2 ? 'sand' : 'grass'];
 }
-// a cell's column: its ground, and its pillar and cap if it has one, laid into the bags given
-function column(c, ground, pillars, caps) {
+// a cell's column: its ground (the lake's into water), and its pillar and cap if it has one, laid into the bags given
+function column(c, ground, pillars, caps, water = ground) {
   const land = biome(c);
-  prism(ground, c, R - s, R - (game.wall[c.id] === 'lake' ? s * DIP : 0), new THREE.Color(land.ground).offsetHSL(0, 0, 0.03 * ((c.id * 7919) % 5) * land.shade));
+  prism(game.wall[c.id] === 'lake' ? water : ground, c, R - s, R - (game.wall[c.id] === 'lake' ? s * DIP : 0), new THREE.Color(land.ground).offsetHSL(0, 0, 0.03 * ((c.id * 7919) % 5) * land.shade));
   if (game.wall[c.id] !== 'pillar') return;
   prism(pillars, c, R, R + s * WALL, land.wall);
   rimmed(caps, c, R + s * WALL, s * 0.04, land.rim, land.frame);   // (a stone cap)
   if (land.top) band(caps, c, R + s * WALL, BELT, 0, land.top);
+}
+// the lake's ripples: each of its triangles lighter or darker as a wave rolls over it along NORTH, its crests two steps
+// apart, one every 2 s (its colours from its own, each frame)
+function ripple(time) {
+  const col = lake.geometry.attributes.color, p = lake.geometry.attributes.position.array, base = lake.userData.base;
+  for (let i = 0; i < p.length; i += 9) {
+    const along = [0, 1, 2].reduce((t, k) => t + NORTH.x * p[i + k * 3] + NORTH.y * p[i + k * 3 + 1] + NORTH.z * p[i + k * 3 + 2], 0) / 3;
+    const f = 1 + 0.08 * Math.sin((along * Math.PI) / s - time * Math.PI);
+    for (let j = i; j < i + 9; j++) col.array[j] = base[j] * f;
+  }
+  col.needsUpdate = true;
 }
 // the planet blowing off, its fuse burnt out (game.js's doom): the board drawn again cell by cell, each column with what
 // stands on it (a crate, an item, a pipe), and at its doom shot out into space, faster and faster, tumbling; the
@@ -756,9 +767,11 @@ export function drawBoard() {
   s = R * cells[0].center.distanceTo(cells[cells[0].nb[0]].center);   // a step, center to center
   world = new THREE.Group();
   scene.add(world);
-  const ground = bag(), pillars = bag(), caps = bag();
-  for (const c of cells) column(c, ground, pillars, caps);
-  solids = [meshOf(ground, SOLID), meshOf(pillars, BRICK)];
+  const ground = bag(), pillars = bag(), caps = bag(), water = bag();
+  for (const c of cells) column(c, ground, pillars, caps, water);
+  lake = meshOf(water, SOLID);
+  lake.userData.base = Float32Array.from(water.col);   // (its own colours, rippled each frame)
+  solids = [meshOf(ground, SOLID), lake, meshOf(pillars, BRICK)];
   blocks = [...solids, meshOf(caps, CAP)];
   world.add(...blocks);
   columns = null;
@@ -1194,6 +1207,7 @@ function frame() {
   fall(dt);
   fade(dt);
   flash.intensity *= Math.exp(-dt * 7);
+  if (!columns) ripple(game.time);
   // the buddies: between the cells of their step, facing it, up on a pipe's mouth where there is one; through a pipe,
   // squeezed sinking into it, hidden across, stretched springing out of the other; one blown spins and shrinks away
   game.players.forEach((p, i) => {
