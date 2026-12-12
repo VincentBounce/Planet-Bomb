@@ -3,7 +3,7 @@
 // you; Empty, Walls only, Walls + Pipes, a board bared (solo); You or AI, your seat played by you or by this page (a test player); Pad auto | Pad on, the touch pad shown anyway; the frames a second and the hover's ms; online, the way to the room and back, the
 // put backs, Copy.
 import * as THREE from 'three';
-import { addBuddy, aheads, buddies, drawBoard, game, layItems, looked, newGame, query, s, seat, showTouch, view, wick } from './main.js';
+import { addBuddy, aheads, buddies, drawBoard, foot, game, info, layItems, looked, newGame, query, s, seat, showTouch, view, wick } from './main.js';
 import { ROUND } from './game.js';
 import { ROOM, net, send, timing } from './online.js';
 import { button, tabs } from './ui.js';
@@ -15,6 +15,8 @@ document.getElementById('panels').appendChild(frame);
 // (hidden at first, shown and hidden again by G)
 frame.hidden = true;
 addEventListener('keydown', (e) => { if (e.code === 'KeyG') frame.hidden = !frame.hidden; });
+// (in Planet Bomb's info, at its foot's end: the info away, this frame shown; no key needed, on an iPad)
+button(foot, 'Debug', 'The info away, the developer’s frame shown (G)', () => { info.hidden = true; frame.hidden = false; });
 
 button(row, 'Items', 'One of each item round you, and a dummy standing still beside you', () => {
   layItems();

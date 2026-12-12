@@ -6,7 +6,7 @@ import { button, pad, stick, tabs } from './ui.js';
 import { setSounds, sound } from './sound.js';
 import { NICKNAME, ROOM, join, mine, newRoom, order, room, rooms, send, show } from './online.js';
 
-const VERSION = '0.1.367';   // (the only source: set by tools/ship.sh at each commit, never by hand)
+const VERSION = '0.1.368';   // (the only source: set by tools/ship.sh at each commit, never by hand)
 const R = 100;                       // the globe's radius
 export const query = new URLSearchParams(location.search);   // (the link as opened: newGame rewrites it; debug.js reads it)
 let F = 2 * Math.max(2, Math.round((Number(query.get('f')) || 12) / 2));   // the icosahedron's faces cut into F × F (even: the pillars need it)
@@ -1089,7 +1089,7 @@ button(document.getElementById('bar'), 'Rooms', 'The rooms with people in them: 
 setInterval(() => roomList.hidden || listRooms(), 2000);
 // Planet Bomb (its version): how it plays and the credits (index.html's #info), it again or Close: away; beside Close,
 // the sounds: none, the effects, the effects and the music
-const info = document.getElementById('info'), foot = info.appendChild(Object.assign(document.createElement('div'), { style: 'display:flex;gap:8px;margin-top:8px' }));
+export const info = document.getElementById('info'), foot = info.appendChild(Object.assign(document.createElement('div'), { style: 'display:flex;gap:8px;margin-top:8px' }));
 button(foot, 'Close', 'Info away', () => { info.hidden = true; });
 tabs(foot, [{ value: 'none', label: '🔇', title: 'No sound' }, { value: 'effects', label: '💥', title: 'The sound effects' }, { value: 'all', label: '💥🎵', title: 'The sound effects and the music' }], 'effects', setSounds);
 button(document.getElementById('bar'), `Planet Bomb v${VERSION}`, 'How it plays, the credits', () => { info.hidden = !info.hidden; });
