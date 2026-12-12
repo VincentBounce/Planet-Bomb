@@ -6,7 +6,7 @@ import { button, tabs } from './ui.js';
 import { setMusic, sound } from './sound.js';
 import { NICKNAME, ROOM, join, mine, newRoom, order, room, rooms, send, show } from './online.js';
 
-const VERSION = '0.1.357';   // (the only source: set by tools/ship.sh at each commit, never by hand)
+const VERSION = '0.1.358';   // (the only source: set by tools/ship.sh at each commit, never by hand)
 const R = 100;                       // the globe's radius
 export const query = new URLSearchParams(location.search);   // (the link as opened: newGame rewrites it; debug.js reads it)
 let F = 2 * Math.max(2, Math.round((Number(query.get('f')) || 12) / 2));   // the icosahedron's faces cut into F × F (even: the pillars need it)
@@ -688,10 +688,8 @@ function ripple(time) {
   }
   color.needsUpdate = true;
 }
-const CORE_RADIUS = R * 0.3;   // the planet's core's radius
-// its corona's opacity at so many core radii from its middle: full against the core, 80 % at 1.25, clear at its rim
-// (straight between)
-const CORONA = [[1, 1], [1.25, 0.8], [5 / 3, 0]], CORONA_RIM = CORONA.at(-1)[0];
+// the planet's core's radius; its corona's rim, in core radii: full against the core, fading out along an S to its rim
+const CORE_RADIUS = R * 0.3, CORONA_RIM = 5 / 3;
 // the planet blowing off, its fuse burnt out (game.js's doom): the board drawn again cell by cell, each column with what
 // stands on it (a crate, an item, a pipe), and at its doom shot out into space, faster and faster, tumbling; the
 // planet's fuse gone, the planet's heart seen as it opens: an orange core at its middle, an orange corona round it, its
@@ -706,10 +704,10 @@ function blow(dt) {
     const core = bag();
     for (const c of game.cells) prism(core, c, 0, CORE_RADIUS, FLAME_BODY.clone().offsetHSL(0, 0, -0.03 * ((c.id * 7919) % 5)));
     world.add(meshOf(core, new THREE.MeshBasicMaterial({ vertexColors: true })));
-    // (a corona round it, orange over the hot inside, as CORONA has it)
+    // (a corona round it, orange over the hot inside: from the core (1) to its rim, 1 − smoothstep)
     const corona = drawn((g, n) => {
       const r = g.createRadialGradient(n / 2, n / 2, 0, n / 2, n / 2, n / 2);
-      for (const [radius, opacity] of CORONA) r.addColorStop(radius / CORONA_RIM, `rgba(255,255,255,${opacity})`);
+      for (let k = 0; k <= 10; k++) r.addColorStop((1 + ((CORONA_RIM - 1) * k) / 10) / CORONA_RIM, `rgba(255,255,255,${1 - THREE.MathUtils.smoothstep(k / 10, 0, 1)})`);
       g.fillStyle = r; g.fillRect(0, 0, n, n);
     }, 64);
     const coronaSprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: corona, color: FLAME_BODY, depthWrite: false }));
