@@ -1,12 +1,12 @@
 // Planet Bomb: a bomb game on a hex sphere. The camera follows you from behind and above; the arrows walk along the
 // grid's lines, Space drops a bomb. The rules in game.js; here the drawing, the camera and the keys.
 import * as THREE from 'three';
-import { CURSES, FLAME, FUSE, ITEMS, LASTS, NORTH, RISE, ROUND, SEATS, WAVE, SINK, TRAVEL, ZERO, makeGame, seatsOf } from './game.js';
+import { CURSES, FLAME, FUSE, ITEMS, LASTS, NORTH, RISE, ROUND, SEATS, SINK, TRAVEL, ZERO, makeGame, seatsOf } from './game.js';
 import { button, tabs } from './ui.js';
 import { setMusic, sound } from './sound.js';
 import { NICKNAME, ROOM, join, mine, newRoom, order, room, rooms, send, show } from './online.js';
 
-const VERSION = '0.1.321';   // (the only source: set by tools/ship.sh at each commit, never by hand)
+const VERSION = '0.1.322';   // (the only source: set by tools/ship.sh at each commit, never by hand)
 const R = 100;                       // the globe's radius
 export const query = new URLSearchParams(location.search);   // (the link as opened: newGame rewrites it; debug.js reads it)
 let F = 2 * Math.max(2, Math.round((Number(query.get('f')) || 12) / 2));   // the icosahedron's faces cut into F × F (even: the pillars need it)
