@@ -6,7 +6,7 @@ import { button, tabs } from './ui.js';
 import { setMusic, sound } from './sound.js';
 import { NICKNAME, ROOM, join, mine, newRoom, order, room, rooms, send, show } from './online.js';
 
-const VERSION = '0.1.334';   // (the only source: set by tools/ship.sh at each commit, never by hand)
+const VERSION = '0.1.335';   // (the only source: set by tools/ship.sh at each commit, never by hand)
 const R = 100;                       // the globe's radius
 export const query = new URLSearchParams(location.search);   // (the link as opened: newGame rewrites it; debug.js reads it)
 let F = 2 * Math.max(2, Math.round((Number(query.get('f')) || 12) / 2));   // the icosahedron's faces cut into F × F (even: the pillars need it)
@@ -688,8 +688,8 @@ function ripple(time) {
 }
 // the planet blowing off, its fuse burnt out (game.js's doom): the board drawn again cell by cell, each column with what
 // stands on it (a crate, an item, a pipe), and at its doom shot out into space, faster and faster, tumbling; the
-// planet's fuse gone, the planet's heart seen as it opens: an orange core at its middle, with its light, shooting
-// blasts (shoot)
+// planet's fuse gone, the planet's heart seen as it opens: an orange core at its middle, an orange glow round it, its
+// light; a blast under each cell as it goes (shoot)
 function blow(dt) {
   if (game.time < ROUND) return;
   if (!columns) {
@@ -728,15 +728,10 @@ function blow(dt) {
   for (const [c, m] of items) if (m.parent === world) m.visible = !gone(c);   // (one shown since: the same)
   for (const m of marks) if (m.userData.cells.some(gone)) mark(m, m.userData.cells, ...m.userData.band);   // (a mark: off the cells gone)
 }
-// the planet's heart's blasts, SHOTS a second: each a bomb's line of fire, from its middle to a cell left, drawn at
-// random; the line cut in 9, its front there in 9 of a blast's front's steps, as it is long
-const SHOTS = 6, shots = [];
+// the planet's heart's blasts, one under each cell as it goes (blow): each a bomb's line of fire, cut in 9, its front
+// there in 9 of a blast's front's steps, as it is long
+const shots = [];
 function shoot(dt) {
-  const left = game.cells.filter((c) => !gone(c.id));
-  if (left.length && Math.random() < dt * SHOTS) {
-    const to = left[Math.floor(Math.random() * left.length)].center;
-    shots.push({ age: 0, lines: [Array.from({ length: 10 }, (_, k) => to.clone().multiplyScalar(((R + s * 0.35) * k) / 9))], reach: [0] });
-  }
   for (const b of [...shots]) {
     if ((b.age += dt) < FLAME) emit(b, b.age, dt);
     else shots.splice(shots.indexOf(b), 1);
