@@ -6,7 +6,7 @@ import { button, tabs } from './ui.js';
 import { setMusic, sound } from './sound.js';
 import { NICKNAME, ROOM, join, mine, newRoom, order, room, rooms, send, show } from './online.js';
 
-const VERSION = '0.1.332';   // (the only source: set by tools/ship.sh at each commit, never by hand)
+const VERSION = '0.1.333';   // (the only source: set by tools/ship.sh at each commit, never by hand)
 const R = 100;                       // the globe's radius
 export const query = new URLSearchParams(location.search);   // (the link as opened: newGame rewrites it; debug.js reads it)
 let F = 2 * Math.max(2, Math.round((Number(query.get('f')) || 12) / 2));   // the icosahedron's faces cut into F × F (even: the pillars need it)
@@ -640,8 +640,8 @@ export let seat = 0;   // (yours among the players: online, the room's seat you 
 export let view;      // (the camera's way, the cell clicked: debug.js's autoplay clicks)
 export let s, buddies;   // (a step's length, the walkers drawn: debug.js's marks)
 export let wick;   // (the planet's fuse: debug.js's light switch)
-let world, crates, items, bombs, solids, pipes, blocks, columns, heart, lake;   // (solids: the ground, the walls, the pipes, for the mouse; blocks: the board's
-// ground, walls and caps in one each; columns: the board cell by cell, as it blows off; heart: its corona then)
+let world, crates, items, bombs, solids, pipes, blocks, columns, lake;   // (solids: the ground, the walls, the pipes, for the mouse; blocks: the board's
+// ground, walls and caps in one each; columns: the board cell by cell, as it blows off)
 // a game from its seed; online, the room's people and its walls and items as they are (a game going on)
 export function newGame(seed, people = peopleOf(F), board) {   // (debug.js: a board bared)
   history.replaceState(null, '', ROOM ? `?room=${ROOM}&f=${F}${room.watching ? '&watch' : ''}` : `?f=${F}&seed=${seed}${showcase ? '&items' : ''}`);
@@ -688,21 +688,13 @@ function ripple(time) {
 }
 // the planet blowing off, its fuse burnt out (game.js's doom): the board drawn again cell by cell, each column with what
 // stands on it (a crate, an item, a pipe), and at its doom shot out into space, faster and faster, tumbling; the
-// planet's fuse gone, the planet's heart seen as it opens: an orange core at its middle, a corona round it, with its
-// light, shooting blasts (shoot)
+// planet's fuse gone, the planet's heart seen as it opens: an orange core at its middle, with its light, shooting
+// blasts (shoot)
 function blow(dt) {
   if (game.time < ROUND) return;
   if (!columns) {
     world.remove(...blocks, wick);
-    // (a corona round its core, orange on its hot yellow inside: full up to the core's edge, its radius 0.3 R in the halo's
-    // 0.5 R, then fading out)
-    const corona = drawn((g, n) => {
-      const r = g.createRadialGradient(n / 2, n / 2, 0, n / 2, n / 2, n / 2);
-      r.addColorStop(0.6, '#fff'); r.addColorStop(0.8, 'rgba(255,255,255,0.8)'); r.addColorStop(1, 'rgba(255,255,255,0)');
-      g.fillStyle = r; g.fillRect(0, 0, n, n);
-    }, 64);
-    heart = new THREE.Sprite(new THREE.SpriteMaterial({ map: corona, color: FLAME_BODY, depthWrite: false }));
-    world.add(heart.add(new THREE.PointLight(0xffa040, 8, R * 3, 0)));   // (its light on the inside)
+    world.add(new THREE.PointLight(0xffa040, 8, R * 3, 0));   // (its light on the inside)
     // (its core: an orange ball, unlit, as bright as the hot inside, cell by cell a little lighter or darker as the ground)
     const core = bag();
     for (const c of game.cells) prism(core, c, 0, R * 0.3, FLAME_BODY.clone().offsetHSL(0, 0, -0.03 * ((c.id * 7919) % 5)));
@@ -729,7 +721,6 @@ function blow(dt) {
     g.position.copy(game.cells[c].center).multiplyScalar(R + flight(c));
     g.rotateOnAxis(g.userData.axis, dt * 3);
   });
-  heart.scale.setScalar(R * (1 + Math.random() * 0.1));   // (round the core, a little past it, hardly throbbing)
   shoot(dt);
   for (const [c, m] of items) if (m.parent === world) m.visible = !gone(c);   // (one shown since: the same)
   for (const m of marks) if (m.userData.cells.some(gone)) mark(m, m.userData.cells, ...m.userData.band);   // (a mark: off the cells gone)
