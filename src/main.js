@@ -6,7 +6,7 @@ import { button, tabs } from './ui.js';
 import { setMusic, sound } from './sound.js';
 import { NICKNAME, ROOM, join, mine, newRoom, order, room, rooms, send, show } from './online.js';
 
-const VERSION = '0.1.317';   // (the only source: set by tools/ship.sh at each commit, never by hand)
+const VERSION = '0.1.318';   // (the only source: set by tools/ship.sh at each commit, never by hand)
 const R = 100;                       // the globe's radius
 export const query = new URLSearchParams(location.search);   // (the link as opened: newGame rewrites it; debug.js reads it)
 let F = 2 * Math.max(2, Math.round((Number(query.get('f')) || 12) / 2));   // the icosahedron's faces cut into F × F (even: the pillars need it)
@@ -688,7 +688,14 @@ function blow(dt) {
     spark.add(new THREE.PointLight(0xffa040, 8, R * 3, 0));
     world.add((heart = spark));
     heart.userData.rays = rays;
-    const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: BLOB, color: FLAME_BODY, depthWrite: false }));   // (a halo round its core, orange on its hot yellow inside)
+    // (a corona round its core, orange on its hot yellow inside: full up to the core's edge, its radius 0.3 R in the halo's
+    // 0.5 R, then fading out)
+    const corona = drawn((g, n) => {
+      const r = g.createRadialGradient(n / 2, n / 2, 0, n / 2, n / 2, n / 2);
+      r.addColorStop(0.6, '#fff'); r.addColorStop(0.8, 'rgba(255,255,255,0.8)'); r.addColorStop(1, 'rgba(255,255,255,0)');
+      g.fillStyle = r; g.fillRect(0, 0, n, n);
+    }, 64);
+    const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: corona, color: FLAME_BODY, depthWrite: false }));
     world.add((heart.userData.halo = halo));   // (beside the spark, not in it: hardly throbbing, sputter)
     // (its core: an orange ball, unlit, as bright as the hot inside, cell by cell a little lighter or darker as the ground)
     const core = bag();
