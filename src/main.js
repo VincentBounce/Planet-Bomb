@@ -6,7 +6,7 @@ import { button, pad, stick, tabs } from './ui.js';
 import { setSounds, sound } from './sound.js';
 import { NICKNAME, ROOM, join, mine, newRoom, order, room, rooms, send, show } from './online.js';
 
-const VERSION = '0.1.369';   // (the only source: set by tools/ship.sh at each commit, never by hand)
+const VERSION = '0.1.370';   // (the only source: set by tools/ship.sh at each commit, never by hand)
 const R = 100;                       // the globe's radius
 export const query = new URLSearchParams(location.search);   // (the link as opened: newGame rewrites it; debug.js reads it)
 let F = 2 * Math.max(2, Math.round((Number(query.get('f')) || 12) / 2));   // the icosahedron's faces cut into F × F (even: the pillars need it)
@@ -181,6 +181,8 @@ const SLIM_BOMB = MOUTH / 0.6;   // (a bomb's: its radius BALL, below)
 // (PILLAR_TOP: a pillar's top, in steps, 4 rows of bricks; CRATE_TOP: a crate's, 3 of them: no sliver of a row above it; STEP_UP_SPAN: a
 // step up or down, from −STEP_UP_SPAN to STEP_UP_SPAN of a step's way, −1 its cell's middle, 1 the next's: STEP_UP_SPAN steps long)
 const PIPE_TOP = 0.65, PILLAR_TOP = 0.85, CRATE_TOP = PILLAR_TOP * 0.75, STEP_UP_SPAN = 0.2;
+// a cell's top, in steps over the ground: a pipe's mouth, a pillar's, a crate's, the lake's water, else the ground
+const topOf = (c) => (game.cells[c].pent ? PIPE_TOP : { pillar: PILLAR_TOP, crate: CRATE_TOP, lake: -LAKE_DIP }[game.wall[c]] ?? 0);
 const PIPE_LIP_GREEN = 0x4ccf62;   // (a pipe's rim's green)
 function pipeMesh(s) {
   const g = new THREE.Group(), green = mat(0x34b04a, { roughness: 0.35 }), tube = (r, h, y, m) => {
@@ -641,8 +643,8 @@ let seen = 0;   // the walker the camera follows, heard round: yours, or another
 export let view;      // (the camera's way, the cell clicked: debug.js's autoplay clicks)
 export let s, buddies;   // (a step's length, the walkers drawn: debug.js's marks)
 export let wick;   // (the planet's fuse: debug.js's light switch)
-let world, crates, items, bombs, solids, pipes, blocks, columns, lake;   // (solids: the ground, the walls, the pipes, for the mouse; blocks: the board's
-// ground, walls and caps in one each; columns: the board cell by cell, as it blows off)
+let world, crates, items, bombs, pipes, blocks, columns, lake;   // (blocks: the board's ground, its lake, walls and caps in one
+// each; columns: the board cell by cell, as it blows off)
 // a game from its seed; online, the room's people and its walls and items as they are (a game going on)
 export function newGame(seed, people = peopleOf(F), board) {   // (debug.js: a board bared)
   history.replaceState(null, '', ROOM ? `?room=${ROOM}&f=${F}${room.watching ? '&watch' : ''}` : `?f=${F}&seed=${seed}${showcase ? '&items' : ''}`);
@@ -764,12 +766,11 @@ export function drawBoard() {
   for (const c of cells) column(c, ground, pillars, caps, water);
   lake = meshOf(water, SOLID);
   lake.userData.base = Float32Array.from(water.col);   // (its own colours, rippled each frame)
-  solids = [meshOf(ground, SOLID), lake, meshOf(pillars, BRICK)];
-  blocks = [...solids, meshOf(caps, CAP)];
+  blocks = [meshOf(ground, SOLID), lake, meshOf(pillars, BRICK), meshOf(caps, CAP)];
   world.add(...blocks);
   columns = null;
   pipes = new Map();
-  for (const c of cells) if (c.pent) { const m = pipeMesh(s); world.add(m); stand(m, c.center, c.corners[0]); solids.push(m); pipes.set(c.id, m); }
+  for (const c of cells) if (c.pent) { const m = pipeMesh(s); world.add(m); stand(m, c.center, c.corners[0]); pipes.set(c.id, m); }
   crates = new Map();
   for (const c of cells) {
     if (wall[c.id] !== 'crate') continue;
@@ -813,15 +814,23 @@ addEventListener('keyup', (e) => held.delete(e.code));
 // the mouse: a click on a cell, you walk there by the shortest way (if there is one; a key takes over); a right click
 // drops a bomb
 const pointer = new THREE.Raycaster(), hit = new THREE.Vector3();
-// the cell under the mouse, -1 off the planet: the first ground, wall, crate or pipe it points at (a point just past it
-// along the ray: inside it, nearest its own cell's middle, not a neighbour's, on a side)
+// the cell under the pointer, -1 off the planet, known by construction (no triangle tried: 18 ms on an iPad): the ray
+// met with the sphere of each height a top stands at, the highest first, the cell nearest that point if its top is
+// there; none so: the ground's (a wall's side pointed at: the cell past it); a cell blown off: none
+const TOPS = [PILLAR_TOP, PIPE_TOP, CRATE_TOP, 0, -LAKE_DIP];
 function under(e) {
   pointer.setFromCamera(new THREE.Vector2((e.clientX / innerWidth) * 2 - 1, 1 - (e.clientY / innerHeight) * 2), camera);
-  const [first] = pointer.intersectObjects([...solids, ...crates.values()], true);
-  if (!first) return -1;
-  hit.copy(first.point).addScaledVector(pointer.ray.direction, 0.01).normalize();
-  const c = game.cells.reduce((a, b) => (b.center.dot(hit) > a.center.dot(hit) ? b : a)).id;
-  return gone(c) ? -1 : c;   // (a cell blown off: gone, the view turned by a drag there)
+  const { origin, direction } = pointer.ray, along = origin.dot(direction);
+  let ground = -1;
+  for (const h of TOPS) {
+    const r = R + s * h, d = along * along - origin.lengthSq() + r * r;   // (the ray meets the sphere of radius r where d ≥ 0)
+    if (d < 0) continue;
+    hit.copy(origin).addScaledVector(direction, -along - Math.sqrt(d)).normalize();
+    const c = game.cells.reduce((a, b) => (b.center.dot(hit) > a.center.dot(hit) ? b : a)).id;
+    if (topOf(c) === h) return gone(c) ? -1 : c;
+    if (h === 0) ground = c;
+  }
+  return ground >= 0 && !gone(ground) ? ground : -1;
 }
 // watching a room's game (no seat of yours: a walker followed); you play: not watching, alive
 const watching = () => ROOM && mine < 0, playing = () => !watching() && game.players[seat].alive;
@@ -846,11 +855,11 @@ const lipOf = (c) => pipes.get(c)?.userData.lip.material.color;
 // default, inside the belt filled: 0), or, a pipe, its own lip in that colour (lips(), each frame); [] none
 const marks = new Set();
 function mark(mesh, list, from = 1, to = BELT) {
-  const { cells, wall } = game, out = bag();
+  const { cells } = game, out = bag();
   marks.add(mesh);
   mesh.userData.cells = list = list.filter((c) => !gone(c));
   mesh.userData.band = [from, to];
-  for (const c of list) if (!cells[c].pent) band(out, cells[c], R + s * (wall[c] === 'pillar' ? PILLAR_TOP : wall[c] === 'crate' ? CRATE_TOP : wall[c] === 'lake' ? -LAKE_DIP : 0), from, to, 0xffffff);
+  for (const c of list) if (!cells[c].pent) band(out, cells[c], R + s * topOf(c), from, to, 0xffffff);
   mesh.geometry.dispose();
   mesh.geometry = meshOf(out, mesh.material).geometry;
   mesh.visible = out.pos.length > 0;
@@ -1186,7 +1195,7 @@ function frame() {
     bombs.set(b, bombMesh(s)); world.add(bombs.get(b)); stand(bombs.get(b), cells[b.cell].center, cells[cells[b.cell].nb[0]].center);
     sound.drop(nearness(cells[b.cell], 14));
   }
-  const height = (c) => (cells[c].pent ? s * PIPE_TOP : wall[c] === 'crate' ? s * CRATE_TOP : 0);   // (a pipe's mouth, a crate's top: stood on)
+  const height = (c) => s * topOf(c);   // (a pipe's mouth, a crate's top: stood on)
   // (each cell in danger marked by the bomb whose blast reaches it first, the oldest: never by a later one over it;
   // none while a bomb slides or goes through a pipe)
   const reachOf = new Map(), claimed = new Set();
