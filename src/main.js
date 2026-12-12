@@ -6,7 +6,7 @@ import { button, tabs } from './ui.js';
 import { setMusic, sound } from './sound.js';
 import { NICKNAME, ROOM, join, mine, newRoom, order, room, rooms, send, show } from './online.js';
 
-const VERSION = '0.1.350';   // (the only source: set by tools/ship.sh at each commit, never by hand)
+const VERSION = '0.1.351';   // (the only source: set by tools/ship.sh at each commit, never by hand)
 const R = 100;                       // the globe's radius
 export const query = new URLSearchParams(location.search);   // (the link as opened: newGame rewrites it; debug.js reads it)
 let F = 2 * Math.max(2, Math.round((Number(query.get('f')) || 12) / 2));   // the icosahedron's faces cut into F × F (even: the pillars need it)
@@ -1091,10 +1091,10 @@ function showHud() {
   const zoom = `Zoom ×${(1 / view.zoom).toFixed(1)}`;   // (closer: more)
   if (zoomText.textContent !== zoom) zoomText.textContent = zoom;
   hostOnly();
-  // (the end told: yours, or, watching, the round's; alone: no winner)
+  // (the end told: yours, or, watching, the round's; the last ones gone together: a draw; alone: no winner)
   const alive = game.players.filter((p) => p.alive), over = alive.length <= 1 && game.players.length > 1;
   if (banner.hidden && (watching() ? over : !game.players[seat].alive || over)) {
-    banner.textContent = !watching() && game.players[seat].alive ? 'You win!' : alive.length === 1 ? `${alive[0].name} wins` : watching() ? 'Nobody wins' : 'Boom: you are out';
+    banner.textContent = !watching() && game.players[seat].alive ? 'You win!' : alive.length === 1 ? `${alive[0].name} wins` : over ? 'Draw' : 'Boom: you are out';
     banner.hidden = false;
   }
 }

@@ -17,12 +17,12 @@ Fixed (v0.1.345):
 - **Bots and holes**: cells blowing within a second are danger to them (their mean life in the end, Medium: 14 → 21 s).
 - **Mid-warp, its way out blown off**: it died coming up; now up out of the pipe left nearest it.
 
-Open, to decide:
-- **2+ gone the same frame** (the same cell blown, or the last two in one blast): no "Draw"; playing: "Boom: you
-  are out"; watching: "Nobody wins". A "Draw" banner?
-- **The keys walk into a hole** (death): wanted, or a hole as a wall to the keys too?
-- **Online, a pipe taken just as its twin blows**: the page ahead of the room may pick another way out (a put
-  back); not tested.
+Open:
+- **Online, a pipe taken just as its twin blows** (next break, ~20 min): the page ahead of the room may pick
+  another way out (a put back); find a way to bring it about, then test it.
+
+Decided (v0.1.351): the last ones gone together: "Draw"; a hole is a wall to every step (keys, click, bots) and to
+bombs sliding: no falling in, no unfair dodge by the mouse.
 
 ## Later
 

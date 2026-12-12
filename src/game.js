@@ -118,7 +118,9 @@ export function makeGame(f, seed, people) {
     return s.dot(cells[p.to].center) >= s.dot(cells[p.cell].center) ? p.to : p.cell;
   }
   const bombAt = (c) => bombs.find((b) => b.cell === c);
-  const canEnter = (c) => !wall[c] && !bombAt(c);
+  // a cell blown off, or blowing off within soon s: a hole, a wall to every step and every bomb sliding
+  const gone = (c, soon = 0) => g.time + soon >= doom[c];
+  const canEnter = (c) => !wall[c] && !bombAt(c) && !gone(c);
   // (up on a pipe or a crate, a walker steps on to the crates beside it, as long as it stays up; down, back to the ground)
   const high = (p) => cells[p.cell].pent || wall[p.cell] === 'crate';
   // (pushed from the cell by, a bomb on b slides to the cell after it on the line, if free of walls, bombs and walkers)
@@ -127,7 +129,7 @@ export function makeGame(f, seed, people) {
     return c >= 0 && canEnter(c) && !players.some((q) => q.alive && at(q) === c) ? c : -1;
   };
   // (climb: crates from the ground too; punch, for good: a bomb pushed on, if it can slide)
-  const canStep = (p, c) => canEnter(c) || ((high(p) || p.climb > 0) && wall[c] === 'crate') || (p.punch && bombAt(c) && !bombAt(c).slide && slideTo(p.cell, c) >= 0);
+  const canStep = (p, c) => !gone(c) && (canEnter(c) || ((high(p) || p.climb > 0) && wall[c] === 'crate') || (p.punch && bombAt(c) && !bombAt(c).slide && slideTo(p.cell, c) >= 0));
   // the cell after b on the straight line from a: through the edge facing the one a came in by (a pentagon: none)
   function ahead(a, b) {
     const c = cells[b];
@@ -209,8 +211,6 @@ export function makeGame(f, seed, people) {
   }
 
   // the bots ──────────────────────────────────────────────────
-  // a cell blown off, or blowing off within soon s
-  const gone = (c, soon = 0) => g.time + soon >= doom[c];
   // the cells a blast will reach (the bombs', a bomb not yet dropped's), burning now, or blowing off within a second
   function danger(extra) {
     const d = new Set(flames.keys());
@@ -336,9 +336,9 @@ export function makeGame(f, seed, people) {
     step(p, k.dt);
   }
 
-  // the first step of p's shortest way to the cell goal, through the cells it may step on and not blown off (a pipe:
-  // out of its way out): itself there, -1 when there is none
-  const wayTo = (p, goal) => firstStep(p.cell, (c) => c === goal || c === exit(goal), (c) => canStep(p, c) && !gone(c));
+  // the first step of p's shortest way to the cell goal, through the cells it may step on (a pipe: out of its way out):
+  // itself there, -1 when there is none
+  const wayTo = (p, goal) => firstStep(p.cell, (c) => c === goal || c === exit(goal), (c) => canStep(p, c));
 
   // a walker added on the cell c, after the game's start (debug.js's dummy)
   function addPlayer(p, c) {
