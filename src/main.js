@@ -6,7 +6,7 @@ import { button, tabs } from './ui.js';
 import { setMusic, sound } from './sound.js';
 import { NICKNAME, ROOM, join, mine, newRoom, order, room, rooms, send, show } from './online.js';
 
-const VERSION = '0.1.341';   // (the only source: set by tools/ship.sh at each commit, never by hand)
+const VERSION = '0.1.342';   // (the only source: set by tools/ship.sh at each commit, never by hand)
 const R = 100;                       // the globe's radius
 export const query = new URLSearchParams(location.search);   // (the link as opened: newGame rewrites it; debug.js reads it)
 let F = 2 * Math.max(2, Math.round((Number(query.get('f')) || 12) / 2));   // the icosahedron's faces cut into F × F (even: the pillars need it)
@@ -686,6 +686,7 @@ function ripple(time) {
   }
   col.needsUpdate = true;
 }
+const CORE = R * 0.3, FULL = 1, EDGE = 5 / 3;   // the planet's core's radius; its corona full to FULL, fading out to EDGE, in core radii
 // the planet blowing off, its fuse burnt out (game.js's doom): the board drawn again cell by cell, each column with what
 // stands on it (a crate, an item, a pipe), and at its doom shot out into space, faster and faster, tumbling; the
 // planet's fuse gone, the planet's heart seen as it opens: an orange core at its middle, an orange corona round it, its
@@ -695,20 +696,21 @@ function blow(dt) {
   if (!columns) {
     world.remove(...blocks, wick);
     world.add(new THREE.PointLight(0xffa040, 8, R * 3, 0));   // (its light on the inside)
-    // (a corona round its core, orange over the hot inside, its radius 0.5 R: full up to the core's edge (0.3 R), then
-    // fading out along an S (1 − smoothstep(u), u from the core's edge to its own))
+    // (its core: an orange ball, unlit, as bright as the hot inside, cell by cell a little lighter or darker as the
+    // ground; its radius CORE)
+    const core = bag();
+    for (const c of game.cells) prism(core, c, 0, CORE, FLAME_BODY.clone().offsetHSL(0, 0, -0.03 * ((c.id * 7919) % 5)));
+    world.add(meshOf(core, new THREE.MeshBasicMaterial({ vertexColors: true })));
+    // (a corona round it, orange over the hot inside, in core radii: full from the core (1) to FULL, then fading out
+    // along an S to its edge, EDGE)
     const corona = drawn((g, n) => {
       const r = g.createRadialGradient(n / 2, n / 2, 0, n / 2, n / 2, n / 2);
-      for (let k = 0; k <= 10; k++) r.addColorStop(0.6 + 0.04 * k, `rgba(255,255,255,${1 - THREE.MathUtils.smoothstep(k / 10, 0, 1)})`);
+      for (let k = 0; k <= 10; k++) r.addColorStop((FULL + ((EDGE - FULL) * k) / 10) / EDGE, `rgba(255,255,255,${1 - THREE.MathUtils.smoothstep(k / 10, 0, 1)})`);
       g.fillStyle = r; g.fillRect(0, 0, n, n);
     }, 64);
     const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: corona, color: FLAME_BODY, depthWrite: false }));
-    halo.scale.setScalar(R);
+    halo.scale.setScalar(2 * EDGE * CORE);
     world.add(halo);
-    // (its core: an orange ball, unlit, as bright as the hot inside, cell by cell a little lighter or darker as the ground)
-    const core = bag();
-    for (const c of game.cells) prism(core, c, 0, R * 0.3, FLAME_BODY.clone().offsetHSL(0, 0, -0.03 * ((c.id * 7919) % 5)));
-    world.add(meshOf(core, new THREE.MeshBasicMaterial({ vertexColors: true })));
     columns = game.cells.map((c) => {
       const ground = bag(), pillars = bag(), caps = bag(), g = new THREE.Group();
       column(c, ground, pillars, caps);
