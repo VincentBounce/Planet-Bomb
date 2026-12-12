@@ -6,6 +6,7 @@
 <title>Planet Bomb</title>
 <style>
   html, body { margin: 0; height: 100%; overflow: hidden; font: 13px/1.3 system-ui, sans-serif; color: #2b2540; }
+  html { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }   /* (a game: nothing selected by a double tap or a long press, no callout) */
   html { background: radial-gradient(circle at 50% 30%, #fff3d6 0%, #ffd1e0 45%, #b9b2ff 100%); }   /* (the sky: day here, as you stand on the globe in main.js) */
   canvas { display: block; cursor: grab; }   /* (the planet turned by a drag: Tessera's hand) */
   canvas.walk { cursor: pointer; }   /* (a cell you can walk to: a click goes there) */
