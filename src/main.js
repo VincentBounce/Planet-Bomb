@@ -6,7 +6,7 @@ import { button, tabs } from './ui.js';
 import { setMusic, sound } from './sound.js';
 import { NICKNAME, ROOM, join, mine, newRoom, order, room, rooms, send, show } from './online.js';
 
-const VERSION = '0.1.339';   // (the only source: set by tools/ship.sh at each commit, never by hand)
+const VERSION = '0.1.340';   // (the only source: set by tools/ship.sh at each commit, never by hand)
 const R = 100;                       // the globe's radius
 export const query = new URLSearchParams(location.search);   // (the link as opened: newGame rewrites it; debug.js reads it)
 let F = 2 * Math.max(2, Math.round((Number(query.get('f')) || 12) / 2));   // the icosahedron's faces cut into F × F (even: the pillars need it)
@@ -695,11 +695,11 @@ function blow(dt) {
   if (!columns) {
     world.remove(...blocks, wick);
     world.add(new THREE.PointLight(0xffa040, 8, R * 3, 0));   // (its light on the inside)
-    // (a corona round its core, orange over the hot inside, its radius 0.5 R: full past the core's edge (0.3 R) to 0.4 R,
-    // then fading out)
+    // (a corona round its core, orange over the hot inside, its radius 0.5 R: full up to the core's edge (0.3 R), then
+    // fading out, falling fast then trailing ((1 − u)², u from the core's edge to its own))
     const corona = drawn((g, n) => {
       const r = g.createRadialGradient(n / 2, n / 2, 0, n / 2, n / 2, n / 2);
-      r.addColorStop(0.8, '#fff'); r.addColorStop(1, 'rgba(255,255,255,0)');
+      for (let k = 0; k <= 10; k++) r.addColorStop(0.6 + 0.04 * k, `rgba(255,255,255,${(1 - k / 10) ** 2})`);
       g.fillStyle = r; g.fillRect(0, 0, n, n);
     }, 64);
     const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: corona, color: FLAME_BODY, depthWrite: false }));
