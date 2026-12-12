@@ -6,7 +6,7 @@ import { button, pad, stick, tabs } from './ui.js';
 import { setSounds, sound } from './sound.js';
 import { NICKNAME, ROOM, join, mine, newRoom, order, room, rooms, send, show } from './online.js';
 
-const VERSION = '0.1.365';   // (the only source: set by tools/ship.sh at each commit, never by hand)
+const VERSION = '0.1.366';   // (the only source: set by tools/ship.sh at each commit, never by hand)
 const R = 100;                       // the globe's radius
 export const query = new URLSearchParams(location.search);   // (the link as opened: newGame rewrites it; debug.js reads it)
 let F = 2 * Math.max(2, Math.round((Number(query.get('f')) || 12) / 2));   // the icosahedron's faces cut into F × F (even: the pillars need it)
@@ -861,19 +861,14 @@ function lips() {
   for (const c of pipes.keys()) lipOf(c).set(PIPE_LIP_GREEN);
   for (const m of marks) for (const c of m.userData.cells) if (pipes.has(c)) lipOf(c).lerp(m.material.color, m.material.opacity);
 }
-// (looked for once a frame, where the pointer last moved to: a finger's 120 moves a second cost no more than a mouse's)
-let pointed = null;
-renderer.domElement.addEventListener('pointermove', (e) => { pointed = e; });
-function hovered() {
-  if (!pointed) return;
-  const c = playing() && !dragged ? under(pointed) : -1;   // (not playing, or the planet dragged: no cell hovered, none looked for)
-  pointed = null;
+renderer.domElement.addEventListener('pointermove', (e) => {
+  const c = playing() && !dragged ? under(e) : -1;   // (not playing, or the planet dragged: no cell hovered, none looked for)
   if (c === (hover.userData.cells[0] ?? -1)) return;
   if (c >= 0) hover.material.color.set(reachable(c) ? 0xffffff : 0xff3b3b);
   renderer.domElement.classList.toggle('walk', c >= 0 && reachable(c));   // (the cursor: a finger to walk there, else the hand)
   mark(hover, c >= 0 ? [c] : []);
-}
-renderer.domElement.addEventListener('pointerleave', () => { pointed = null; mark(hover, []); });
+});
+renderer.domElement.addEventListener('pointerleave', () => mark(hover, []));
 renderer.domElement.addEventListener('contextmenu', (e) => e.preventDefault());
 // the view turned by hand, a drag off the planet or from a cell out of reach (its rim red), as a trackball: right, round the screen's up; down, round its right
 // (turn: round the planet's middle, over the camera that follows you); back to none as you walk by the keys, or once as
@@ -1346,7 +1341,6 @@ function frame() {
   const you0 = game.players[seat];   // (an item you picked up: a sound, sour for a curse)
   if (you0.picked) { sound[CURSES.includes(you0.picked) ? 'curse' : 'pickup'](); you0.picked = null; }
   showHud();
-  hovered();
   lips();
   // (the view's far end past the planet's far side and the stars round the camera, however far it is: a tiny planet's
   // steps are long, the camera zoomed out far away)
