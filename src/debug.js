@@ -1,9 +1,9 @@
 // The developer's tools, never published (pages.yml and tools/bundle.py leave this file out), in a frame of their own
 // under the bar, hidden till G: Stop | Rec, a recording of your moves, and Copy, to paste it; Items, one of each item round you and a dummy, a buddy standing still, on the free cell nearest
-// you; Empty, Walls only, Walls + Pipes, a board bared (solo); You or AI, your seat played by you or by this page (a test player); Pad auto | Pad on, the touch pad shown anyway; online, the way to the room and back, the
+// you; Empty, Walls only, Walls + Pipes, a board bared (solo); You or AI, your seat played by you or by this page (a test player); Pad auto | Pad on, the touch pad shown anyway; the frames a second and the hover's ms; online, the way to the room and back, the
 // put backs, Copy.
 import * as THREE from 'three';
-import { addBuddy, aheads, buddies, drawBoard, game, layItems, newGame, query, s, seat, showTouch, view, wick } from './main.js';
+import { addBuddy, aheads, buddies, drawBoard, game, layItems, looked, newGame, query, s, seat, showTouch, view, wick } from './main.js';
 import { ROUND } from './game.js';
 import { ROOM, net, send, timing } from './online.js';
 import { button, tabs } from './ui.js';
@@ -99,6 +99,11 @@ document.querySelector('canvas').addEventListener('pointerdown', (e) => setTimeo
   if (rec.on && ahead !== rec.ahead) note(`ahead ${(rec.ahead = ahead) || '-'}`);
   requestAnimationFrame(watch);
 })();
+// the frames a second, and the ms of the last cell looked for under the pointer, its most over the second (each second)
+const speed = frame.appendChild(document.createElement('div'));
+let frames = 0, most = 0;
+(function count() { frames++; most = Math.max(most, looked); requestAnimationFrame(count); })();
+setInterval(() => { speed.innerText = `${frames} fps · hover ${looked.toFixed(1)} ms (most ${most.toFixed(1)})`; frames = most = 0; }, 1000);
 // (the recording, and online the ping and the last put backs)
 let shown = null;
 button(row, 'Copy', 'The recording, and online the ping and the last put backs, to paste', () =>
