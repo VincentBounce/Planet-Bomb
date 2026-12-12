@@ -88,19 +88,19 @@ export function makeGame(f, seed, people) {
     if (rand() < LOOT) hidden[c.id] = drawn(rand() * 12);
   }
 
-  // the planet's end: its fuse (main.js draws it) rooted on the pillar at midnight (the one nearest −ZERO), burnt out at ROUND; then each cell blown off into space at its doom, one after another from that pillar to the
+  // the planet's end: its fuse (main.js draws it) rooted on the pillar at midnight (the one nearest −ZERO), burnt out at ROUND; then each cell blown off into space at its doom, one after another from that pillar out to the
   // far side over WAVE: a walker on a cell blown, gone (the last one gone wins)
   const root = cells.filter((c) => wall[c.id] === 'pillar').reduce((a, b) => (b.center.dot(ZERO) < a.center.dot(ZERO) ? b : a));
-  // (one after another along a spiral from that pillar to the far side, one cell wide: its arms a step apart; a cell's
-  // place on it, u: its arm, n, from how far it lies (d), then how far round (φ, from the north, 0 to 1))
-  const r = root.center, north = NORTH.clone().addScaledVector(r, -r.dot(NORTH)).normalize(), east = r.clone().cross(north);
-  const turns = Math.PI / Math.acos(cells[0].center.dot(cells[cells[0].nb[0]].center));   // (π over a step's angle)
-  const u = cells.map(({ center: c }) => {
-    const d = Math.acos(Math.min(1, c.dot(r))), φ = (Math.atan2(c.dot(east), c.dot(north)) / (2 * Math.PI) + 1) % 1;
-    return Math.round((d / Math.PI) * turns - φ) + φ;
-  });
-  const doom = [];
-  [...cells.keys()].sort((a, b) => u[a] - u[b]).forEach((c, k) => { doom[c] = ROUND + (WAVE * k) / cells.length; });
+  // (one after another at random from that pillar's rings out (ring: steps from it): of the cells left, the first ring's
+  // most likely, the second's less, the third's seldom (6, 3, 1), the rings sliding out as the first one empties)
+  const ring = Array(N).fill(-1), left = [root.id], doom = [];
+  ring[root.id] = 0;
+  for (const c of left) for (const n of cells[c].nb) if (ring[n] < 0) { ring[n] = ring[c] + 1; left.push(n); }
+  for (let k = 0; left.length; k++) {
+    const first = Math.min(...left.map((c) => ring[c])), w = (c) => [6, 3, 1][ring[c] - first] ?? 0;
+    let x = rand() * left.reduce((t, c) => t + w(c), 0);
+    doom[left.splice(left.findIndex((c) => (x -= w(c)) < 0), 1)[0]] = ROUND + (WAVE * k) / N;
+  }
 
   // (a person may start with more: { bombs: 2 })
   const players = people.map((p, id) => ({ bombs: 1, fire: 1, speed: 1, ...p, id, cell: spawns[id], to: -1, t: 0, alive: true, wait: 0 }));

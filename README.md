@@ -10,8 +10,8 @@ to their twin, across the planet.
   double click off it: back · R: new game
 - Items: 💣 one more bomb, 🔥 a longer blast, 🐇 faster, 🥊 push bombs, 🐌 slower; for 12 s: 🪜 climb crates,
   🛡️ blasts harmless
-- The planet is a bomb too: its fuse burns down for 3 minutes, then its cells blow off into space, one after another,
-  in a spiral
+- The planet is a bomb too: its fuse burns down for 3 minutes, then its cells blow off into space, at random
+  ring after ring from the fuse's pillar
 - Sizes Tiny to Huge (4 to 16 players); the link (`?f=…&seed=…`) gives a board back
 - Solo against bots, or Online: a room per link (`?room=…`), Watch or Play, its host setting the size and starting new
   games; Rooms lists the rooms with people in them
