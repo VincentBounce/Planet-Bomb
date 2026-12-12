@@ -23,6 +23,8 @@ to their twin, across the planet.
   Up on a pipe or a crate, it steps on to the crates beside it as long as it stays up; 🪜 climbs them from the ground.
 - **A click** on a cell in reach walks there by the shortest way, **through the pipes** when they make it shorter,
   a pipe clicked: walked into, you come out of its way out.
+- **Following**: a name alive clicked in the list of players: the camera glides over to that walker (playing, watching
+  or out); you play again (a key, a click, a bomb, a double click): back on you.
 - **Bombs**: one at a time (💣 one more each), blowing 2.4 s after being dropped; the blast burns 0.4 s along the 6
   straight lines, 1 cell (🔥 one more each); a pillar stops a line before it, a crate, a bomb, the lake or a pipe on it.
   A bomb in a blast blows a moment later (a chain). 🥊: walking into a bomb pushes it, sliding till something stops it.
