@@ -6,7 +6,7 @@ import { button, tabs } from './ui.js';
 import { setMusic, sound } from './sound.js';
 import { NICKNAME, ROOM, join, mine, newRoom, order, room, rooms, send, show } from './online.js';
 
-const VERSION = '0.1.351';   // (the only source: set by tools/ship.sh at each commit, never by hand)
+const VERSION = '0.1.352';   // (the only source: set by tools/ship.sh at each commit, never by hand)
 const R = 100;                       // the globe's radius
 export const query = new URLSearchParams(location.search);   // (the link as opened: newGame rewrites it; debug.js reads it)
 let F = 2 * Math.max(2, Math.round((Number(query.get('f')) || 12) / 2));   // the icosahedron's faces cut into F × F (even: the pillars need it)
@@ -556,7 +556,7 @@ function fade(dt) {
 }
 // how near a cell is to you: 1 where you stand, 0 from far steps away and beyond
 function nearness(cell, far) {
-  return Math.max(0, 1 - (R * cell.center.angleTo(buddies[seat].g.position)) / (s * far));
+  return Math.max(0, 1 - (R * cell.center.angleTo(buddies[seen].g.position)) / (s * far));
 }
 // a blast begins: its lines' points, its scorch, a flash on its cell, the camera shaken the more the nearer you are
 function boom(b) {
@@ -637,6 +637,7 @@ export function layItems() {
 export let game;   // (debug.js reads it)
 let showcase = query.has('items');   // (&items: one of each item round you, the link's game only)
 export let seat = 0;   // (yours among the players: online, the room's seat you took; debug.js reads it)
+let seen = 0;   // the walker the camera follows, heard round: yours, or another, its name clicked in the HUD (follow)
 export let view;      // (the camera's way, the cell clicked: debug.js's autoplay clicks)
 export let s, buddies;   // (a step's length, the walkers drawn: debug.js's marks)
 export let wick;   // (the planet's fuse: debug.js's light switch)
@@ -648,6 +649,7 @@ export function newGame(seed, people = peopleOf(F), board) {   // (debug.js: a b
   game = makeGame(F, seed, people);
   if (board) { Object.assign(game.wall, board.wall); Object.assign(game.item, board.item); }
   drawBoard();
+  seen = seat;
   home = true;   // (the view back on you, as a double click off the planet)
 }
 // the globe's lands, each: its ground (shade: how its cells' lightness varies), its walls' sides (a tint over their
@@ -800,8 +802,8 @@ export function drawBoard() {
 const KEYS = { ArrowUp: [0, 1], KeyW: [0, 1], ArrowDown: [0, -1], KeyS: [0, -1], ArrowLeft: [-1, 0], KeyA: [-1, 0], ArrowRight: [1, 0], KeyD: [1, 0] };
 const held = new Set();
 addEventListener('keydown', (e) => {
-  if (KEYS[e.code]) { held.add(e.code); mark(hover, []); }   // (the keys: the mouse's mark away, back as it moves)
-  else if (e.code === 'Space') game.dropBomb(game.players[seat]);
+  if (KEYS[e.code]) { held.add(e.code); mark(hover, []); back(); }   // (the keys: the mouse's mark away, back as it moves)
+  else if (e.code === 'Space') { game.dropBomb(game.players[seat]); back(); }
   else if (e.code === 'KeyR') another();
   else if (e.code === 'Minus' || e.code === 'Equal') zoomBy(e.code === 'Minus' ? 0.25 : -0.25);
   else return;
@@ -827,9 +829,9 @@ const watching = () => ROOM && mine < 0, playing = () => !watching() && game.pla
 // anywhere turning the planet)
 const reachable = (c) => playing() && game.wayTo(game.players[seat], c) >= 0;
 renderer.domElement.addEventListener('pointerdown', (e) => {
-  if (e.button === 2) return game.dropBomb(game.players[seat]);
+  if (e.button === 2) { game.dropBomb(game.players[seat]); return back(); }
   const c = e.button ? -1 : under(e);
-  if (c >= 0 && reachable(c)) { view.goal = c; home = true; }   // (the view back on you, till a drag; a cell out of reach: nothing)
+  if (c >= 0 && reachable(c)) { view.goal = c; home = true; back(); }   // (the view back on you, till a drag; a cell out of reach: nothing)
 });
 // the cell hovered: a glowing rim round its top, white if you can get there, red if not (found again when the mouse
 // moves to another cell)
@@ -888,7 +890,7 @@ renderer.domElement.addEventListener('pointermove', (e) => {
   home = false;
 });
 renderer.domElement.addEventListener('pointerup', () => { dragged = null; renderer.domElement.classList.remove('dragging'); });
-renderer.domElement.addEventListener('dblclick', (e) => { if (under(e) < 0 || !playing()) { view.zoom = 1; home = true; } });   // (off the planet, or anywhere not playing: the zoom and the view back as they start)
+renderer.domElement.addEventListener('dblclick', (e) => { if (under(e) < 0 || !playing()) { view.zoom = 1; home = true; back(); } });   // (off the planet, or anywhere not playing: the zoom and the view back as they start, on you if you play)
 addEventListener('blur', () => held.clear());
 // the zoom by a step k (out: more than 0), ×4 in to ×0.3 out: the wheel, the keys - and =
 const zoomBy = (k) => { view.zoom = THREE.MathUtils.clamp(view.zoom * Math.exp(k), 0.25, 1 / 0.3); };
@@ -992,7 +994,7 @@ function roomGame(m) {
 function play(dt) {
   show(game);
   const p = game.players[seat];
-  if (watching() && !p.alive) follow(Math.max(0, game.players.findIndex((q) => q.alive)));   // (watching: the next alive followed)
+  if (watching() && !game.players[seen].alive) follow(Math.max(0, game.players.findIndex((q) => q.alive)));   // (watching: the next alive followed)
   if (watching() || !p.alive) return;
   if (!p.warp) think(p);
   const k = { dt, move: aim.move, go: p.go ?? 0, bomb: aim.bomb };
@@ -1075,17 +1077,18 @@ tabs(foot, [{ value: 'off', label: '🔇', title: 'No music' }, { value: 'on', l
 button(document.getElementById('bar'), `Planet Bomb v${VERSION}`, 'How it plays, the credits', () => { info.hidden = !info.hidden; });
 const hex = (c) => '#' + c.toString(16).padStart(6, '0');
 let hudText = '';
-// watching: another walker followed, the camera gliding over to it (glide)
+// a walker followed, the camera gliding over to it (glide): another, its name clicked; yours as you play again (back)
 function follow(i) {
   view.glide = { from: view.anchor.clone(), t: 0 };   // (from where the camera stood)
-  seat = i;
+  seen = i;
   home = true;
 }
+const back = () => { if (playing() && seen !== seat) follow(seat); };
 hud.addEventListener('click', (e) => { const i = e.target.closest('.follow')?.dataset.i; if (i) follow(Number(i)); });
 function showHud() {
   // (a row a player, a column each: its colour, its name, its lasting gains, the rabbits as levels, 1 at the start;
-  // watching, a name alive clicked: that walker followed)
-  const text = game.players.map((p, i) => `<div class="row${p.alive ? '' : ' out'}"><i style="background:${hex(p.color)}"></i><b${watching() && p.alive ? ` class="follow" data-i="${i}" title="Follow it"` : ''}>${p.name}</b>`
+  // a name alive clicked, another's than the one followed: that walker followed)
+  const text = game.players.map((p, i) => `<div class="row${p.alive ? '' : ' out'}"><i style="background:${hex(p.color)}"></i><b${p.alive && i !== seen ? ` class="follow" data-i="${i}" title="Follow it"` : ''}>${p.name}</b>`
     + `<span>💣${p.bombs}</span><span>🔥${p.fire}</span><span>🐇${Math.round((p.speed - 1) * 4) + 1}</span><span class="${p.punch ? '' : 'none'}">🥊</span></div>`).join('');
   if (text !== hudText) hud.innerHTML = hudText = text;
   const zoom = `Zoom ×${(1 / view.zoom).toFixed(1)}`;   // (closer: more)
@@ -1256,8 +1259,8 @@ function frame() {
   // (another walker near you: seen through, the nearer the more; see-through only while fading, its program then made
   // again: an opaque one keeps its alpha at 1)
   buddies.forEach((b, i) => {
-    if (i === seat) return;
-    const close = Math.max(0, 1 - b.g.position.distanceTo(buddies[seat].g.position) / (s * 0.9));
+    if (i === seen) return;
+    const close = Math.max(0, 1 - b.g.position.distanceTo(buddies[seen].g.position) / (s * 0.9));
     for (const m of b.g.userData.solid) {
       m.opacity = 1 - 0.6 * Math.min(1, close * 1.6);
       // (fading, pushed back a little in depth: where its body and yours meet, yours drawn in front, not in stripes)
@@ -1267,14 +1270,15 @@ function frame() {
   // the camera: behind and above you, its forward carried along the sphere (kept a tangent where you stand); while you
   // warp across, the planet turned half round under it, about the axis square to your way in (from the cell you came by
   // to the pipe), the camera's forward turned with it; higher midway
-  const you = game.players[seat], across = you.warp && you.warp.t >= SINK ? Math.min(1, (you.warp.t - SINK) / TRAVEL) : -1;
+  const you = game.players[seen], across = you.warp && you.warp.t >= SINK ? Math.min(1, (you.warp.t - SINK) / TRAVEL) : -1;
   if (you.warp && !view.warp) {
     const from = cells[you.warp.from].center.clone(), way = from.clone().sub(cells[you.warp.by].center);
     view.warp = { from, axis: from.clone().cross(way).normalize(), fwd: view.fwd.clone() };
   }
   if (!you.warp) view.warp = null;
-  // (watching, the view turned by hand: left where it was, the walker no longer followed till a double click or a name)
-  if (!(watching() && !home && view.anchor)) view.anchor = buddies[seat].g.position.clone().normalize();
+  // (another followed or watching, the view turned by hand: left where it was, the walker no longer followed till a
+  // double click or a name)
+  if (!((watching() || seen !== seat) && !home && view.anchor)) view.anchor = buddies[seen].g.position.clone().normalize();
   let me = view.anchor.clone();
   // (gliding to a walker followed: over the sphere from where the camera was, 0.8 s, easing in and out)
   if (view.glide) {
