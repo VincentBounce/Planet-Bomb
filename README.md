@@ -15,7 +15,7 @@ to their twin, across the planet.
 - Sizes Tiny to Huge (4 to 16 players); the link (`?f=…&seed=…`) gives a board back
 - Solo against bots, or Online: a room per link (`?room=…`), Watch or Play, its host setting the size and starting new
   games; Rooms lists the rooms with people in them
-- The Planet Bomb button (its version): the keys, the rules, the credits, the music
+- The Planet Bomb button (its version): the keys, the rules, the credits, the sound effects and the music on or off
 
 ## Game specs
 

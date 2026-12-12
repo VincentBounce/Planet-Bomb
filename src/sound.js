@@ -1,6 +1,6 @@
-// Sounds made by code (Web Audio), no file: the game's effects, always on, and an original chiptune loop, off until
-// switched on. Nothing plays before your first key or click (the browser's rule): it wakes the sound.
-let ctx = null, master = null, noiseBuffer = null, musicOn = false;
+// Sounds made by code (Web Audio), no file: the game's effects, on until switched off, and an original chiptune loop,
+// off until switched on. Nothing plays before your first key or click (the browser's rule): it wakes the sound.
+let ctx = null, master = null, noiseBuffer = null, musicOn = false, effectsOn = true;
 
 function wake() {
   if (!ctx) {
@@ -18,7 +18,10 @@ for (const e of ['keydown', 'pointerdown']) addEventListener(e, wake);
 export function setMusic(on) {
   musicOn = on;
 }
-const live = () => ctx?.state === 'running';
+export function setEffects(on) {
+  effectsOn = on;
+}
+const heard = () => effectsOn && ctx?.state === 'running';   // (the effects: switched on, the sound woken)
 
 // a tone from f0 to f1 Hz, at t for dur seconds, its volume falling away
 function tone(type, f0, f1, t, dur, vol) {
@@ -53,10 +56,10 @@ function noise(t, dur, vol, from, to, rise = 0) {
 
 // the effects, each as loud as near says (1 where you stand, 0 far away)
 export const sound = {
-  drop: (near) => live() && near > 0 && tone('sine', 220, 80, ctx.currentTime, 0.14, 0.6 * near),
-  fuse: (near) => live() && near > 0 && noise(ctx.currentTime, 0.04, 0.12 * near, 7000, 4000),
+  drop: (near) => heard() && near > 0 && tone('sine', 220, 80, ctx.currentTime, 0.14, 0.6 * near),
+  fuse: (near) => heard() && near > 0 && noise(ctx.currentTime, 0.04, 0.12 * near, 7000, 4000),
   boom(near) {
-    if (!live() || near <= 0) return;
+    if (!heard() || near <= 0) return;
     // (a crack, a body in the middles, a long rumble swelling in, a sub-bass falling)
     const t = ctx.currentTime;
     noise(t, 0.5, 0.6 * near, 7000, 800);
@@ -65,17 +68,17 @@ export const sound = {
     tone('sine', 65, 25, t, 1.4, 0.8 * near);
   },
   crack(near) {
-    if (!live() || near <= 0) return;
+    if (!heard() || near <= 0) return;
     noise(ctx.currentTime, 0.12, 0.4 * near, 5000, 1200);
     tone('square', 260, 110, ctx.currentTime, 0.08, 0.12 * near);
   },
-  pickup: () => live() && [0, 4, 7, 12].forEach((k, i) => tone('square', 660 * 2 ** (k / 12), 660 * 2 ** (k / 12), ctx.currentTime + i * 0.055, 0.09, 0.12)),
-  die: () => live() && tone('square', 620, 70, ctx.currentTime, 0.7, 0.18),
-  curse: () => live() && [12, 8, 5, 0].forEach((k, i) => tone('sawtooth', 220 * 2 ** (k / 12), 200 * 2 ** (k / 12), ctx.currentTime + i * 0.08, 0.12, 0.1)),   // (a sour arpeggio, down)
+  pickup: () => heard() && [0, 4, 7, 12].forEach((k, i) => tone('square', 660 * 2 ** (k / 12), 660 * 2 ** (k / 12), ctx.currentTime + i * 0.055, 0.09, 0.12)),
+  die: () => heard() && tone('square', 620, 70, ctx.currentTime, 0.7, 0.18),
+  curse: () => heard() && [12, 8, 5, 0].forEach((k, i) => tone('sawtooth', 220 * 2 ** (k / 12), 200 * 2 ** (k / 12), ctx.currentTime + i * 0.08, 0.12, 0.1)),   // (a sour arpeggio, down)
   // (down the pipe: three waves of four notes stepping down, each wave lower; after seconds, up out of the other: the
   // same, stepping up)
   warp(near, after) {
-    if (!live() || near <= 0) return;
+    if (!heard() || near <= 0) return;
     for (let w = 0; w < 3; w++) {
       for (let k = 0; k < 4; k++) {
         const t = ctx.currentTime + (w * 4 + k) * 0.035, down = hz(79 - w * 5 - k * 3), up = hz(55 + w * 5 + k * 3);

@@ -3,10 +3,10 @@
 import * as THREE from 'three';
 import { CURSES, FLAME, FUSE, ITEMS, POWER_SECONDS, NORTH, RISE, ROUND, SEATS, SINK, TRAVEL, ZERO, makeGame, seatsOf } from './game.js';
 import { button, pad, stick, tabs } from './ui.js';
-import { setMusic, sound } from './sound.js';
+import { setEffects, setMusic, sound } from './sound.js';
 import { NICKNAME, ROOM, join, mine, newRoom, order, room, rooms, send, show } from './online.js';
 
-const VERSION = '0.1.362';   // (the only source: set by tools/ship.sh at each commit, never by hand)
+const VERSION = '0.1.363';   // (the only source: set by tools/ship.sh at each commit, never by hand)
 const R = 100;                       // the globe's radius
 export const query = new URLSearchParams(location.search);   // (the link as opened: newGame rewrites it; debug.js reads it)
 let F = 2 * Math.max(2, Math.round((Number(query.get('f')) || 12) / 2));   // the icosahedron's faces cut into F × F (even: the pillars need it)
@@ -1085,10 +1085,11 @@ button(document.getElementById('bar'), 'Rooms', 'The rooms with people in them: 
   listRooms();
 });
 setInterval(() => roomList.hidden || listRooms(), 2000);
-// Planet Bomb (its version): how it plays and the credits (index.html's #info), it again or Close: away; the music
-// beside Close (the sound effects always on)
+// Planet Bomb (its version): how it plays and the credits (index.html's #info), it again or Close: away; beside Close,
+// the sound effects, then the music
 const info = document.getElementById('info'), foot = info.appendChild(Object.assign(document.createElement('div'), { style: 'display:flex;gap:8px;margin-top:8px' }));
 button(foot, 'Close', 'Info away', () => { info.hidden = true; });
+tabs(foot, [{ value: 'off', label: '🔕', title: 'No sound effects' }, { value: 'on', label: '💥', title: 'The sound effects: blasts, steps through pipes, items' }], 'on', (v) => setEffects(v === 'on'));
 tabs(foot, [{ value: 'off', label: '🔇', title: 'No music' }, { value: 'on', label: '🎵', title: 'An original chiptune loop' }], 'off', (v) => setMusic(v === 'on'));
 button(document.getElementById('bar'), `Planet Bomb v${VERSION}`, 'How it plays, the credits', () => { info.hidden = !info.hidden; });
 const hex = (c) => '#' + c.toString(16).padStart(6, '0');
