@@ -6,7 +6,7 @@ import { button, tabs } from './ui.js';
 import { setMusic, sound } from './sound.js';
 import { NICKNAME, ROOM, join, mine, newRoom, order, room, rooms, send, show } from './online.js';
 
-const VERSION = '0.1.313';   // (the only source: set by tools/ship.sh at each commit, never by hand)
+const VERSION = '0.1.314';   // (the only source: set by tools/ship.sh at each commit, never by hand)
 const R = 100;                       // the globe's radius
 export const query = new URLSearchParams(location.search);   // (the link as opened: newGame rewrites it; debug.js reads it)
 let F = 2 * Math.max(2, Math.round((Number(query.get('f')) || 12) / 2));   // the icosahedron's faces cut into F × F (even: the pillars need it)
@@ -699,6 +699,8 @@ function blow(dt) {
       g.userData.axis = new THREE.Vector3().randomDirection();
       return g;
     });
+    // (each pipe's tube on down to the middle, meeting its twin's there, on the far side: seen inside as the planet opens)
+    for (const m of pipes.values()) m.add(new THREE.Mesh(new THREE.CylinderGeometry(s * 0.38, s * 0.38, R, 28), m.children[0].material).translateY(-R / 2));
   }
   columns.forEach((g, c) => {
     const u = game.time - game.doom[c];
