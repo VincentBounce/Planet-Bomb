@@ -1,5 +1,5 @@
 // The developer's tools, never published (pages.yml and tools/bundle.py leave this file out), in a frame of their own
-// under the bar, hidden till G: Stop | Rec, a recording of your moves, and Copy, to paste it; Items, one of each item round you and a dummy, a buddy standing still, on the free cell nearest
+// under the bar, hidden till G or its Debug button in the info (Close: away): Stop | Rec, a recording of your moves, and Copy, to paste it; Items, one of each item round you and a dummy, a buddy standing still, on the free cell nearest
 // you; Empty, Walls only, Walls + Pipes, a board bared (solo); You or AI, your seat played by you or by this page (a test player); Pad auto | Pad on, the touch pad shown anyway; the frames a second and the hover's ms; online, the way to the room and back, the
 // put backs, Copy.
 import * as THREE from 'three';
@@ -18,7 +18,10 @@ addEventListener('keydown', (e) => { if (e.code === 'KeyG') frame.hidden = !fram
 // (in Planet Bomb's info, at its foot's end: the info away, this frame shown; no key needed, on an iPad)
 button(foot, 'Debug', 'The info away, the developer’s frame shown (G)', () => { info.hidden = true; frame.hidden = false; });
 
-button(row, 'Items', 'One of each item round you, and a dummy standing still beside you', () => {
+// (its first line: Close, as the info's, then Items)
+const first = Object.assign(row.appendChild(document.createElement('div')), { style: 'display:flex;gap:8px' });
+button(first, 'Close', 'The developer’s frame away (G)', () => { frame.hidden = true; });
+button(first, 'Items', 'One of each item round you, and a dummy standing still beside you', () => {
   layItems();
   const { cells, wall, item, players } = game, mine = cells[players[0].cell];
   const free = cells.filter((c) => !wall[c.id] && !c.pent && !item[c.id] && !players.some((p) => p.alive && p.cell === c.id));
