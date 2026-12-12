@@ -1,5 +1,5 @@
 // The UI's components, each defined once (its class in index.html): a tab group, one choice among several in a joined
-// frame; an action button, one click does it; a stick, a thumb's way among 8.
+// frame; an action button, one click does it; a stick, a thumb's way among 8; a pad button, a touch does it.
 
 // a tab group: items { value, label, title } (label: a text or a picture, a canvas); onChange(value) on a click on
 // another tab; grey(reason): greyed, or not
@@ -53,4 +53,14 @@ export function stick(parent, onMove) {
   el.addEventListener('pointerup', up);
   el.addEventListener('pointercancel', up);
   return el;
+}
+
+// a pad button, over the game: round, see-through; onPress as a finger (or the mouse) comes down on it, other fingers
+// down or not (a click never comes while another finger is down, on an iPad)
+export function pad(parent, label, title, onPress) {
+  const b = document.createElement('button');
+  b.className = 'pad'; b.textContent = label; b.title = title;
+  b.addEventListener('pointerdown', (e) => { e.preventDefault(); onPress(); });
+  parent.appendChild(b);
+  return b;
 }
