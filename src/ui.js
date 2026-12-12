@@ -55,11 +55,12 @@ export function stick(parent, onMove) {
   return el;
 }
 
-// a pad button, over the game: round, see-through; onPress as a finger (or the mouse) comes down on it, other fingers
-// down or not (a click never comes while another finger is down, on an iPad)
+// a pad button, over the game: round, see-through, its label a text or a picture (an svg); onPress as a finger (or the
+// mouse) comes down on it, other fingers down or not (a click never comes while another finger is down, on an iPad)
 export function pad(parent, label, title, onPress) {
   const b = document.createElement('button');
-  b.className = 'pad'; b.textContent = label; b.title = title;
+  b.className = 'pad'; b.title = title;
+  if (typeof label === 'string') b.textContent = label; else b.appendChild(label);
   b.addEventListener('pointerdown', (e) => { e.preventDefault(); onPress(); });
   parent.appendChild(b);
   return b;
