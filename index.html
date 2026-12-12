@@ -28,12 +28,12 @@
     color: #fff; text-shadow: 0 3px 0 #6a5cff, 0 6px 18px #0005; pointer-events: none; }
   #zoom { position: fixed; right: 12px; bottom: 12px; font-size: 11px; color: #6f668f; }
   canvas { touch-action: none; }   /* (a finger's drag, a pinch: the game's, not the page's) */
-  #touch { position: fixed; left: 24px; right: 24px; bottom: 32px; display: flex; justify-content: space-between; align-items: flex-end; pointer-events: none; }   /* (main.js's touch pad: the stick left, the bomb right) */
-  #touch > * { pointer-events: auto; touch-action: none; }
+  #touch > * { position: fixed; top: 50%; transform: translateY(-50%); touch-action: none; }   /* (main.js's touch pad: halfway up its edge, under each thumb) */
+  #touch .stick { left: 24px; }   /* (the stick left, the bomb right) */
+  #touch .pad { right: 24px; }
   .stick { width: 120px; height: 120px; border-radius: 50%; background: #ffffff40; border: 2px solid #ffffff90; display: grid; place-items: center; }   /* (ui.js's stick: see-through, the planet seen under it) */
   .stick .knob { width: 52px; height: 52px; border-radius: 50%; background: #ffffffb0; box-shadow: 0 2px 6px #0003; }
   .pad { width: 120px; height: 120px; border-radius: 50%; display: grid; place-items: center; background: #ffffff40; border: 2px solid #ffffff90; padding: 0; cursor: pointer; }   /* (ui.js's pad button: round, see-through, as the stick) */
-  #touch .pad { position: fixed; right: 24px; top: 50%; transform: translateY(-50%); }   /* (the bomb: halfway up the right edge, under the right thumb) */
   #touch .pad::after { content: ''; position: absolute; left: 50%; top: 50%; width: 24px; height: 14px; border: 2px solid #ffffff90; border-bottom: 0; background: #ffffff40; transform: translate(-50%, -50%) rotate(45deg) translateY(-67px); }   /* (its neck, |_| on its ring, up to the right: the ring a bomb's ball) */
   .pad:active { background: #ffffff90; }   /* (pressed: lighter) */
   #info { max-width: 460px; line-height: 1.5; }   /* (Planet Bomb's: how it plays, the credits) */
