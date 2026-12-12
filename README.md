@@ -23,7 +23,8 @@ to their twin, across the planet.
 
 - **Steps**: a walker goes cell to cell, 0.2 s a step at speed 1 (🐇 +, 🐌 −); never onto a wall, a bomb or the lake.
   Up on a pipe or a crate, it steps on to the crates beside it as long as it stays up; 🪜 climbs them from the ground.
-- **A click** on a cell in reach walks there by the shortest way, **through the pipes** when they make it shorter;
+- **A click** on a cell in reach (chosen as the press is let go: a finger slid to a cell, then lifted) walks there by
+  the shortest way, **through the pipes** when they make it shorter;
   a pipe clicked: walked into, you come out of its way out.
 - **Following**: a name alive clicked in the list of players: the camera glides over to that walker (playing, watching
   or out); you play again (a key, a click, a bomb, a double click): back on you.

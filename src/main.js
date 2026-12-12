@@ -6,7 +6,7 @@ import { button, pad, stick, tabs } from './ui.js';
 import { setSounds, sound } from './sound.js';
 import { NICKNAME, ROOM, join, mine, newRoom, order, room, rooms, send, show } from './online.js';
 
-const VERSION = '0.1.380';   // (the only source: set by tools/ship.sh at each commit, never by hand)
+const VERSION = '0.1.381';   // (the only source: set by tools/ship.sh at each commit, never by hand)
 const R = 100;                       // the globe's radius
 export const query = new URLSearchParams(location.search);   // (the link as opened: newGame rewrites it; debug.js reads it)
 let F = 2 * Math.max(2, Math.round((Number(query.get('f')) || 12) / 2));   // the icosahedron's faces cut into F × F (even: the pillars need it)
@@ -870,9 +870,17 @@ const watching = () => ROOM && mine < 0, playing = () => !watching() && game.pla
 // a cell you can walk to (its hover rim white, a click on it taken; red: out of reach; not playing: none, a drag
 // anywhere turning the planet)
 const reachable = (c) => playing() && game.wayTo(game.players[seat], c) >= 0;
+// (the cell chosen as the press is let go, where it is then, as a button's click: a finger slid there, its rim white,
+// then lifted; a press that turns the planet, none)
+let walking = false;
 renderer.domElement.addEventListener('pointerdown', (e) => {
   if (e.button === 2) { game.dropBomb(game.players[seat]); return back(); }
   const c = e.button ? -1 : under(e);
+  walking = c >= 0 && reachable(c);
+});
+renderer.domElement.addEventListener('pointerup', (e) => {
+  const c = walking ? under(e) : -1;
+  walking = false;
   if (c >= 0 && reachable(c)) { view.goal = c; home = true; back(); }   // (the view back on you, till a drag; a cell out of reach: nothing)
 });
 // the cell hovered: a glowing rim round its top, white if you can get there, red if not (found again when the mouse
