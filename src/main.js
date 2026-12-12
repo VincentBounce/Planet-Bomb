@@ -6,7 +6,7 @@ import { button, tabs } from './ui.js';
 import { setMusic, sound } from './sound.js';
 import { NICKNAME, ROOM, join, mine, newRoom, order, room, rooms, send, show } from './online.js';
 
-const VERSION = '0.1.327';   // (the only source: set by tools/ship.sh at each commit, never by hand)
+const VERSION = '0.1.328';   // (the only source: set by tools/ship.sh at each commit, never by hand)
 const R = 100;                       // the globe's radius
 export const query = new URLSearchParams(location.search);   // (the link as opened: newGame rewrites it; debug.js reads it)
 let F = 2 * Math.max(2, Math.round((Number(query.get('f')) || 12) / 2));   // the icosahedron's faces cut into F × F (even: the pillars need it)
@@ -125,13 +125,6 @@ const WOOD = drawn((g, n) => {
 const textured = (map) => new THREE.MeshStandardMaterial({ map, vertexColors: true, flatShading: true, roughness: 0.9 });
 const BRICK = textured(BRICKS), CRATE = textured(WOOD);
 const SOLID = new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.8 });
-// the lake's water: blue, small light waves curling on it, drifting (each frame)
-const WAVES = drawn((g, n) => {
-  g.fillStyle = '#3f9fe0'; g.fillRect(0, 0, n, n);
-  g.strokeStyle = 'rgba(210, 238, 255, 0.85)'; g.lineWidth = n / 40;
-  for (const [x, y] of [[0.2, 0.25], [0.7, 0.45], [0.4, 0.8]]) { g.beginPath(); g.arc(x * n, y * n, n * 0.12, Math.PI * 1.15, Math.PI * 1.85); g.stroke(); }
-}, 128);
-const WATER = new THREE.MeshStandardMaterial({ map: WAVES, flatShading: true, roughness: 0.4 });
 const CAP = SOLID.clone();   // (a top's rim: drawn over the top it lies on)
 Object.assign(CAP, { polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
 const mat = (color, more) => new THREE.MeshStandardMaterial({ color, roughness: 0.55, ...more });
@@ -670,7 +663,7 @@ const BIOMES = {
   grass: { ground: 0x8fd16a, shade: 1, wall: 0xffffff, rim: 0x4b505e, frame: 0xc9d0de, crate: 0xffffff },
   snow: { ground: 0xeef4ff, shade: -1 / 3, wall: 0xb4ccff, rim: 0x4b505e, frame: 0xc9d0de, crate: 0xb4ccff, top: 0xeef4ff },   // (frosted sides)
   sand: { ground: 0xe8c98a, shade: 1 / 2, wall: 0xf2d39a, rim: 0x6b5532, frame: 0xe2cc98, crate: 0xffffff },   // (sandstone)
-  lake: { ground: 0x3f9fe0, shade: 1 / 2 },   // (game.js's lake: its water DIP under the ground, drawn by WATER)
+  lake: { ground: 0x3f9fe0, shade: 1 / 2 },   // (game.js's lake: its water DIP under the ground)
 };
 const DIP = 0.2;   // the lake's water under the ground, in steps
 // a cell's land: game.js's lake, else by its latitude from NORTH (square to ZERO: each pole half in the day, half in
@@ -680,10 +673,10 @@ function biome(c) {
   const lat = Math.abs(c.center.dot(NORTH)), off = 0.04 * ((c.id * 7919) % 5);
   return BIOMES[game.wall[c.id] === 'lake' ? 'lake' : lat > 0.78 + off ? 'snow' : lat < 0.1 + off / 2 ? 'sand' : 'grass'];
 }
-// a cell's column: its ground (the lake's into water), and its pillar and cap if it has one, laid into the bags given
-function column(c, ground, pillars, caps, water = ground) {
+// a cell's column: its ground, and its pillar and cap if it has one, laid into the bags given
+function column(c, ground, pillars, caps) {
   const land = biome(c);
-  prism(game.wall[c.id] === 'lake' ? water : ground, c, R - s, R - (game.wall[c.id] === 'lake' ? s * DIP : 0), new THREE.Color(land.ground).offsetHSL(0, 0, 0.03 * ((c.id * 7919) % 5) * land.shade));
+  prism(ground, c, R - s, R - (game.wall[c.id] === 'lake' ? s * DIP : 0), new THREE.Color(land.ground).offsetHSL(0, 0, 0.03 * ((c.id * 7919) % 5) * land.shade));
   if (game.wall[c.id] !== 'pillar') return;
   prism(pillars, c, R, R + s * WALL, land.wall);
   rimmed(caps, c, R + s * WALL, s * 0.04, land.rim, land.frame);   // (a stone cap)
@@ -713,7 +706,7 @@ function blow(dt) {
     columns = game.cells.map((c) => {
       const ground = bag(), pillars = bag(), caps = bag(), g = new THREE.Group();
       column(c, ground, pillars, caps);
-      g.add(meshOf(ground, game.wall[c.id] === 'lake' ? WATER : SOLID), meshOf(pillars, BRICK), meshOf(caps, CAP));
+      g.add(meshOf(ground, SOLID), meshOf(pillars, BRICK), meshOf(caps, CAP));
       g.children.forEach((m) => m.position.copy(c.center).multiplyScalar(-R));   // (its middle at the group's)
       g.position.copy(c.center).multiplyScalar(R);
       world.add(g);
@@ -763,9 +756,9 @@ export function drawBoard() {
   s = R * cells[0].center.distanceTo(cells[cells[0].nb[0]].center);   // a step, center to center
   world = new THREE.Group();
   scene.add(world);
-  const ground = bag(), pillars = bag(), caps = bag(), water = bag();
-  for (const c of cells) column(c, ground, pillars, caps, water);
-  solids = [meshOf(ground, SOLID), meshOf(water, WATER), meshOf(pillars, BRICK)];
+  const ground = bag(), pillars = bag(), caps = bag();
+  for (const c of cells) column(c, ground, pillars, caps);
+  solids = [meshOf(ground, SOLID), meshOf(pillars, BRICK)];
   blocks = [...solids, meshOf(caps, CAP)];
   world.add(...blocks);
   columns = null;
@@ -1201,7 +1194,6 @@ function frame() {
   fall(dt);
   fade(dt);
   flash.intensity *= Math.exp(-dt * 7);
-  WAVES.offset.x = (WAVES.offset.x + dt * 0.08) % 1;   // (the waves drifting)
   // the buddies: between the cells of their step, facing it, up on a pipe's mouth where there is one; through a pipe,
   // squeezed sinking into it, hidden across, stretched springing out of the other; one blown spins and shrinks away
   game.players.forEach((p, i) => {
