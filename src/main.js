@@ -6,7 +6,7 @@ import { button, pad, stick, tabs } from './ui.js';
 import { setSounds, sound } from './sound.js';
 import { NICKNAME, ROOM, join, mine, newRoom, order, room, rooms, send, show } from './online.js';
 
-const VERSION = '0.1.370';   // (the only source: set by tools/ship.sh at each commit, never by hand)
+const VERSION = '0.1.371';   // (the only source: set by tools/ship.sh at each commit, never by hand)
 const R = 100;                       // the globe's radius
 export const query = new URLSearchParams(location.search);   // (the link as opened: newGame rewrites it; debug.js reads it)
 let F = 2 * Math.max(2, Math.round((Number(query.get('f')) || 12) / 2));   // the icosahedron's faces cut into F × F (even: the pillars need it)
@@ -214,7 +214,7 @@ function bombMesh(s) {
 // a fuse's spark, of a bomb's size at s: a white-hot core, an orange glow, rays shot out (burn); its glow a flat picture
 // facing the camera, drawn its radius toward it (burn): never cutting through what the spark lies on (a bomb's ball)
 function sparkOf(s) {
-  const spark = new THREE.Group(), glowing = new THREE.Sprite(new THREE.SpriteMaterial({ map: BLOB, color: 0xff9a2a, blending: THREE.AdditiveBlending, depthWrite: false }));
+  const spark = new THREE.Group(), glowing = disc(0xff9a2a, BLOB, THREE.AdditiveBlending);
   glowing.scale.setScalar(s * 0.7);
   const rays = Array.from({ length: 7 }, () => {
     const ray = new THREE.Mesh(new THREE.CylinderGeometry(s * 0.008, s * 0.012, s * 0.25).translate(0, s * 0.125, 0), new THREE.MeshBasicMaterial({ color: 0xffe27a }));
@@ -429,15 +429,23 @@ function piped(warp, cell, slim) {
 
 // ── blasts: fire and smoke particles running along the lines, wood chips, a flash, a shake ──
 const BLAST_FRONT = 0.035;   // a blast's front: seconds per cell, from the bomb out
-// a soft blob, white at its middle, clear at its edge: each particle's picture, tinted
-const BLOB = (() => {
-  const c = document.createElement('canvas'), g = c.getContext('2d');
-  c.width = c.height = 64;
-  const r = g.createRadialGradient(32, 32, 0, 32, 32, 32);
-  r.addColorStop(0, 'rgba(255,255,255,1)'); r.addColorStop(0.5, 'rgba(255,255,255,0.85)'); r.addColorStop(1, 'rgba(255,255,255,0)');
-  g.fillStyle = r; g.fillRect(0, 0, 64, 64);
-  return new THREE.CanvasTexture(c);
-})();
+// a soft blob's opacity (GLSL), r from its middle (0) to its rim (1): full at its middle, 85 % halfway, clear at its rim:
+// each particle's shape, a spark's glow's
+const BLOB = 'max(0.0, r < 0.5 ? 1.0 - 0.3 * r : 1.7 * (1.0 - r))';
+// a disc of colour facing the camera, its opacity by falloff (GLSL: r from its middle, 0, to its rim, 1), worked out by
+// the GPU at each pixel: no picture (a browser's gradient dithered on an iPad, spotted once stretched; blurred near);
+// its size its scale, as a sprite's
+function disc(color, falloff, blending = THREE.NormalBlending) {
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.ShaderMaterial({
+    uniforms: { color: { value: new THREE.Color(color).convertLinearToSRGB() } }, transparent: true, depthWrite: false, blending,
+    vertexShader: `varying vec2 at;
+      void main() { at = position.xy * 2.0; vec4 mv = modelViewMatrix * vec4(0.0, 0.0, 0.0, 1.0); mv.xy += position.xy * length(modelMatrix[0].xyz); gl_Position = projectionMatrix * mv; }`,
+    fragmentShader: `uniform vec3 color; varying vec2 at;
+      void main() { float r = length(at); gl_FragColor = vec4(color, ${falloff}); }`,   // (its colour given as seen on screen: no conversion)
+  }));
+  m.frustumCulled = false;
+  return m;
+}
 // a pool of particles drawn as points, laid over what is behind, worked out by the GPU: each written once as it is born
 // (where, how fast, when, how long, how big from and to) in a ring of PARTICLES; then, at any time, where it is (its
 // speed slowed by e^(−3t): it has gone (1 − e^(−3t)) / 3 of it), how big and its colour (tint, GLSL: f, its age over its
@@ -447,7 +455,7 @@ function pool(order, tint) {
   const geo = new THREE.BufferGeometry();
   for (const [name, n] of [['position', 3], ['v', 3], ['time', 2], ['size', 2]]) geo.setAttribute(name, new THREE.BufferAttribute(new Float32Array(PARTICLES * n), n));
   const material = new THREE.ShaderMaterial({
-    uniforms: { map: { value: BLOB }, scale: { value: 1 }, now: { value: 0 } }, transparent: true, depthWrite: false,
+    uniforms: { scale: { value: 1 }, now: { value: 0 } }, transparent: true, depthWrite: false,
     vertexShader: `attribute vec3 v; attribute vec2 time, size; uniform float scale, now; varying float f;
       void main() {
         float t = now - time.x;
@@ -455,8 +463,8 @@ function pool(order, tint) {
         vec4 mv = modelViewMatrix * vec4(position + v * (1.0 - exp(-3.0 * t)) / 3.0, 1.0);
         gl_PointSize = mix(size.x, size.y, f) * scale / -mv.z;
         gl_Position = t < 0.0 || t >= time.y ? vec4(0.0, 0.0, -2.0, 1.0) : projectionMatrix * mv; }`,   // (unborn or burnt out: out of sight)
-    fragmentShader: `uniform sampler2D map; varying float f;
-      void main() { vec4 tint = ${tint}; gl_FragColor = vec4(tint.rgb, tint.a * texture2D(map, gl_PointCoord).a); }`,   // (tints given as seen on screen: no conversion)
+    fragmentShader: `varying float f;
+      void main() { vec4 tint = ${tint}; float r = length(gl_PointCoord * 2.0 - 1.0); gl_FragColor = vec4(tint.rgb, tint.a * ${BLOB}); }`,   // (tints given as seen on screen: no conversion)
   });
   const points = new THREE.Points(geo, material), at = geo.attributes;
   points.frustumCulled = false; points.renderOrder = order;
@@ -707,14 +715,9 @@ function blow(dt) {
     for (const c of game.cells) prism(core, c, 0, CORE_RADIUS, FLAME_BODY.clone().offsetHSL(0, 0, -0.03 * ((c.id * 7919) % 5)));
     world.add(meshOf(core, new THREE.MeshBasicMaterial({ vertexColors: true })));
     // (a corona round it, orange over the hot inside: from the core (1) to its rim, 1 − smoothstep)
-    const corona = drawn((g, n) => {
-      const r = g.createRadialGradient(n / 2, n / 2, 0, n / 2, n / 2, n / 2);
-      for (let k = 0; k <= 10; k++) r.addColorStop((1 + ((CORONA_RIM - 1) * k) / 10) / CORONA_RIM, `rgba(255,255,255,${1 - THREE.MathUtils.smoothstep(k / 10, 0, 1)})`);
-      g.fillStyle = r; g.fillRect(0, 0, n, n);
-    }, 64);
-    const coronaSprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: corona, color: FLAME_BODY, depthWrite: false }));
-    coronaSprite.scale.setScalar(2 * CORONA_RIM * CORE_RADIUS);
-    world.add(coronaSprite);
+    const corona = disc(FLAME_BODY, `1.0 - smoothstep(1.0, ${CORONA_RIM}, r * ${CORONA_RIM})`);   // (r * CORONA_RIM: in core radii)
+    corona.scale.setScalar(2 * CORONA_RIM * CORE_RADIUS);
+    world.add(corona);
     columns = game.cells.map((c) => {
       const ground = bag(), pillars = bag(), caps = bag(), g = new THREE.Group();
       column(c, ground, pillars, caps);
