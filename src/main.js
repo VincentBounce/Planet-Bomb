@@ -6,7 +6,7 @@ import { button, tabs } from './ui.js';
 import { setMusic, sound } from './sound.js';
 import { NICKNAME, ROOM, join, mine, newRoom, order, room, rooms, send, show } from './online.js';
 
-const VERSION = '0.1.337';   // (the only source: set by tools/ship.sh at each commit, never by hand)
+const VERSION = '0.1.338';   // (the only source: set by tools/ship.sh at each commit, never by hand)
 const R = 100;                       // the globe's radius
 export const query = new URLSearchParams(location.search);   // (the link as opened: newGame rewrites it; debug.js reads it)
 let F = 2 * Math.max(2, Math.round((Number(query.get('f')) || 12) / 2));   // the icosahedron's faces cut into F × F (even: the pillars need it)
@@ -688,22 +688,22 @@ function ripple(time) {
 }
 // the planet blowing off, its fuse burnt out (game.js's doom): the board drawn again cell by cell, each column with what
 // stands on it (a crate, an item, a pipe), and at its doom shot out into space, faster and faster, tumbling; the
-// planet's fuse gone, the planet's heart seen as it opens: an orange core at its middle, an orange glow round it, its
+// planet's fuse gone, the planet's heart seen as it opens: an orange core at its middle, an orange corona round it, its
 // light; a blast under each cell as it goes (shoot)
 function blow(dt) {
   if (game.time < ROUND) return;
   if (!columns) {
     world.remove(...blocks, wick);
     world.add(new THREE.PointLight(0xffa040, 8, R * 3, 0));   // (its light on the inside)
-    // (a glow round its core, orange over the hot inside: full up to the core's edge, its radius 0.3 R in the glow's
-    // 0.6 R, then fading out)
-    const glow = drawn((g, n) => {
+    // (a corona round its core, orange over the hot inside: full up to the core's edge, its radius 0.3 R in the corona's
+    // 0.5 R, then fading out)
+    const corona = drawn((g, n) => {
       const r = g.createRadialGradient(n / 2, n / 2, 0, n / 2, n / 2, n / 2);
-      r.addColorStop(0.5, '#fff'); r.addColorStop(0.7, 'rgba(255,255,255,0.6)'); r.addColorStop(1, 'rgba(255,255,255,0)');
+      r.addColorStop(0.6, '#fff'); r.addColorStop(0.8, 'rgba(255,255,255,0.8)'); r.addColorStop(1, 'rgba(255,255,255,0)');
       g.fillStyle = r; g.fillRect(0, 0, n, n);
     }, 64);
-    const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: glow, color: FLAME_BODY, depthWrite: false }));
-    halo.scale.setScalar(R * 1.2);
+    const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: corona, color: FLAME_BODY, depthWrite: false }));
+    halo.scale.setScalar(R);
     world.add(halo);
     // (its core: an orange ball, unlit, as bright as the hot inside, cell by cell a little lighter or darker as the ground)
     const core = bag();
