@@ -6,7 +6,7 @@ import { button, tabs } from './ui.js';
 import { setMusic, sound } from './sound.js';
 import { NICKNAME, ROOM, join, mine, newRoom, order, room, rooms, send, show } from './online.js';
 
-const VERSION = '0.1.315';   // (the only source: set by tools/ship.sh at each commit, never by hand)
+const VERSION = '0.1.316';   // (the only source: set by tools/ship.sh at each commit, never by hand)
 const R = 100;                       // the globe's radius
 export const query = new URLSearchParams(location.search);   // (the link as opened: newGame rewrites it; debug.js reads it)
 let F = 2 * Math.max(2, Math.round((Number(query.get('f')) || 12) / 2));   // the icosahedron's faces cut into F × F (even: the pillars need it)
@@ -691,6 +691,10 @@ function blow(dt) {
     const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: BLOB, color: FLAME_BODY, depthWrite: false }));   // (a halo round it, bigger and less clear than a spark's glow: orange on its hot yellow inside)
     halo.scale.setScalar(R * 2);
     heart.add(halo);
+    // (its core: an orange ball, unlit, as bright as the hot inside, cell by cell a little lighter or darker as the ground)
+    const core = bag();
+    for (const c of game.cells) prism(core, c, 0, R * 0.3, FLAME_BODY.clone().offsetHSL(0, 0, -0.03 * ((c.id * 7919) % 5)));
+    world.add(meshOf(core, new THREE.MeshBasicMaterial({ vertexColors: true })));
     columns = game.cells.map((c) => {
       const ground = bag(), pillars = bag(), caps = bag(), g = new THREE.Group();
       column(c, ground, pillars, caps);
