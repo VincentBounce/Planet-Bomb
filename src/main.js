@@ -6,7 +6,7 @@ import { button, pad, stick, tabs } from './ui.js';
 import { setSounds, sound } from './sound.js';
 import { NICKNAME, ROOM, join, mine, newRoom, order, room, rooms, send, show } from './online.js';
 
-const VERSION = '0.1.384';   // (the only source: set by tools/ship.sh at each commit, never by hand)
+const VERSION = '0.1.385';   // (the only source: set by tools/ship.sh at each commit, never by hand)
 const R = 100;                       // the globe's radius
 export const query = new URLSearchParams(location.search);   // (the link as opened: newGame rewrites it; debug.js reads it)
 let F = 2 * Math.max(2, Math.round((Number(query.get('f')) || 12) / 2));   // the icosahedron's faces cut into F × F (even: the pillars need it)
@@ -870,19 +870,6 @@ const watching = () => ROOM && mine < 0, playing = () => !watching() && game.pla
 // a cell you can walk to (its hover rim white, a click on it taken; red: out of reach; not playing: none, a drag
 // anywhere turning the planet)
 const reachable = (c) => playing() && game.wayTo(game.players[seat], c) >= 0;
-// (the cell chosen as the press is let go, where it is then, as a button's click: a finger slid there, its rim white,
-// then lifted; a press that turns the planet, none)
-let walking = false;
-renderer.domElement.addEventListener('pointerdown', (e) => {
-  if (e.button === 2) { game.dropBomb(game.players[seat]); return back(); }
-  const c = e.button ? -1 : under(e);
-  walking = c >= 0 && reachable(c);
-});
-renderer.domElement.addEventListener('pointerup', (e) => {
-  const c = walking ? under(e) : -1;
-  walking = false;
-  if (c >= 0 && reachable(c)) { view.goal = c; home = true; back(); }   // (the view back on you, till a drag; a cell out of reach: nothing)
-});
 // the cell hovered: a glowing rim round its top, white if you can get there, red if not (found again when the mouse
 // moves to another cell)
 // (laid on the top, over its rim, as wide; drawn over it by a deeper depth offset than CAP's: raised, it slid off the edge)
@@ -913,7 +900,7 @@ function lips() {
 }
 export let looked = 0;   // (the last cell looked for under the pointer: its ms; debug.js's)
 renderer.domElement.addEventListener('pointermove', (e) => {
-  const t0 = performance.now(), c = playing() && !dragged ? under(e) : -1;   // (not playing, or the planet dragged: no cell hovered, none looked for)
+  const t0 = performance.now(), c = playing() && !dragged && down.size < 2 ? under(e) : -1;   // (not playing, the planet dragged or pinched: no cell hovered, none looked for)
   looked = performance.now() - t0;
   if (c === (hover.userData.cells[0] ?? -1)) return;
   if (c >= 0) hover.material.color.set(reachable(c) ? 0xffffff : 0xff3b3b);
@@ -927,35 +914,54 @@ renderer.domElement.addEventListener('contextmenu', (e) => e.preventDefault());
 // you click a cell or double click off the planet (with the zoom): a drag then yours again, even on your way
 const turn = new THREE.Quaternion(), eye = new THREE.Vector3();   // (eye: the camera following you, before the turn)
 let dragged = null, home = false;
+// the pointers down on the planet (the mouse's, each finger), where each is: one, a press: on a cell you can walk to,
+// the walk chosen as it is let go, where it is then (a finger slid there, its rim white, then lifted); else a drag
+// turning the planet; two, a pinch zooming, by how much nearer or farther they are; a press joined by another finger,
+// neither a walk nor a drag any more till all are lifted (a pinch's finger on a cell: no walk, the view not locked)
+const down = new Map();
+let walking = false, pinch = 0;
 renderer.domElement.addEventListener('pointerdown', (e) => {
-  const c = under(e);
-  if (e.button || (c >= 0 && reachable(c))) return;
-  dragged = { x: e.clientX, y: e.clientY };
-  renderer.domElement.classList.add('dragging');
+  if (e.button === 2) { game.dropBomb(game.players[seat]); return back(); }
+  if (e.button) return;
+  down.set(e.pointerId, { clientX: e.clientX, clientY: e.clientY });
   renderer.domElement.setPointerCapture(e.pointerId);
+  const c = down.size === 1 ? under(e) : -1;
+  walking = c >= 0 && reachable(c);
+  dragged = down.size === 1 && !walking ? { x: e.clientX, y: e.clientY } : null;
+  renderer.domElement.classList.toggle('dragging', !!dragged);
 });
 renderer.domElement.addEventListener('pointermove', (e) => {
-  if (!dragged) return;
-  const by = (x, y, z, a) => new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(x, y, z).applyQuaternion(camera.quaternion), a);
-  turn.premultiply(by(0, 1, 0, -(e.clientX - dragged.x) * 0.008).multiply(by(1, 0, 0, -(e.clientY - dragged.y) * 0.008)));
-  dragged = { x: e.clientX, y: e.clientY };
-  home = false;
+  if (!down.has(e.pointerId)) return;
+  down.set(e.pointerId, { clientX: e.clientX, clientY: e.clientY });
+  if (down.size === 2) {
+    const [a, b] = [...down.values()], d = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
+    if (pinch) zoomBy(Math.log(pinch / d));
+    pinch = d;
+  } else if (dragged) {
+    const by = (x, y, z, a) => new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(x, y, z).applyQuaternion(camera.quaternion), a);
+    turn.premultiply(by(0, 1, 0, -(e.clientX - dragged.x) * 0.008).multiply(by(1, 0, 0, -(e.clientY - dragged.y) * 0.008)));
+    dragged = { x: e.clientX, y: e.clientY };
+    home = false;
+  }
 });
-renderer.domElement.addEventListener('pointerup', () => { dragged = null; renderer.domElement.classList.remove('dragging'); });
+// (a pointer lifted: the last one, a press's walk, if it was one; cancelled by the browser: no walk)
+const lift = (e, walk) => {
+  if (!down.delete(e.pointerId)) return;
+  pinch = 0;
+  if (down.size) return;
+  const c = walk && walking ? under(e) : -1;
+  walking = false;
+  dragged = null;
+  renderer.domElement.classList.remove('dragging');
+  if (c >= 0 && reachable(c)) { view.goal = c; home = true; back(); }   // (the view back on you, till a drag; a cell out of reach: nothing)
+};
+renderer.domElement.addEventListener('pointerup', (e) => lift(e, true));
+renderer.domElement.addEventListener('pointercancel', (e) => lift(e, false));
 renderer.domElement.addEventListener('dblclick', (e) => { if (under(e) < 0 || !playing()) { view.zoom = 1; home = true; back(); } });   // (off the planet, or anywhere not playing: the zoom and the view back as they start, on you if you play)
 addEventListener('blur', () => held.clear());
 // the zoom by a step k (out: more than 0), ×4 in to ×0.3 out: the wheel, the keys - and =
 const zoomBy = (k) => { view.zoom = THREE.MathUtils.clamp(view.zoom * Math.exp(k), 0.25, 1 / 0.3); };
 addEventListener('wheel', (e) => zoomBy(e.deltaY * 0.001), { passive: true });
-// (two fingers: a pinch zooms, the drag let go)
-let pinch = 0;
-renderer.domElement.addEventListener('touchmove', (e) => {
-  if (e.touches.length !== 2) { pinch = 0; return; }
-  const d = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY);
-  if (pinch) zoomBy(Math.log(pinch / d));
-  pinch = d;
-  dragged = null;
-}, { passive: true });
 // the touch pad: the stick walking as the arrow keys, a round bomb button; shown on a touch screen (debug.js: anyway)
 const touch = document.body.appendChild(Object.assign(document.createElement('div'), { id: 'touch' }));
 let thumb = [0, 0];
