@@ -183,7 +183,16 @@ export function makeGame(f, seed, people) {
   // (a bomb on a pipe, dropped or pushed in: through it at once, its fuse burning on, out of the other; warp: its way,
   // for main.js to draw, as a walker's)
   function piped(b) {
-    if (twin.has(b.cell)) { b.warp = { from: b.cell, t: 0 }; b.cell = twin.get(b.cell); b.slide = null; }
+    const out = exit(b.cell);
+    if (out >= 0) { b.warp = { from: b.cell, t: 0 }; b.cell = out; b.slide = null; }
+  }
+  // a pipe's way out: its twin, or, that one blown off, the pipe left nearest to it, the same on a page and its room;
+  // -1 none (not a pipe, or none left)
+  function exit(c) {
+    if (!twin.has(c)) return -1;
+    const t = cells[twin.get(c)], left = pipes.filter((p) => p.id !== c && g.time < doom[p.id]);
+    if (g.time < doom[t.id]) return t.id;
+    return left.length ? left.reduce((a, b) => (b.center.dot(t.center) > a.center.dot(t.center) ? b : a)).id : -1;
   }
   // (the item on the cell it stands on: past a step's middle, the one it enters)
   function pickUp(p) {
@@ -305,7 +314,8 @@ export function makeGame(f, seed, people) {
     if ((p.t += ((p.bot ? 1 : Math.max(0, p.go)) * dt * pace) / (STEP * long)) < 1) return;
     const by = p.cell;
     p.cell = p.to; p.to = -1; p.t = 0; p.from = null;
-    if (twin.has(p.cell)) { p.warp = { from: p.cell, by, t: 0 }; p.cell = twin.get(p.cell); }
+    const out = exit(p.cell);
+    if (out >= 0) { p.warp = { from: p.cell, by, t: 0 }; p.cell = out; }
   }
 
   // a person's frame online, k: { dt, move (a cell, −1 none), go }: on the server as its page sent it, in its order; by
@@ -327,6 +337,6 @@ export function makeGame(f, seed, people) {
     return players.at(-1);
   }
 
-  const g = { time: 0, root: root.id, doom, cells, wall, item, bombs, flames, blasts, players, at, spot, startOf, ahead, blastOf, canStep, move, dropBomb, wayTo, addPlayer, command, botThink, update, twin };   // (time: the round's, s; twin: a pipe's, main.js's clicked pipe reached, debug.js's pipes taken away)
+  const g = { time: 0, root: root.id, doom, cells, wall, item, bombs, flames, blasts, players, at, spot, startOf, ahead, blastOf, canStep, move, dropBomb, wayTo, addPlayer, command, botThink, update, twin, exit };   // (time: the round's, s; twin: debug.js's pipes taken away; exit: main.js's clicked pipe reached)
   return g;
 }

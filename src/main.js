@@ -6,7 +6,7 @@ import { button, tabs } from './ui.js';
 import { setMusic, sound } from './sound.js';
 import { NICKNAME, ROOM, join, mine, newRoom, order, room, rooms, send, show } from './online.js';
 
-const VERSION = '0.1.322';   // (the only source: set by tools/ship.sh at each commit, never by hand)
+const VERSION = '0.1.323';   // (the only source: set by tools/ship.sh at each commit, never by hand)
 const R = 100;                       // the globe's radius
 export const query = new URLSearchParams(location.search);   // (the link as opened: newGame rewrites it; debug.js reads it)
 let F = 2 * Math.max(2, Math.round((Number(query.get('f')) || 12) / 2));   // the icosahedron's faces cut into F × F (even: the pillars need it)
@@ -952,9 +952,9 @@ function think(p) {
       p.go = next >= 0 ? 1 : 0;
       return;
     }
-    // (there: on it, or out of its twin when it is a pipe)
+    // (there: on it, or out of its way out when it is a pipe)
     const next = game.wayTo(p, view.goal);
-    if (next < 0 || next === p.cell || game.twin.get(view.goal) === p.cell) { view.goal = -1; return; }
+    if (next < 0 || next === p.cell || game.exit(view.goal) === p.cell) { view.goal = -1; return; }
     view.step = null;   // (a step the mouse started: chosen again once by the keys)
     game.move(p, next);
     p.go = 1;
