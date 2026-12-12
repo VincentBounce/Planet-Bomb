@@ -6,7 +6,7 @@ import { button, tabs } from './ui.js';
 import { setMusic, sound } from './sound.js';
 import { NICKNAME, ROOM, join, mine, newRoom, order, room, rooms, send, show } from './online.js';
 
-const VERSION = '0.1.320';   // (the only source: set by tools/ship.sh at each commit, never by hand)
+const VERSION = '0.1.321';   // (the only source: set by tools/ship.sh at each commit, never by hand)
 const R = 100;                       // the globe's radius
 export const query = new URLSearchParams(location.search);   // (the link as opened: newGame rewrites it; debug.js reads it)
 let F = 2 * Math.max(2, Math.round((Number(query.get('f')) || 12) / 2));   // the icosahedron's faces cut into F × F (even: the pillars need it)
@@ -720,6 +720,8 @@ function blow(dt) {
   columns.forEach((g, c) => {
     const u = game.time - game.doom[c];
     if (u <= 0) return;
+    if (!g.userData.out) shots.push({ age: 0, lines: [Array.from({ length: 10 }, (_, k) => game.cells[c].center.clone().multiplyScalar(R * 0.3 + (R * 0.7 + s * 4) * (k / 9)))], reach: [0] });   // (as it goes, a blast under it from the core out, past it)
+    g.userData.out = true;
     g.position.copy(game.cells[c].center).multiplyScalar(R + flight(c));
     g.rotateOnAxis(g.userData.axis, dt * 3);
   });
