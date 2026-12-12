@@ -190,8 +190,8 @@ export function makeGame(f, seed, people) {
   // -1 none (not a pipe, or none left)
   function exit(c) {
     if (!twin.has(c)) return -1;
-    const t = cells[twin.get(c)], left = pipes.filter((p) => p.id !== c && g.time < doom[p.id]);
-    if (g.time < doom[t.id]) return t.id;
+    const t = cells[twin.get(c)], left = pipes.filter((p) => p.id !== c && !gone(p.id));
+    if (!gone(t.id)) return t.id;
     return left.length ? left.reduce((a, b) => (b.center.dot(t.center) > a.center.dot(t.center) ? b : a)).id : -1;
   }
   // (the item on the cell it stands on: past a step's middle, the one it enters)
@@ -209,10 +209,13 @@ export function makeGame(f, seed, people) {
   }
 
   // the bots ──────────────────────────────────────────────────
-  // the cells a blast will reach (the bombs', a bomb not yet dropped's) or burning now
+  // a cell blown off, or blowing off within soon s
+  const gone = (c, soon = 0) => g.time + soon >= doom[c];
+  // the cells a blast will reach (the bombs', a bomb not yet dropped's), burning now, or blowing off within a second
   function danger(extra) {
     const d = new Set(flames.keys());
     for (const b of extra ? [...bombs, extra] : bombs) for (const c of blastOf(b.cell, b.fire)) d.add(c);
+    for (const c of cells) if (gone(c.id, 1)) d.add(c.id);
     return d;
   }
   // where a step into c leaves you: out of its way out when it is a pipe, else on it
@@ -281,7 +284,7 @@ export function makeGame(f, seed, people) {
       }
       if (b.warp && (b.warp.t += dt) >= SINK + TRAVEL + RISE) b.warp = null;
     }
-    for (const b of [...bombs]) if (g.time >= doom[b.cell]) bombs.splice(bombs.indexOf(b), 1);   // (its cell blown off: gone with it, never blowing)
+    for (const b of [...bombs]) if (gone(b.cell)) bombs.splice(bombs.indexOf(b), 1);   // (its cell blown off: gone with it, never blowing)
     for (let b; (b = bombs.find((x) => x.t <= 0)); ) explode(b);
     for (const [c, t] of flames) {
       if (t > dt) { flames.set(c, t - dt); continue; }
@@ -296,14 +299,17 @@ export function makeGame(f, seed, people) {
       if (!p.bot && !driven) think(p, dt);
       if (!driven) step(p, dt);
       pickUp(p);
-      if ((flames.has(at(p)) && !(p.shield > 0)) || g.time >= doom[at(p)]) { p.alive = false; continue; }   // (shielded: blasts harmless)
+      if ((flames.has(at(p)) && !(p.shield > 0)) || gone(at(p))) { p.alive = false; continue; }   // (shielded: blasts harmless)
       if (p.bot && p.to < 0 && !p.idle) botThink(p, dt);   // (idle: a dummy, standing still)
     }
   }
 
   // (warping: neither moving nor burnt, already on the far pipe for the rules; main.js draws the way)
   function warping(p, dt) {
-    if (p.warp && (p.warp.t += dt) < SINK + TRAVEL + RISE) return true;
+    if (!p.warp) return false;
+    // (its way out blown off as it travels: up out of the pipe left nearest it now, if any)
+    if ((p.warp.t += dt) >= SINK + TRAVEL && gone(p.cell) && exit(p.warp.from) >= 0) p.cell = exit(p.warp.from);
+    if (p.warp.t < SINK + TRAVEL + RISE) return true;
     p.warp = null;
     return false;
   }
@@ -330,9 +336,9 @@ export function makeGame(f, seed, people) {
     step(p, k.dt);
   }
 
-  // the first step of p's shortest way to the cell goal, through the cells it may step on, a pipe only as the goal
-  // (else it would warp on the way): itself there, -1 when there is none
-  const wayTo = (p, goal) => firstStep(p.cell, (c) => c === goal || c === exit(goal), (c) => canStep(p, c));   // (a pipe: out of its way out)
+  // the first step of p's shortest way to the cell goal, through the cells it may step on and not blown off (a pipe:
+  // out of its way out): itself there, -1 when there is none
+  const wayTo = (p, goal) => firstStep(p.cell, (c) => c === goal || c === exit(goal), (c) => canStep(p, c) && !gone(c));
 
   // a walker added on the cell c, after the game's start (debug.js's dummy)
   function addPlayer(p, c) {
