@@ -9,6 +9,7 @@ Checked, fine:
 - **A pushed bomb sliding into a pipe**: through it, out of its way out.
 - **Every size, the whole end**: no error; 60 fps playing; Huge 54 fps as it blows off.
 - **🪜 ending up on a crate** (by the rules: up on a crate, a walker steps on to the crates beside or down): never stuck.
+- **Online, playing through pipes** (a room of its own, 2 warps by clicks): no put back, no drop, no error.
 - **🛡️ ending inside a blast**: gone at once if the flame is still there (the rule as it is).
 
 Fixed (v0.1.345):
