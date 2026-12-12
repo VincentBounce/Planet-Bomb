@@ -59,8 +59,8 @@ to their twin, across the planet.
   followed, louder the nearer; a fuse's crackle up to 10; a death, an item picked up, your own warp always full.
 - **The lake**: its water under the grass, ripples rolling over its facets along the north.
 - **The planet's end**: each cell shot out into space, tumbling, faster and faster, with a blast under it from the
-  core out; inside, the planet lit hot yellow by its core, an orange ball of hexagons, a corona round it, full against
-  it then fading out; the pipes' tubes on down to it, meeting their twins'.
+  core out; inside, the planet lit hot yellow by its core, an orange ball of hexagons, a corona round it (full against
+  it, 80 % at 1.2 core radii, clear at 1.67); the pipes' tubes on down to it, meeting their twins'.
 
 Run it locally: `python3 tools/serve.py` then http://localhost:8360. Built with [three.js](https://threejs.org/) (MIT);
 the rooms run on Cloudflare Workers (`server/`); every model and sound is made by code.
