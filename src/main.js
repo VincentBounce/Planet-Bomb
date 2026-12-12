@@ -6,7 +6,7 @@ import { button, pad, stick, tabs } from './ui.js';
 import { setSounds, sound } from './sound.js';
 import { NICKNAME, ROOM, join, mine, newRoom, order, room, rooms, send, show } from './online.js';
 
-const VERSION = '0.1.379';   // (the only source: set by tools/ship.sh at each commit, never by hand)
+const VERSION = '0.1.380';   // (the only source: set by tools/ship.sh at each commit, never by hand)
 const R = 100;                       // the globe's radius
 export const query = new URLSearchParams(location.search);   // (the link as opened: newGame rewrites it; debug.js reads it)
 let F = 2 * Math.max(2, Math.round((Number(query.get('f')) || 12) / 2));   // the icosahedron's faces cut into F × F (even: the pillars need it)
@@ -724,6 +724,7 @@ function ripple(time) {
 }
 // the planet's core's radius; its corona's rim, in core radii: full against the core, fading out along an S to its rim
 const CORE_RADIUS = R * 0.3, CORONA_RIM = 5 / 3;
+const LEMON = 0xfff240, BLAZE = 0xff5a00;   // (the heart's lemon, as its jets'; its light's on the inside, the crust lit bright orange)
 // the planet blowing off, its fuse burnt out (game.js's doom): each cell at its doom shot out into space, faster and
 // faster, tumbling, with what stands on it (the board's own by the GPU, blowable; a pipe, an item: carry); the planet's
 // fuse gone, its heart lit, seen as it opens (heart: drawn with the board, its core, its corona, its light off till
@@ -736,6 +737,7 @@ function blow(dt) {
   // its heart's, on the inside: one light, never another added nor taken away, which would make every material anew)
   fireLight.position.copy(burning ? wick.userData.spark.position : new THREE.Vector3());
   Object.assign(fireLight, burning ? { intensity: 6, distance: s * 16 } : { intensity: 8, distance: R * 3 });
+  fireLight.color.set(burning ? 0xffa040 : BLAZE);
   for (; launched < doomed.length && gone(doomed[launched]); launched++) {   // (as it goes, a blast under it from the core out, past it)
     const home = game.cells[doomed[launched]].center;
     shots.push({ age: 0, lines: [Array.from({ length: 10 }, (_, k) => home.clone().multiplyScalar(CORE_RADIUS + (R - CORE_RADIUS + s * 4) * (k / 9)))], reach: [0], flames: lemon });
@@ -750,8 +752,8 @@ function blow(dt) {
 // the far side
 function drawHeart() {
   const core = bag();
-  for (const c of game.cells) prism(core, c, 0, CORE_RADIUS, FLAME_BODY.clone().offsetHSL(0, 0, -0.03 * ((c.id * 7919) % 5)));
-  const corona = disc(FLAME_BODY, `1.0 - smoothstep(1.0, ${CORONA_RIM}, r * ${CORONA_RIM})`);   // (r * CORONA_RIM: in core radii)
+  for (const c of game.cells) prism(core, c, 0, CORE_RADIUS, new THREE.Color(LEMON).offsetHSL(0, 0, -0.03 * ((c.id * 7919) % 5)));
+  const corona = disc(LEMON, `1.0 - smoothstep(1.0, ${CORONA_RIM}, r * ${CORONA_RIM})`);   // (r * CORONA_RIM: in core radii)
   corona.scale.setScalar(2 * CORONA_RIM * CORE_RADIUS);
   fireLight = new THREE.PointLight(0xffa040, 6, s * 16, 0);
   world.add(meshOf(core, new THREE.MeshBasicMaterial({ vertexColors: true })), corona, fireLight);
