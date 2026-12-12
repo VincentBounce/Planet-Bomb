@@ -6,7 +6,7 @@ import { button, pad, stick, tabs } from './ui.js';
 import { setSounds, sound } from './sound.js';
 import { NICKNAME, ROOM, join, mine, newRoom, order, room, rooms, send, show } from './online.js';
 
-const VERSION = '0.1.382';   // (the only source: set by tools/ship.sh at each commit, never by hand)
+const VERSION = '0.1.383';   // (the only source: set by tools/ship.sh at each commit, never by hand)
 const R = 100;                       // the globe's radius
 export const query = new URLSearchParams(location.search);   // (the link as opened: newGame rewrites it; debug.js reads it)
 let F = 2 * Math.max(2, Math.round((Number(query.get('f')) || 12) / 2));   // the icosahedron's faces cut into F × F (even: the pillars need it)
@@ -960,9 +960,7 @@ renderer.domElement.addEventListener('touchmove', (e) => {
 const touch = document.body.appendChild(Object.assign(document.createElement('div'), { id: 'touch' }));
 let thumb = [0, 0];
 stick(touch, (way) => { thumb = way; if (way[0] || way[1]) { mark(hover, []); back(); } });
-// (a bomb drawn in white outline: its ball, its neck, its fuse curling up, a spark)
-const BOMB_ICON = '<svg viewBox="0 0 48 48" width="68" height="68" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><circle cx="20" cy="30" r="13"/><rect x="25" y="14" width="9" height="7" rx="1.5" transform="rotate(45 29.5 17.5)"/><path d="M33 13c1-5 4-7 8-6"/><path d="M41 1v3M41 10v2M35 6h2M45 6h2M37 2l1.5 1.5M44.5 9.5L46 11M45 2l-1.5 1.5"/></svg>';
-pad(touch, Object.assign(document.createElement('div'), { innerHTML: BOMB_ICON }).firstChild, 'Drop a bomb', () => { game.dropBomb(game.players[seat]); back(); });
+pad(touch, '', 'Drop a bomb', () => { game.dropBomb(game.players[seat]); back(); });   // (its ring a bomb's ball, its neck drawn on it: index.html)
 export const showTouch = (on) => { touch.hidden = !on; };
 showTouch(matchMedia('(pointer: coarse)').matches);
 

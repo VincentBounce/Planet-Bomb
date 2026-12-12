@@ -34,6 +34,7 @@
   .stick .knob { width: 52px; height: 52px; border-radius: 50%; background: #ffffffb0; box-shadow: 0 2px 6px #0003; }
   .pad { width: 120px; height: 120px; border-radius: 50%; display: grid; place-items: center; background: #ffffff40; border: 2px solid #ffffff90; padding: 0; cursor: pointer; }   /* (ui.js's pad button: round, see-through, as the stick) */
   #touch .pad { position: fixed; right: 24px; top: 50%; transform: translateY(-50%); }   /* (the bomb: halfway up the right edge, under the right thumb) */
+  #touch .pad::after { content: ''; position: absolute; left: 50%; top: 50%; width: 24px; height: 14px; border: 2px solid #ffffff90; border-bottom: 0; background: #ffffff40; transform: translate(-50%, -50%) rotate(45deg) translateY(-67px); }   /* (its neck, |_| on its ring, up to the right: the ring a bomb's ball) */
   .pad:active { background: #ffffff90; }   /* (pressed: lighter) */
   #info { max-width: 460px; line-height: 1.5; }   /* (Planet Bomb's: how it plays, the credits) */
   #info h3 { margin: 8px 0 2px; font-size: 13px; }
