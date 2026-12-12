@@ -6,7 +6,7 @@ import { button, pad, stick, tabs } from './ui.js';
 import { setSounds, sound } from './sound.js';
 import { NICKNAME, ROOM, join, mine, newRoom, order, room, rooms, send, show } from './online.js';
 
-const VERSION = '0.1.377';   // (the only source: set by tools/ship.sh at each commit, never by hand)
+const VERSION = '0.1.378';   // (the only source: set by tools/ship.sh at each commit, never by hand)
 const R = 100;                       // the globe's radius
 export const query = new URLSearchParams(location.search);   // (the link as opened: newGame rewrites it; debug.js reads it)
 let F = 2 * Math.max(2, Math.round((Number(query.get('f')) || 12) / 2));   // the icosahedron's faces cut into F × F (even: the pillars need it)
@@ -483,6 +483,7 @@ function pool(order, tint) {
         gl_PointSize = mix(size.x, size.y, f) * scale / -mv.z;
         gl_Position = t < 0.0 || t >= time.y ? vec4(0.0, 0.0, -2.0, 1.0) : projectionMatrix * mv; }`,   // (unborn or burnt out: out of sight)
     fragmentShader: `varying float f;
+      vec3 hsl(float h, float s, float l) { vec3 k = clamp(abs(mod(h * 6.0 + vec3(0.0, 4.0, 2.0), 6.0) - 3.0) - 1.0, 0.0, 1.0); return l + s * (k - 0.5) * (1.0 - abs(2.0 * l - 1.0)); }
       void main() { vec4 tint = ${tint}; float r = length(gl_PointCoord * 2.0 - 1.0); gl_FragColor = vec4(tint.rgb, tint.a * ${BLOB}); }`,   // (tints given as seen on screen: no conversion)
   });
   const points = new THREE.Points(geo, material), at = geo.attributes;
@@ -509,10 +510,10 @@ function pool(order, tint) {
   }
   return { material, add, update, clear };
 }
-// fire: white-hot, then orange, then red, fading; lemon (the planet's heart's jets): white-hot, then lemon yellow as the
-// hot inside, then light orange, fading; smoke: grey, thin; ash: dark, thick
-const fire = pool(3, `vec4(f < 0.3 ? mix(vec3(1.0, 0.85, 0.3), vec3(1.0, 0.38, 0.05), f / 0.3) : mix(vec3(1.0, 0.38, 0.05), vec3(0.8, 0.08, 0.02), (f - 0.3) / 0.7), pow(1.0 - f, 1.2))`);
-const lemon = pool(3, `vec4(f < 0.3 ? mix(vec3(1.0, 1.0, 0.85), vec3(1.0, 0.95, 0.25), f / 0.3) : mix(vec3(1.0, 0.95, 0.25), vec3(1.0, 0.6, 0.1), (f - 0.3) / 0.7), pow(1.0 - f, 1.2))`);
+// a flame's tint (GLSL, f its age over its life) from its hue: white-hot, its hue, then redder and darker, fading;
+// fire orange, lemon (the planet's heart's jets) lemon yellow as the hot inside; smoke: grey, thin; ash: dark, thick
+const flameTint = (hue) => `vec4(hsl(${hue} - 0.07 * f, 1.0, 0.4 + 0.55 * pow(1.0 - f, 3.0)), pow(1.0 - f, 1.2))`;
+const fire = pool(3, flameTint(0.08)), lemon = pool(3, flameTint(0.15));
 const smoke = pool(2, 'vec4(0.62, 0.6, 0.64, 0.22 * min(1.0, f * 4.0) * (1.0 - f))'), ash = pool(2, 'vec4(0.2, 0.18, 0.18, 0.7 * min(1.0, f * 6.0) * (1.0 - f))');
 const pools = [fire, lemon, smoke, ash];
 const jitter = (k) => new THREE.Vector3().randomDirection().multiplyScalar(k);
