@@ -1,27 +1,27 @@
 # Planet Bomb — to do
 
-## Edge cases (to check at the next break)
+## Edge cases (checked 2026-12-12, lunch; the scripts in `_To delete/edge.js`, `edge2.js`)
 
-Asked:
-- **Watch, a bot followed into a pipe**: the camera follows it through and takes it again as it comes out?
-- **2+ walkers on the same cell as it blows off** (the same frame): a draw shown, or a winner picked?
+Checked, fine:
+- **Watch, a bot followed into a pipe**: through 8 warps the camera stayed on it (0.0° off), no error.
+- **Spawns**: never on a wall (lake, pillar, crate) nor a pipe: 15 games, every size, 3 seeds.
+- **A new game during the planet's end**: no error, nothing left over.
+- **A pushed bomb sliding into a pipe**: through it, out of its way out.
+- **Every size, the whole end**: no error; 60 fps playing; Huge 54 fps as it blows off.
+- **🪜 ending up on a crate** (by the rules: up on a crate, a walker steps on to the crates beside or down): never stuck.
+- **🛡️ ending inside a blast**: gone at once if the flame is still there (the rule as it is).
 
-Thought of:
-- **The last two gone in the same blast** (or the same frame): a draw?
-- **A walker or a bomb mid-warp when its way out blows off**: it lands on a cell gone (dead, the bomb gone), or is it
-  sent on to the next pipe left? Today the exit is chosen as it goes in.
-- **Online, a pipe taken just as its twin blows**: the page plays you ahead of the room (its time later): it may pick
-  another way out than the room → a put back?
-- **A click's goal blown off before you get there**: the walk stops, the goal cleared?
-- **A bot's way through a pipe whose way out blows on the way**: walks into death?
-- **A pushed bomb sliding into a pipe**: through, and out of the right way out?
-- **🪜 ending while up on a crate**: stuck up there, or able to step down only?
-- **🛡️ ending inside a blast**: dead at once?
-- **New game during a warp, a glide or the planet's end**: nothing left over (warp, corona, core, jets, particles)?
-- **Watch, every walker gone**: the camera stays, no error?
-- **Watch, the followed one gone**: on to the next alive (glide)?
-- **Tiny, everything blown in 16 s**: the end shown before the last cell goes?
-- **Spawns**: never on the lake, a pipe or a crate (all sizes)?
+Fixed (v0.1.345):
+- **A click's way over a hole**: it walked into a cell blown off; now never over one.
+- **Bots and holes**: cells blowing within a second are danger to them (their mean life in the end, Medium: 14 → 21 s).
+- **Mid-warp, its way out blown off**: it died coming up; now up out of the pipe left nearest it.
+
+Open, to decide:
+- **2+ gone the same frame** (the same cell blown, or the last two in one blast): no "Draw"; playing: "Boom: you
+  are out"; watching: "Nobody wins". A "Draw" banner?
+- **The keys walk into a hole** (death): wanted, or a hole as a wall to the keys too?
+- **Online, a pipe taken just as its twin blows**: the page ahead of the room may pick another way out (a put
+  back); not tested.
 
 ## Later
 
