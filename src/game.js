@@ -99,9 +99,9 @@ export function makeGame(f, seed, people) {
   // (the fuse's own cell first, as the fuse burns out; then the others, each at a time drawn at random over BLOW_PER_CELL s a cell)
   doom[left.shift()] = ROUND;
   for (const when of left.map(() => ROUND + rand() * BLOW_PER_CELL * N).sort((a, b) => a - b)) {
-    const first = Math.min(...left.map((c) => ring[c])), w = (c) => [6, 3, 1][ring[c] - first] ?? 0;
-    let x = rand() * left.reduce((t, c) => t + w(c), 0);
-    doom[left.splice(left.findIndex((c) => (x -= w(c)) < 0), 1)[0]] = when;
+    const first = Math.min(...left.map((c) => ring[c])), weight = (c) => [6, 3, 1][ring[c] - first] ?? 0;
+    let draw = rand() * left.reduce((sum, c) => sum + weight(c), 0);
+    doom[left.splice(left.findIndex((c) => (draw -= weight(c)) < 0), 1)[0]] = when;
   }
 
   // (a person may start with more: { bombs: 2 })

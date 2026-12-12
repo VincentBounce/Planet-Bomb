@@ -6,7 +6,7 @@ import { button, tabs } from './ui.js';
 import { setMusic, sound } from './sound.js';
 import { NICKNAME, ROOM, join, mine, newRoom, order, room, rooms, send, show } from './online.js';
 
-const VERSION = '0.1.349';   // (the only source: set by tools/ship.sh at each commit, never by hand)
+const VERSION = '0.1.350';   // (the only source: set by tools/ship.sh at each commit, never by hand)
 const R = 100;                       // the globe's radius
 export const query = new URLSearchParams(location.search);   // (the link as opened: newGame rewrites it; debug.js reads it)
 let F = 2 * Math.max(2, Math.round((Number(query.get('f')) || 12) / 2));   // the icosahedron's faces cut into F × F (even: the pillars need it)
@@ -678,13 +678,13 @@ function column(c, ground, pillars, caps, water = ground) {
 // the lake's ripples: each of its triangles lighter or darker as a wave rolls over it along NORTH, its crests two steps
 // apart, one every 2 s (its colours from its own, each frame)
 function ripple(time) {
-  const col = lake.geometry.attributes.color, p = lake.geometry.attributes.position.array, base = lake.userData.base;
-  for (let i = 0; i < p.length; i += 9) {
-    const along = [0, 1, 2].reduce((t, k) => t + NORTH.x * p[i + k * 3] + NORTH.y * p[i + k * 3 + 1] + NORTH.z * p[i + k * 3 + 2], 0) / 3;
-    const f = 1 + 0.08 * Math.sin((along * Math.PI) / s - time * Math.PI);
-    for (let j = i; j < i + 9; j++) col.array[j] = base[j] * f;
+  const color = lake.geometry.attributes.color, at = lake.geometry.attributes.position.array, base = lake.userData.base;
+  for (let i = 0; i < at.length; i += 9) {   // (a triangle: its 3 corners' x, y, z)
+    const along = [0, 1, 2].reduce((sum, k) => sum + NORTH.x * at[i + k * 3] + NORTH.y * at[i + k * 3 + 1] + NORTH.z * at[i + k * 3 + 2], 0) / 3;
+    const shade = 1 + 0.08 * Math.sin((along * Math.PI) / s - time * Math.PI);
+    for (let j = i; j < i + 9; j++) color.array[j] = base[j] * shade;
   }
-  col.needsUpdate = true;
+  color.needsUpdate = true;
 }
 const CORE_RADIUS = R * 0.3, CORONA_FULL = 1, CORONA_RIM = 5 / 3;   // the planet's core's radius; its corona full to CORONA_FULL, fading out to CORONA_RIM, in core radii
 // the planet blowing off, its fuse burnt out (game.js's doom): the board drawn again cell by cell, each column with what
