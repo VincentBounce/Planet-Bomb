@@ -6,7 +6,7 @@ import { button, tabs } from './ui.js';
 import { setMusic, sound } from './sound.js';
 import { NICKNAME, ROOM, join, mine, newRoom, order, room, rooms, send, show } from './online.js';
 
-const VERSION = '0.1.319';   // (the only source: set by tools/ship.sh at each commit, never by hand)
+const VERSION = '0.1.320';   // (the only source: set by tools/ship.sh at each commit, never by hand)
 const R = 100;                       // the globe's radius
 export const query = new URLSearchParams(location.search);   // (the link as opened: newGame rewrites it; debug.js reads it)
 let F = 2 * Math.max(2, Math.round((Number(query.get('f')) || 12) / 2));   // the icosahedron's faces cut into F × F (even: the pillars need it)
@@ -436,62 +436,68 @@ const BLOB = (() => {
   g.fillStyle = r; g.fillRect(0, 0, 64, 64);
   return new THREE.CanvasTexture(c);
 })();
-// a pool of particles drawn as points, each { p, v, age, life, size: [from, to], tint(f) → [r, g, b, a] } (f: its age
-// over its life), laid over what is behind
-function pool(blending, order) {
-  const max = 4000, geo = new THREE.BufferGeometry();
-  geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(max * 3), 3));
-  geo.setAttribute('tint', new THREE.BufferAttribute(new Float32Array(max * 4), 4));
-  geo.setAttribute('size', new THREE.BufferAttribute(new Float32Array(max), 1));
+// a pool of particles drawn as points, laid over what is behind, worked out by the GPU: each written once as it is born
+// (where, how fast, when, how long, how big from and to) in a ring of PARTICLES; then, at any time, where it is (its
+// speed slowed by e^(−3t): it has gone (1 − e^(−3t)) / 3 of it), how big and its colour (tint, GLSL: f, its age over its
+// life, to [r, g, b, a]); one not born yet or burnt out, not drawn
+const PARTICLES = 1 << 15;
+function pool(order, tint) {
+  const geo = new THREE.BufferGeometry();
+  for (const [name, n] of [['position', 3], ['v', 3], ['time', 2], ['size', 2]]) geo.setAttribute(name, new THREE.BufferAttribute(new Float32Array(PARTICLES * n), n));
   const material = new THREE.ShaderMaterial({
-    uniforms: { map: { value: BLOB }, scale: { value: 1 } }, transparent: true, depthWrite: false, blending,
-    vertexShader: `attribute vec4 tint; attribute float size; uniform float scale; varying vec4 vTint;
-      void main() { vTint = tint; vec4 mv = modelViewMatrix * vec4(position, 1.0); gl_PointSize = size * scale / -mv.z; gl_Position = projectionMatrix * mv; }`,
-    fragmentShader: `uniform sampler2D map; varying vec4 vTint;
-      void main() { gl_FragColor = vec4(vTint.rgb, vTint.a * texture2D(map, gl_PointCoord).a); }`,   // (tints given as seen on screen: no conversion)
+    uniforms: { map: { value: BLOB }, scale: { value: 1 }, now: { value: 0 } }, transparent: true, depthWrite: false,
+    vertexShader: `attribute vec3 v; attribute vec2 time, size; uniform float scale, now; varying float f;
+      void main() {
+        float t = now - time.x;
+        f = t / time.y;
+        vec4 mv = modelViewMatrix * vec4(position + v * (1.0 - exp(-3.0 * t)) / 3.0, 1.0);
+        gl_PointSize = mix(size.x, size.y, f) * scale / -mv.z;
+        gl_Position = t < 0.0 || t >= time.y ? vec4(0.0, 0.0, -2.0, 1.0) : projectionMatrix * mv; }`,   // (unborn or burnt out: out of sight)
+    fragmentShader: `uniform sampler2D map; varying float f;
+      void main() { vec4 tint = ${tint}; gl_FragColor = vec4(tint.rgb, tint.a * texture2D(map, gl_PointCoord).a); }`,   // (tints given as seen on screen: no conversion)
   });
-  const points = new THREE.Points(geo, material), list = [];
+  const points = new THREE.Points(geo, material), at = geo.attributes;
   points.frustumCulled = false; points.renderOrder = order;
   scene.add(points);
-  function update(dt, onDeath) {
-    const P = geo.attributes.position.array, T = geo.attributes.tint.array, S = geo.attributes.size.array;
-    let n = 0;
-    for (const q of [...list]) {
-      if ((q.age += dt) >= q.life) { list.splice(list.indexOf(q), 1); onDeath?.(q); continue; }
-      if (n === max) continue;
-      q.p.addScaledVector(q.v, dt);
-      q.v.multiplyScalar(Math.exp(-dt * 3));
-      const f = q.age / q.life;
-      P.set([q.p.x, q.p.y, q.p.z], n * 3); T.set(q.tint(f), n * 4); S[n] = q.size[0] + (q.size[1] - q.size[0]) * f;
-      n++;
-    }
-    geo.setDrawRange(0, n);
-    for (const a of ['position', 'tint', 'size']) geo.attributes[a].needsUpdate = true;
+  let now = 0, next = 0, from = 0, to = 0;   // (the pool's clock; the next place in the ring; the places written since the last frame)
+  // a particle born in wait s: where, how fast, how long, how big from and to
+  function add(p, v, life, [a, b], wait = 0) {
+    at.position.setXYZ(next, p.x, p.y, p.z); at.v.setXYZ(next, v.x, v.y, v.z); at.time.setXY(next, now + wait, life); at.size.setXY(next, a, b);
+    from = Math.min(from, next); to = Math.max(to, next + 1);
+    next = (next + 1) % PARTICLES;
   }
-  return { list, material, update };
+  // the clock on; the places written sent to the GPU
+  function update(dt) {
+    material.uniforms.now.value = now += dt;
+    if (from >= to) return;
+    for (const a of Object.values(at)) { a.clearUpdateRanges(); a.addUpdateRange(from * a.itemSize, (to - from) * a.itemSize); a.needsUpdate = true; }
+    [from, to] = [PARTICLES, 0];
+  }
+  // none left (another board): each burnt out
+  function clear() {
+    at.time.array.fill(0);
+    [from, to] = [0, PARTICLES];
+  }
+  return { material, add, update, clear };
 }
-const fire = pool(THREE.NormalBlending, 3), smoke = pool(THREE.NormalBlending, 2);
-const mix = (a, b, f) => a.map((x, i) => x + (b[i] - x) * f);
-// fire: white-hot, then orange, then red, fading
-const fireTint = (f) => [...(f < 0.3 ? mix([1, 0.85, 0.3], [1, 0.38, 0.05], f / 0.3) : mix([1, 0.38, 0.05], [0.8, 0.08, 0.02], (f - 0.3) / 0.7)), (1 - f) ** 1.2];
-const smokeTint = (f) => [0.62, 0.6, 0.64, 0.22 * Math.min(1, f * 4) * (1 - f)];
+// fire: white-hot, then orange, then red, fading; smoke: grey, thin; ash: dark, thick
+const fire = pool(3, `vec4(f < 0.3 ? mix(vec3(1.0, 0.85, 0.3), vec3(1.0, 0.38, 0.05), f / 0.3) : mix(vec3(1.0, 0.38, 0.05), vec3(0.8, 0.08, 0.02), (f - 0.3) / 0.7), pow(1.0 - f, 1.2))`);
+const smoke = pool(2, 'vec4(0.62, 0.6, 0.64, 0.22 * min(1.0, f * 4.0) * (1.0 - f))'), ash = pool(2, 'vec4(0.2, 0.18, 0.18, 0.7 * min(1.0, f * 6.0) * (1.0 - f))');
 const jitter = (k) => new THREE.Vector3().randomDirection().multiplyScalar(k);
 // a fire particle at u along a line's points in space (0 its start, i its i-th point: a bomb's on the ground, the planet's
-// heart's through it), flying out along it and up
+// heart's through it), flying out along it and up; now and then, as it burns out, a puff of smoke where it is, rising
 function spark(pts, u, big = 1) {
   const i = Math.min(Math.floor(u), pts.length - 2), at = pts[i].clone().lerp(pts[i + 1], u - i), out = pts[i + 1].clone().sub(pts[i]).normalize();
-  fire.list.push({ p: at.clone().add(jitter(s * 0.15)), v: out.multiplyScalar(s * 1.2).addScaledVector(at.normalize(), s * 0.8).add(jitter(s * 0.5)),
-    age: 0, life: 0.3 + Math.random() * 0.25, size: [s * 1 * big, s * 1.7 * big], tint: fireTint });
-}
-// a fire particle burnt out: now and then a puff of smoke where it was, rising
-function smokeFrom(q) {
+  const p = at.clone().add(jitter(s * 0.15)), v = out.multiplyScalar(s * 1.2).addScaledVector(at.normalize(), s * 0.8).add(jitter(s * 0.5)), life = 0.3 + Math.random() * 0.25;
+  fire.add(p, v, life, [s * big, s * 1.7 * big]);
   if (Math.random() > 0.12) return;
-  smoke.list.push({ p: q.p.clone(), v: q.p.clone().normalize().multiplyScalar(s * 1.4).add(jitter(s * 0.3)), age: 0, life: 0.8 + Math.random() * 0.6, size: [s * 0.8, s * 1.9], tint: smokeTint });
+  const end = p.addScaledVector(v, (1 - Math.exp(-3 * life)) / 3);
+  smoke.add(end, end.clone().normalize().multiplyScalar(s * 1.4).add(jitter(s * 0.3)), 0.8 + Math.random() * 0.6, [s * 0.8, s * 1.9], life);
 }
 // a walker gone at q: a puff of dark smoke swelling out of it, a few sparks up
-const CHAR = new THREE.Color(0x1d1714), ash = (f) => [0.2, 0.18, 0.18, 0.7 * Math.min(1, f * 6) * (1 - f)];
+const CHAR = new THREE.Color(0x1d1714);
 function puff(q) {
-  for (let k = 0; k < 24; k++) smoke.list.push({ p: q.clone().add(jitter(s * 0.25)), v: q.clone().normalize().multiplyScalar(s * 0.8).add(jitter(s * 1.6)), age: 0, life: 0.7 + Math.random() * 0.6, size: [s * 0.7, s * 2], tint: ash });
+  for (let k = 0; k < 24; k++) ash.add(q.clone().add(jitter(s * 0.25)), q.clone().normalize().multiplyScalar(s * 0.8).add(jitter(s * 1.6)), 0.7 + Math.random() * 0.6, [s * 0.7, s * 2]);
   for (let k = 0; k < 10; k++) spark([q, q.clone().multiplyScalar(1.1)], Math.random(), 0.6);
 }
 // a blast's emitter: each line's points (its bomb, its cells, half a cell past the last), how far its fire has run
@@ -768,7 +774,8 @@ export function drawBoard() {
     world.add(crates.get(c.id));
   }
   world.add((wick = planetFuse()));
-  items = new Map(); bombs = new Map(); emitters.clear(); shots.length = 0; chips.length = scorches.length = fire.list.length = smoke.list.length = 0;
+  items = new Map(); bombs = new Map(); emitters.clear(); shots.length = 0; chips.length = scorches.length = 0;
+  for (const p of [fire, smoke, ash]) p.clear();
   buddies = [];
   game.players.forEach(addBuddy);
   // the camera's forward, a tangent at your place: along one of your cell's lines, to its free cell most to the north
@@ -1181,8 +1188,7 @@ function frame() {
   // the blasts: their fire runs out along their lines, burns, smokes
   for (const b of game.blasts) { if (!emitters.has(b)) boom(b); emit(emitters.get(b), FLAME - b.t, dt); }
   for (const b of emitters.keys()) if (!game.blasts.includes(b)) emitters.delete(b);
-  fire.update(dt, smokeFrom);
-  smoke.update(dt);
+  for (const p of [fire, smoke, ash]) p.update(dt);
   fall(dt);
   fade(dt);
   flash.intensity *= Math.exp(-dt * 7);
@@ -1312,7 +1318,7 @@ function layout() {
   renderer.setSize(innerWidth, innerHeight);
   camera.aspect = innerWidth / innerHeight;
   // (a particle's size in pixels: its size over its distance, times this)
-  for (const p of [fire, smoke]) p.material.uniforms.scale.value = (innerHeight * renderer.getPixelRatio()) / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)));
+  for (const p of [fire, smoke, ash]) p.material.uniforms.scale.value = (innerHeight * renderer.getPixelRatio()) / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)));
   camera.updateProjectionMatrix();
 }
 addEventListener('resize', layout);
