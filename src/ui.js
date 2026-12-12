@@ -1,5 +1,5 @@
 // The UI's components, each defined once (its class in index.html): a tab group, one choice among several in a joined
-// frame; an action button, one click does it.
+// frame; an action button, one click does it; a stick, a thumb's way among 8.
 
 // a tab group: items { value, label, title } (label: a text or a picture, a canvas); onChange(value) on a click on
 // another tab; grey(reason): greyed, or not
@@ -26,4 +26,31 @@ export function button(parent, label, title, onClick) {
   b.className = 'btn'; b.textContent = label; b.title = title; b.onclick = onClick;
   parent.appendChild(b);
   return b;
+}
+
+// a stick: a see-through ring, its knob dragged within it by a thumb (or the mouse), back to its middle let go;
+// onMove([x, y]) as its way changes: the nearest of the 8 ways (the arrow keys': x, y in −1, 0, 1, up the screen's y),
+// [0, 0] near its middle or let go
+export function stick(parent, onMove) {
+  const el = document.createElement('div'), knob = document.createElement('div');
+  el.className = 'stick'; knob.className = 'knob';
+  el.appendChild(knob);
+  parent.appendChild(el);
+  let way = '0,0';
+  const tell = (w) => { if (String(w) !== way) { way = String(w); onMove(w); } };
+  const move = (e) => {
+    const box = el.getBoundingClientRect(), r = box.width / 2;
+    let dx = e.clientX - box.left - r, dy = e.clientY - box.top - r;
+    const d = Math.hypot(dx, dy);
+    if (d > r) { dx *= r / d; dy *= r / d; }
+    knob.style.transform = `translate(${dx}px, ${dy}px)`;
+    const a = (Math.PI / 4) * Math.round(Math.atan2(-dy, dx) / (Math.PI / 4));
+    tell(d < r * 0.3 ? [0, 0] : [Math.round(Math.cos(a)), Math.round(Math.sin(a))]);
+  };
+  const up = () => { knob.style.transform = ''; tell([0, 0]); };
+  el.addEventListener('pointerdown', (e) => { el.setPointerCapture(e.pointerId); move(e); });
+  el.addEventListener('pointermove', (e) => { if (el.hasPointerCapture(e.pointerId)) move(e); });
+  el.addEventListener('pointerup', up);
+  el.addEventListener('pointercancel', up);
+  return el;
 }

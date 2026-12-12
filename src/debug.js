@@ -1,9 +1,9 @@
 // The developer's tools, never published (pages.yml and tools/bundle.py leave this file out), in a frame of their own
 // under the bar, hidden till G: Stop | Rec, a recording of your moves, and Copy, to paste it; Items, one of each item round you and a dummy, a buddy standing still, on the free cell nearest
-// you; Empty, Walls only, Walls + Pipes, a board bared (solo); You or AI, your seat played by you or by this page (a test player); online, the way to the room and back, the
+// you; Empty, Walls only, Walls + Pipes, a board bared (solo); You or AI, your seat played by you or by this page (a test player); Pad auto | Pad on, the touch pad shown anyway; online, the way to the room and back, the
 // put backs, Copy.
 import * as THREE from 'three';
-import { addBuddy, aheads, buddies, drawBoard, game, layItems, newGame, query, s, seat, view, wick } from './main.js';
+import { addBuddy, aheads, buddies, drawBoard, game, layItems, newGame, query, s, seat, showTouch, view, wick } from './main.js';
 import { ROUND } from './game.js';
 import { ROOM, net, send, timing } from './online.js';
 import { button, tabs } from './ui.js';
@@ -23,6 +23,8 @@ button(row, 'Items', 'One of each item round you, and a dummy standing still bes
   const spot = free.reduce((a, b) => (b.center.dot(mine.center) > a.center.dot(mine.center) ? b : a));
   addBuddy(game.addPlayer({ name: 'Dummy', color: 0xb8b8c8, bot: true, idle: true }, spot.id));
 });
+// the touch pad (the stick, the bomb button): as the screen has it (a touch screen: shown), or shown anyway
+tabs(row, [{ value: 'auto', label: 'Pad auto', title: 'The touch pad shown on a touch screen only' }, { value: 'on', label: 'Pad on', title: 'The touch pad shown here too' }], 'auto', (v) => showTouch(v === 'on' || matchMedia('(pointer: coarse)').matches));
 // solo: the round's end at once, the planet's fuse burnt down to its last 3 s (online: the room's time, untouched)
 if (!ROOM) button(row, 'End', 'The planet’s fuse burnt down to its last 3 s, then the planet blown off', () => { game.time = Math.max(game.time, ROUND - 3); });
 // solo: a new board bared, to walk every way, you alone on it, no item nor bomb: Empty, no wall nor pipe; Walls only,

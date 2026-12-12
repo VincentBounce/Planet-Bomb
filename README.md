@@ -49,6 +49,8 @@ to their twin, across the planet.
 - **Danger**: the cells a bomb's blast will reach, their inner hexagons red, beating, faint when dropped, strong as it
   nears its end; a cell several bombs reach marked once, by the one reaching it first (the oldest); none while a bomb
   slides or goes through a pipe.
+- **A touch screen** (an iPad): a see-through stick bottom left walks as the arrow keys (8 ways), a round 💣 button
+  bottom right drops a bomb, a pinch zooms, a tap on a cell walks there.
 - **The mouse**: a cell hovered, its rim white if you can walk there (the cursor a finger), red if not (a hand: a drag
   turns the planet); playing only.
 - **The camera**: behind and above the walker followed, the north ahead at the start; a drag turns the planet (left

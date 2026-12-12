@@ -2,11 +2,11 @@
 // grid's lines, Space drops a bomb. The rules in game.js; here the drawing, the camera and the keys.
 import * as THREE from 'three';
 import { CURSES, FLAME, FUSE, ITEMS, POWER_SECONDS, NORTH, RISE, ROUND, SEATS, SINK, TRAVEL, ZERO, makeGame, seatsOf } from './game.js';
-import { button, tabs } from './ui.js';
+import { button, stick, tabs } from './ui.js';
 import { setMusic, sound } from './sound.js';
 import { NICKNAME, ROOM, join, mine, newRoom, order, room, rooms, send, show } from './online.js';
 
-const VERSION = '0.1.358';   // (the only source: set by tools/ship.sh at each commit, never by hand)
+const VERSION = '0.1.359';   // (the only source: set by tools/ship.sh at each commit, never by hand)
 const R = 100;                       // the globe's radius
 export const query = new URLSearchParams(location.search);   // (the link as opened: newGame rewrites it; debug.js reads it)
 let F = 2 * Math.max(2, Math.round((Number(query.get('f')) || 12) / 2));   // the icosahedron's faces cut into F × F (even: the pillars need it)
@@ -895,6 +895,22 @@ addEventListener('blur', () => held.clear());
 // the zoom by a step k (out: more than 0), ×4 in to ×0.3 out: the wheel, the keys - and =
 const zoomBy = (k) => { view.zoom = THREE.MathUtils.clamp(view.zoom * Math.exp(k), 0.25, 1 / 0.3); };
 addEventListener('wheel', (e) => zoomBy(e.deltaY * 0.001), { passive: true });
+// (two fingers: a pinch zooms, the drag let go)
+let pinch = 0;
+renderer.domElement.addEventListener('touchmove', (e) => {
+  if (e.touches.length !== 2) { pinch = 0; return; }
+  const d = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY);
+  if (pinch) zoomBy(Math.log(pinch / d));
+  pinch = d;
+  dragged = null;
+}, { passive: true });
+// the touch pad: the stick walking as the arrow keys, a round bomb button; shown on a touch screen (debug.js: anyway)
+const touch = document.body.appendChild(Object.assign(document.createElement('div'), { id: 'touch' }));
+let thumb = [0, 0];
+stick(touch, (way) => { thumb = way; if (way[0] || way[1]) { mark(hover, []); back(); } });
+button(touch, '💣', 'Drop a bomb', () => { game.dropBomb(game.players[seat]); back(); }).classList.add('pad');
+export const showTouch = (on) => { touch.hidden = !on; };
+showTouch(matchMedia('(pointer: coarse)').matches);
 
 // the camera's way ahead as it will be with you on cell: carried there along the sphere from where you are (from, by
 // default your walker as drawn), as the camera carries it as you go (the walk's and the cells ahead's alike)
@@ -938,7 +954,7 @@ function stepFrom(p, cell, x, y, fwd = fwdAt(cell)) {
 }
 // the arrows held, their way on screen: x, y, each −1, 0 or 1
 function arrows() {
-  let x = 0, y = 0;
+  let [x, y] = thumb;   // (the touch pad's stick, as the keys)
   for (const k of held) { x += KEYS[k][0]; y += KEYS[k][1]; }
   return [x, y];
 }
