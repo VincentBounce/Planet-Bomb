@@ -340,6 +340,6 @@ export function makeGame(f, seed, people) {
     return players.at(-1);
   }
 
-  const g = { time: 0, root: root.id, doom, cells, wall, item, bombs, flames, blasts, players, at, spot, startOf, ahead, blastOf, canStep, move, dropBomb, wayTo, addPlayer, command, botThink, update, twin, exit };   // (time: the round's, s; twin: debug.js's pipes taken away; exit: main.js's clicked pipe reached)
+  const g = { time: 0, root: root.id, doom, cells, wall, item, bombs, flames, blasts, players, at, spot, startOf, ahead, blastOf, canStep, move, dropBomb, wayTo, addPlayer, command, botThink, update, twin, exit, landing };   // (time: the round's, s; twin: debug.js's pipes taken away; exit: main.js's clicked pipe reached; landing: its way replanned on a step)
   return g;
 }

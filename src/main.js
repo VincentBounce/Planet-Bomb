@@ -6,7 +6,7 @@ import { button, tabs } from './ui.js';
 import { setMusic, sound } from './sound.js';
 import { NICKNAME, ROOM, join, mine, newRoom, order, room, rooms, send, show } from './online.js';
 
-const VERSION = '0.1.329';   // (the only source: set by tools/ship.sh at each commit, never by hand)
+const VERSION = '0.1.330';   // (the only source: set by tools/ship.sh at each commit, never by hand)
 const R = 100;                       // the globe's radius
 export const query = new URLSearchParams(location.search);   // (the link as opened: newGame rewrites it; debug.js reads it)
 let F = 2 * Math.max(2, Math.round((Number(query.get('f')) || 12) / 2));   // the icosahedron's faces cut into F × F (even: the pillars need it)
@@ -958,9 +958,10 @@ function think(p) {
   // (a cell clicked: on along the shortest way, step by step, till there or no way left)
   if (view.goal >= 0) {
     // (on the way: turned to the next cell of the way from the cell it stands on, if not the one it heads to; that cell
-    // itself when it is there, back to its middle)
+    // itself when it is there, back to its middle; past the middle of a step into a pipe, from where it leaves it, its
+    // way out: no turn from there, on into it)
     if (p.to >= 0) {
-      const next = game.wayTo({ ...p, cell: game.at(p) }, view.goal);
+      const here = game.at(p), next = game.wayTo({ ...p, cell: here === p.to ? game.landing(here) : here }, view.goal);
       if (next >= 0 && next !== p.to) game.move(p, next);
       p.go = next >= 0 ? 1 : 0;
       return;
