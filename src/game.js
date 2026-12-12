@@ -215,21 +215,24 @@ export function makeGame(f, seed, people) {
     for (const b of extra ? [...bombs, extra] : bombs) for (const c of blastOf(b.cell, b.fire)) d.add(c);
     return d;
   }
-  // the first step on the shortest way from s to a cell goal() accepts, through cells ok() lets in, depth steps at most:
-  // s itself when it is one, -1 when none is in reach
+  // where a step into c leaves you: out of its way out when it is a pipe, else on it
+  const landing = (c) => (exit(c) >= 0 ? exit(c) : c);
+  // the first step on the shortest way from s to a cell goal() accepts, where it leaves you (landing), through cells ok()
+  // lets in (a pipe: it and its way out), depth steps at most: s itself when it is one, -1 when none is in reach
   function firstStep(s, goal, ok, depth = 99) {
     if (goal(s)) return s;
-    const from = new Map([[s, -1]]);
+    const from = new Map([[s, -1]]), into = new Map();   // (into: the cell stepped into to stand on one)
     for (let ring = [s], k = 0; k < depth && ring.length; k++) {
       const next = [];
       for (const a of ring) {
-        for (const b of cells[a].nb) {
-          if (from.has(b) || !ok(b)) continue;
-          from.set(b, a);
+        for (const n of cells[a].nb) {
+          const b = landing(n);
+          if (from.has(b) || !ok(n) || !ok(b)) continue;
+          from.set(b, a); into.set(b, n);
           if (goal(b)) {
             let c = b;
             while (from.get(c) !== s) c = from.get(c);
-            return c;
+            return into.get(c);
           }
           next.push(b);
         }
@@ -238,13 +241,13 @@ export function makeGame(f, seed, people) {
     }
     return -1;
   }
-  // a bot, when it stands still (never into a pipe: its ways know no warp): out of a blast's way first, then a bomb if it hits a crate or a foe and a way out stays
+  // a bot, when it stands still (through the pipes as its ways go): out of a blast's way first, then a bomb if it hits a crate or a foe and a way out stays
   // open, else toward an item, a crate or a foe, never into a blast's way; act: how it steps and drops (debug.js's AI:
   // as your keys would)
   function botThink(p, dt, act = { move, dropBomb }) {
     if ((p.wait -= dt) > 0) return;
     p.wait = 0.05 + rand() * 0.15;
-    const here = p.cell, D = danger(), free = (c) => canEnter(c) && !flames.has(c) && !cells[c].pent;
+    const here = p.cell, D = danger(), free = (c) => canEnter(c) && !flames.has(c);
     const go = (c) => c >= 0 && c !== here && act.move(p, c);
     if (D.has(here)) return go(firstStep(here, (c) => !D.has(c), free));
     const foes = players.filter((q) => q.alive && q !== p).map(at);
@@ -258,7 +261,7 @@ export function makeGame(f, seed, people) {
     const goal = (c) => c !== here && (item[c] || cells[c].nb.some((n) => wall[n] === 'crate' || foes.includes(n)));
     const s = firstStep(here, goal, (c) => free(c) && !D.has(c));
     if (s >= 0 && rand() < 0.9) return go(s);
-    const safe = cells[here].nb.filter((c) => free(c) && !D.has(c));
+    const safe = cells[here].nb.filter((c) => free(c) && free(landing(c)) && !D.has(c) && !D.has(landing(c)));
     if (safe.length) go(safe[Math.floor(rand() * safe.length)]);
   }
 
@@ -329,7 +332,7 @@ export function makeGame(f, seed, people) {
 
   // the first step of p's shortest way to the cell goal, through the cells it may step on, a pipe only as the goal
   // (else it would warp on the way): itself there, -1 when there is none
-  const wayTo = (p, goal) => firstStep(p.cell, (c) => c === goal, (c) => canStep(p, c) && (!cells[c].pent || c === goal));
+  const wayTo = (p, goal) => firstStep(p.cell, (c) => c === goal || c === exit(goal), (c) => canStep(p, c));   // (a pipe: out of its way out)
 
   // a walker added on the cell c, after the game's start (debug.js's dummy)
   function addPlayer(p, c) {
