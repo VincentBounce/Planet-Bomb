@@ -6,7 +6,7 @@ import { button, pad, stick, tabs } from './ui.js';
 import { setSounds, sound } from './sound.js';
 import { NICKNAME, ROOM, join, mine, newRoom, order, room, rooms, send, show } from './online.js';
 
-const VERSION = '0.1.371';   // (the only source: set by tools/ship.sh at each commit, never by hand)
+const VERSION = '0.1.372';   // (the only source: set by tools/ship.sh at each commit, never by hand)
 const R = 100;                       // the globe's radius
 export const query = new URLSearchParams(location.search);   // (the link as opened: newGame rewrites it; debug.js reads it)
 let F = 2 * Math.max(2, Math.round((Number(query.get('f')) || 12) / 2));   // the icosahedron's faces cut into F × F (even: the pillars need it)
@@ -37,7 +37,7 @@ camera.add(sun);
 // a cell's prism from radius r0 to r1, closed at both ends, its rim shrunk toward its center (1: the cell's own), pushed into out (bag());
 // its texture's coordinates: each side's from its edge (u) and its height (v); the top's at the sides' scale (an edge
 // across, the height up), laid along one of its edges drawn by its id (walls and crates not all turned alike)
-const bag = () => ({ pos: [], col: [], uv: [] });
+const bag = () => ({ pos: [], col: [], uv: [], ids: [] });   // (ids: each vertex's cell: meshOf's home, doom, axis)
 function prism(out, cell, r0, r1, color, shrink = 1) {
   const k = cell.center, rim = cell.corners.map((v) => k.clone().lerp(v, shrink).normalize());
   const top = new THREE.Color(color), side = top.clone().multiplyScalar(0.72);
@@ -45,7 +45,7 @@ function prism(out, cell, r0, r1, color, shrink = 1) {
   along.addScaledVector(k, -along.dot(k)).normalize();
   const across = k.clone().cross(along), up = r1 / (r1 - r0);
   const flat = (v) => [v.clone().sub(k).dot(along) / edge, v.clone().sub(k).dot(across) * up];
-  const put = (v, r, c, uv) => { out.pos.push(v.x * r, v.y * r, v.z * r); out.col.push(c.r, c.g, c.b); out.uv.push(...uv); };
+  const put = (v, r, c, uv) => { out.pos.push(v.x * r, v.y * r, v.z * r); out.col.push(c.r, c.g, c.b); out.uv.push(...uv); out.ids.push(cell.id); };
   rim.forEach((v, i) => {
     const w = rim[(i + 1) % rim.length];
     put(k, r1, top, [0, 0]); put(v, r1, top, flat(v)); put(w, r1, top, flat(w));
@@ -58,7 +58,7 @@ function prism(out, cell, r0, r1, color, shrink = 1) {
 // rim), pushed into out (bag(); no texture)
 function band(out, cell, r, from, to, color) {
   const k = cell.center, c = new THREE.Color(color), at = (v, f) => k.clone().lerp(v, f).normalize().multiplyScalar(r);
-  const put = (v) => { out.pos.push(v.x, v.y, v.z); out.col.push(c.r, c.g, c.b); out.uv.push(0, 0); };
+  const put = (v) => { out.pos.push(v.x, v.y, v.z); out.col.push(c.r, c.g, c.b); out.uv.push(0, 0); out.ids.push(cell.id); };
   cell.corners.forEach((v, i) => {
     const w = cell.corners[(i + 1) % cell.corners.length];
     const [ai, ao, bo, bi] = [at(v, to), at(v, from), at(w, from), at(w, to)];
@@ -72,19 +72,41 @@ const BELT = 0.8;   // a top's belt's inner edge, from its middle to its corners
 function rimmed(out, cell, r, drop, line, inside) {
   band(out, cell, r, 1, 0.94, line);
   band(out, cell, r, 0.94, BELT, inside);
-  const c = new THREE.Color(line), put = (v, h) => { out.pos.push(...v.clone().multiplyScalar(h).toArray()); out.col.push(c.r, c.g, c.b); out.uv.push(0, 0); };
+  const c = new THREE.Color(line), put = (v, h) => { out.pos.push(...v.clone().multiplyScalar(h).toArray()); out.col.push(c.r, c.g, c.b); out.uv.push(0, 0); out.ids.push(cell.id); };
   cell.corners.forEach((v, i) => {
     const w = cell.corners[(i + 1) % cell.corners.length];
     put(v, r); put(v, r - drop); put(w, r); put(w, r); put(v, r - drop); put(w, r - drop);
   });
 }
+// a mesh of a bag; each vertex with its cell's middle (home), doom and axis, and away (a crate blown: 1), for the
+// board's materials (blowable)
 function meshOf(out, material) {
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(out.pos, 3));
   g.setAttribute('color', new THREE.Float32BufferAttribute(out.col, 3));
   g.setAttribute('uv', new THREE.Float32BufferAttribute(out.uv, 2));
+  g.setAttribute('home', new THREE.Float32BufferAttribute(out.ids.flatMap((c) => game.cells[c].center.toArray()), 3));
+  g.setAttribute('doom', new THREE.Float32BufferAttribute(out.ids.map((c) => game.doom[c]), 1));
+  g.setAttribute('axis', new THREE.Float32BufferAttribute(out.ids.flatMap((c) => axes[c].toArray()), 3));
+  g.setAttribute('away', new THREE.Float32BufferAttribute(new Float32Array(out.ids.length), 1));
   g.computeVertexNormals();
   return new THREE.Mesh(g, material);
+}
+// the board's materials, its cells carried off by the GPU at their doom, the board's time BLOWN: each turned round its
+// ground's middle (home × R) about its axis SPIN radians a second, shot out along home FLIGHT steps a second² (FLOWN: in
+// world units); a crate blown (away), shrunk to nothing; the same in JS: carry
+const SPIN = 3, FLIGHT = 30, BLOWN = { value: 0 }, FLOWN = { value: 0 };
+let axes;   // (each cell's axis, from its id: drawBoard)
+function blowable(material) {
+  material.onBeforeCompile = (shader) => {
+    Object.assign(shader.uniforms, { blown: BLOWN, flown: FLOWN });
+    shader.vertexShader = shader.vertexShader.replace('#include <common>', `#include <common>
+      attribute vec3 home, axis; attribute float doom, away; uniform float blown, flown;`).replace('#include <begin_vertex>', `#include <begin_vertex>
+      float u = doom > 0.0 ? max(0.0, blown - doom) : 0.0, a = ${SPIN.toFixed(1)} * u;
+      vec3 c = home * ${R.toFixed(1)}, v = transformed - c;
+      transformed = away > 0.5 ? vec3(0.0) : c + v * cos(a) + cross(axis, v) * sin(a) + axis * dot(axis, v) * (1.0 - cos(a)) + home * flown * u * u;`);
+  };
+  return material;
 }
 // a texture drawn on a canvas: draw(ctx, size)
 function drawn(draw, size = 256) {
@@ -123,10 +145,9 @@ const WOOD = drawn((g, n) => {
   }
 });
 const textured = (map) => new THREE.MeshStandardMaterial({ map, vertexColors: true, flatShading: true, roughness: 0.9 });
-const BRICK = textured(BRICKS), CRATE = textured(WOOD);
-const SOLID = new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.8 });
-const CAP = SOLID.clone();   // (a top's rim: drawn over the top it lies on)
-Object.assign(CAP, { polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
+const BRICK = blowable(textured(BRICKS)), CRATE = blowable(textured(WOOD));
+const SOLID = blowable(new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.8 }));
+const CAP = blowable(new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.8, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }));   // (a top's rim: drawn over the top it lies on)
 const mat = (color, more) => new THREE.MeshStandardMaterial({ color, roughness: 0.55, ...more });
 const ball = (r, material, x = 0, y = 0, z = 0) => {
   const m = new THREE.Mesh(new THREE.SphereGeometry(r, 20, 14), material);
@@ -237,10 +258,8 @@ function planetFuse() {
     return new THREE.CubicBezierCurve3(at(PILLAR_TOP, 0), at(PILLAR_TOP + 5, 0), at(h, k), at(h + 3 * Math.cos(lean), k + 3 * Math.sin(lean)));
   };
   const fuse = new THREE.Mesh(undefined, ROPE), { spark, rays } = sparkOf(s * 3);
-  const light = new THREE.PointLight(0xffa040, 6, s * 16, 0);   // (its glow on the ground under it, from up to 8 steps above it)
-  spark.add(light);
   const g = new THREE.Group().add(fuse, spark);
-  g.userData = { bendOf, fuse, spark, rays, light, bits: 360 };
+  g.userData = { bendOf, fuse, spark, rays, bits: 360 };
   sway(g, 0);
   return g;
 }
@@ -650,9 +669,10 @@ export let seat = 0;   // (yours among the players: online, the room's seat you 
 let seen = 0;   // the walker the camera follows, heard round: yours, or another, its name clicked in the HUD (follow)
 export let view;      // (the camera's way, the cell clicked: debug.js's autoplay clicks)
 export let s, buddies;   // (a step's length, the walkers drawn: debug.js's marks)
-export let wick;   // (the planet's fuse: debug.js's light switch)
-let world, crates, items, bombs, pipes, blocks, columns, lake;   // (blocks: the board's ground, its lake, walls and caps in one
-// each; columns: the board cell by cell, as it blows off)
+export let wick;   // (the planet's fuse)
+let world, crates, crateMeshes, items, bombs, pipes, lake, doomed, launched;   // (crates: each crate's vertices in crateMeshes, its
+// sides' and its top's; doomed: the cells in the order they blow off, launched of them)
+export let fireLight;   // (the planet's fire's light, the fuse's then its heart's: debug.js's light switch)
 // a game from its seed; online, the room's people and its walls and items as they are (a game going on)
 export function newGame(seed, people = peopleOf(F), board) {   // (debug.js: a board bared)
   history.replaceState(null, '', ROOM ? `?room=${ROOM}&f=${F}${room.watching ? '&watch' : ''}` : `?f=${F}&seed=${seed}${showcase ? '&items' : ''}`);
@@ -700,49 +720,46 @@ function ripple(time) {
 }
 // the planet's core's radius; its corona's rim, in core radii: full against the core, fading out along an S to its rim
 const CORE_RADIUS = R * 0.3, CORONA_RIM = 5 / 3;
-// the planet blowing off, its fuse burnt out (game.js's doom): the board drawn again cell by cell, each column with what
-// stands on it (a crate, an item, a pipe), and at its doom shot out into space, faster and faster, tumbling; the
-// planet's fuse gone, the planet's heart seen as it opens: an orange core at its middle, an orange corona round it, its
-// light; a blast under each cell as it goes (shoot)
-function blow(dt) {
-  if (game.time < ROUND) return;
-  if (!columns) {
-    world.remove(...blocks, wick);
-    world.add(new THREE.PointLight(0xffa040, 8, R * 3, 0));   // (its light on the inside)
-    // (its core: an orange ball, unlit, as bright as the hot inside, cell by cell a little lighter or darker as the
-    // ground; its radius CORE_RADIUS)
-    const core = bag();
-    for (const c of game.cells) prism(core, c, 0, CORE_RADIUS, FLAME_BODY.clone().offsetHSL(0, 0, -0.03 * ((c.id * 7919) % 5)));
-    world.add(meshOf(core, new THREE.MeshBasicMaterial({ vertexColors: true })));
-    // (a corona round it, orange over the hot inside: from the core (1) to its rim, 1 − smoothstep)
-    const corona = disc(FLAME_BODY, `1.0 - smoothstep(1.0, ${CORONA_RIM}, r * ${CORONA_RIM})`);   // (r * CORONA_RIM: in core radii)
-    corona.scale.setScalar(2 * CORONA_RIM * CORE_RADIUS);
-    world.add(corona);
-    columns = game.cells.map((c) => {
-      const ground = bag(), pillars = bag(), caps = bag(), g = new THREE.Group();
-      column(c, ground, pillars, caps);
-      g.add(meshOf(ground, SOLID), meshOf(pillars, BRICK), meshOf(caps, CAP));
-      g.children.forEach((m) => m.position.copy(c.center).multiplyScalar(-R));   // (its middle at the group's)
-      g.position.copy(c.center).multiplyScalar(R);
-      world.add(g);
-      for (const m of [crates.get(c.id), items.get(c.id), pipes.get(c.id)]) if (m) g.attach(m);
-      g.userData.axis = new THREE.Vector3().randomDirection();
-      return g;
-    });
-    // (each pipe's tube on down to the middle, meeting its twin's there, on the far side: seen inside as the planet opens)
-    for (const m of pipes.values()) m.add(new THREE.Mesh(new THREE.CylinderGeometry(s * 0.38, s * 0.38, R, 28), m.children[0].material).translateY(-R / 2));
+// the planet blowing off, its fuse burnt out (game.js's doom): each cell at its doom shot out into space, faster and
+// faster, tumbling, with what stands on it (the board's own by the GPU, blowable; a pipe, an item: carry); the planet's
+// fuse gone, its heart lit, seen as it opens (heart: drawn with the board, its core, its corona, its light off till
+// then); a blast under each cell as it goes (shoot)
+function blow() {
+  BLOWN.value = game.time;
+  const burning = game.time < ROUND;
+  wick.visible = burning;
+  // (the planet's fire's light: the fuse's spark's, its glow on the ground under it, from up to 8 steps above it; then
+  // its heart's, on the inside: one light, never another added nor taken away, which would make every material anew)
+  fireLight.position.copy(burning ? wick.userData.spark.position : new THREE.Vector3());
+  Object.assign(fireLight, burning ? { intensity: 6, distance: s * 16 } : { intensity: 8, distance: R * 3 });
+  for (; launched < doomed.length && gone(doomed[launched]); launched++) {   // (as it goes, a blast under it from the core out, past it)
+    const home = game.cells[doomed[launched]].center;
+    shots.push({ age: 0, lines: [Array.from({ length: 10 }, (_, k) => home.clone().multiplyScalar(CORE_RADIUS + (R - CORE_RADIUS + s * 4) * (k / 9)))], reach: [0] });
   }
-  columns.forEach((g, c) => {
-    const u = game.time - game.doom[c];
-    if (u <= 0) return;
-    if (!g.userData.out) shots.push({ age: 0, lines: [Array.from({ length: 10 }, (_, k) => game.cells[c].center.clone().multiplyScalar(CORE_RADIUS + (R - CORE_RADIUS + s * 4) * (k / 9)))], reach: [0] });   // (as it goes, a blast under it from the core out, past it)
-    g.userData.out = true;
-    g.position.copy(game.cells[c].center).multiplyScalar(R + flight(c));
-    g.rotateOnAxis(g.userData.axis, dt * 3);
-  });
-  shoot(dt);
-  for (const [c, m] of items) if (m.parent === world) m.visible = !gone(c);   // (one shown since: the same)
+  for (const [c, m] of [...pipes, ...items]) if (gone(c)) carry(m, c);
   for (const m of marks) if (m.userData.cells.some(gone)) mark(m, m.userData.cells, ...m.userData.band);   // (a mark: off the cells gone)
+}
+// the planet's heart, drawn with the board, inside it: an orange core at its middle, unlit, cell by cell a little
+// lighter or darker as the ground; a corona round it, orange over the hot inside, from the core (1) to its rim,
+// 1 − smoothstep; the planet's fire's light (blow); each pipe's tube on down to the middle, meeting its twin's there, on
+// the far side
+function drawHeart() {
+  const core = bag();
+  for (const c of game.cells) prism(core, c, 0, CORE_RADIUS, FLAME_BODY.clone().offsetHSL(0, 0, -0.03 * ((c.id * 7919) % 5)));
+  const corona = disc(FLAME_BODY, `1.0 - smoothstep(1.0, ${CORONA_RIM}, r * ${CORONA_RIM})`);   // (r * CORONA_RIM: in core radii)
+  corona.scale.setScalar(2 * CORONA_RIM * CORE_RADIUS);
+  fireLight = new THREE.PointLight(0xffa040, 6, s * 16, 0);
+  world.add(meshOf(core, new THREE.MeshBasicMaterial({ vertexColors: true })), corona, fireLight);
+  for (const m of pipes.values()) m.add(new THREE.Mesh(new THREE.CylinderGeometry(s * 0.38, s * 0.38, R, 28), m.children[0].material).translateY(-R / 2));
+}
+// an object standing on cell c carried off with it past its doom, as blowable carries the board: turned round the cell's
+// ground's middle about its axis, shot out (from where it stood, kept the first time)
+function carry(m, c) {
+  const u = game.time - game.doom[c], home = game.cells[c].center, middle = home.clone().multiplyScalar(R);
+  const turn = new THREE.Quaternion().setFromAxisAngle(axes[c], SPIN * u);
+  m.userData.stood ??= { at: m.position.clone(), facing: m.quaternion.clone() };
+  m.position.copy(m.userData.stood.at).sub(middle).applyQuaternion(turn).add(middle).addScaledVector(home, flight(c));
+  m.quaternion.copy(turn).multiply(m.userData.stood.facing);
 }
 // the planet's heart's blasts, one under each cell as it goes (blow): each a bomb's line of fire, cut in 9, its front
 // there in 9 of a blast's front's steps, as it is long
@@ -755,36 +772,42 @@ function shoot(dt) {
 }
 // a cell blown off (past its doom): gone for everything drawn on it, the mouse, the marks, the scorches, the bombs, the items
 const gone = (c) => game.time >= game.doom[c];
-// how far a cell is shot out at the time, past its doom (s: 0, then on and on faster)
-const flight = (c) => s * 30 * Math.max(0, game.time - game.doom[c]) ** 2;
+// how far a cell is shot out at the time, past its doom (0, then on and on faster: as blowable shoots it)
+const flight = (c) => FLOWN.value * Math.max(0, game.time - game.doom[c]) ** 2;
 // the board drawn as the game has it: its ground, walls, pipes, crates, its walkers at their places (debug.js: again,
 // once emptied)
 export function drawBoard() {
   if (world) scene.remove(world);
   const { cells, wall } = game;
   s = R * cells[0].center.distanceTo(cells[cells[0].nb[0]].center);   // a step, center to center
+  FLOWN.value = s * FLIGHT;
+  axes = cells.map(({ id }) => new THREE.Vector3(Math.sin(id + 1), Math.sin(2.7 * (id + 1)), Math.sin(5.3 * (id + 1))).normalize());   // (drawn by its id)
   world = new THREE.Group();
   scene.add(world);
   const ground = bag(), pillars = bag(), caps = bag(), water = bag();
   for (const c of cells) column(c, ground, pillars, caps, water);
   lake = meshOf(water, SOLID);
   lake.userData.base = Float32Array.from(water.col);   // (its own colours, rippled each frame)
-  blocks = [meshOf(ground, SOLID), lake, meshOf(pillars, BRICK), meshOf(caps, CAP)];
-  world.add(...blocks);
-  columns = null;
+  world.add(meshOf(ground, SOLID), lake, meshOf(pillars, BRICK), meshOf(caps, CAP));
   pipes = new Map();
   for (const c of cells) if (c.pent) { const m = pipeMesh(s); world.add(m); stand(m, c.center, c.corners[0]); pipes.set(c.id, m); }
+  // (the crates in one mesh for their sides, one for their tops, each crate's vertices known (crates): a crate blown,
+  // shrunk to nothing there)
+  const sides = bag(), tops = bag();
   crates = new Map();
   for (const c of cells) {
     if (wall[c.id] !== 'crate') continue;
-    const out = bag(), cap = bag();
-    const land = biome(c);
-    prism(out, c, R, R + s * CRATE_TOP, land.crate);
-    rimmed(cap, c, R + s * CRATE_TOP, s * 0.04, 0x5a3a1c, 0x8a5a2b);   // (a crate's darker rim)
-    if (land.top) band(cap, c, R + s * CRATE_TOP, BELT, 0, land.top);
-    crates.set(c.id, meshOf(out, CRATE).add(meshOf(cap, CAP)));
-    world.add(crates.get(c.id));
+    const land = biome(c), from = [sides.ids.length, tops.ids.length];
+    prism(sides, c, R, R + s * CRATE_TOP, land.crate);
+    rimmed(tops, c, R + s * CRATE_TOP, s * 0.04, 0x5a3a1c, 0x8a5a2b);   // (a crate's darker rim)
+    if (land.top) band(tops, c, R + s * CRATE_TOP, BELT, 0, land.top);
+    crates.set(c.id, [[from[0], sides.ids.length], [from[1], tops.ids.length]]);
   }
+  crateMeshes = [meshOf(sides, CRATE), meshOf(tops, CAP)];
+  world.add(...crateMeshes);
+  drawHeart();
+  doomed = [...cells.keys()].sort((a, b) => game.doom[a] - game.doom[b]);
+  launched = 0;
   world.add((wick = planetFuse()));
   items = new Map(); bombs = new Map(); emitters.clear(); shots.length = 0; chips.length = scorches.length = 0;
   for (const p of [fire, smoke, ash]) p.clear();
@@ -1175,7 +1198,11 @@ function frame() {
   if (ROOM) play(dt);
   else game.update(dt, think);
   showAhead();
-  for (const [id, m] of crates) if (wall[id] !== 'crate') { m.removeFromParent(); crates.delete(id); splinter(cells[id]); sound.crack(nearness(cells[id], 14)); }
+  for (const [id, parts] of crates) {   // (a crate blown: its vertices shrunk to nothing, its planks flying)
+    if (wall[id] === 'crate') continue;
+    parts.forEach(([from, to], k) => { const away = crateMeshes[k].geometry.attributes.away; away.array.fill(1, from, to); away.addUpdateRange(from, to - from); away.needsUpdate = true; });
+    crates.delete(id); splinter(cells[id]); sound.crack(nearness(cells[id], 14));
+  }
   // items, bombs: added and removed as the game's own change
   game.item.forEach((kind, c) => {
     if (kind && !items.has(c)) { items.set(c, itemMesh(kind, s)); world.add(items.get(c)); stand(items.get(c), cells[c].center, cells[cells[c].nb[0]].center); }
@@ -1240,7 +1267,7 @@ function frame() {
   fall(dt);
   fade(dt);
   flash.intensity *= Math.exp(-dt * 7);
-  if (!columns) ripple(game.time);
+  ripple(game.time);
   // the buddies: between the cells of their step, facing it, up on a pipe's mouth where there is one; through a pipe,
   // squeezed sinking into it, hidden across, stretched springing out of the other; one blown spins and shrinks away
   game.players.forEach((p, i) => {
@@ -1351,7 +1378,7 @@ function frame() {
   night(camera.position.clone().normalize());
   sway(wick, clock.elapsedTime);
   burn(wick, Math.max(0, 1 - game.time / ROUND));
-  blow(dt);
+  blow();
   const you0 = game.players[seat];   // (an item you picked up: a sound, sour for a curse)
   if (you0.picked) { sound[CURSES.includes(you0.picked) ? 'curse' : 'pickup'](); you0.picked = null; }
   showHud();
