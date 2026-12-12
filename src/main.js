@@ -6,7 +6,7 @@ import { button, tabs } from './ui.js';
 import { setMusic, sound } from './sound.js';
 import { NICKNAME, ROOM, join, mine, newRoom, order, room, rooms, send, show } from './online.js';
 
-const VERSION = '0.1.331';   // (the only source: set by tools/ship.sh at each commit, never by hand)
+const VERSION = '0.1.332';   // (the only source: set by tools/ship.sh at each commit, never by hand)
 const R = 100;                       // the globe's radius
 export const query = new URLSearchParams(location.search);   // (the link as opened: newGame rewrites it; debug.js reads it)
 let F = 2 * Math.max(2, Math.round((Number(query.get('f')) || 12) / 2));   // the icosahedron's faces cut into F × F (even: the pillars need it)
@@ -484,16 +484,12 @@ function pool(order, tint) {
 const fire = pool(3, `vec4(f < 0.3 ? mix(vec3(1.0, 0.85, 0.3), vec3(1.0, 0.38, 0.05), f / 0.3) : mix(vec3(1.0, 0.38, 0.05), vec3(0.8, 0.08, 0.02), (f - 0.3) / 0.7), pow(1.0 - f, 1.2))`);
 const smoke = pool(2, 'vec4(0.62, 0.6, 0.64, 0.22 * min(1.0, f * 4.0) * (1.0 - f))'), ash = pool(2, 'vec4(0.2, 0.18, 0.18, 0.7 * min(1.0, f * 6.0) * (1.0 - f))');
 const jitter = (k) => new THREE.Vector3().randomDirection().multiplyScalar(k);
-// a fire particle's run out along its line (steps a second), its life (s, the shortest and the longest), its size
-// (steps, born and burnt out); how far past its point it shows, in steps (SPILL): its farthest run (its speed slowed by
-// e^(−3t), its longest life) and its half size as it is born
-const RUN = 1.2, LIFE = [0.3, 0.55], SIZE = [1, 1.7], SPILL = (RUN * (1 - Math.exp(-3 * LIFE[1]))) / 3 + SIZE[0] / 2;
 // a fire particle at u along a line's points in space (0 its start, i its i-th point: a bomb's on the ground, the planet's
 // heart's through it), flying out along it and up; now and then, as it burns out, a puff of smoke where it is, rising
 function spark(pts, u, big = 1) {
   const i = Math.min(Math.floor(u), pts.length - 2), at = pts[i].clone().lerp(pts[i + 1], u - i), out = pts[i + 1].clone().sub(pts[i]).normalize();
-  const p = at.clone().add(jitter(s * 0.15)), v = out.multiplyScalar(s * RUN).addScaledVector(at.normalize(), s * 0.8).add(jitter(s * 0.5)), life = LIFE[0] + Math.random() * (LIFE[1] - LIFE[0]);
-  fire.add(p, v, life, [s * SIZE[0] * big, s * SIZE[1] * big]);
+  const p = at.clone().add(jitter(s * 0.15)), v = out.multiplyScalar(s * 1.2).addScaledVector(at.normalize(), s * 0.8).add(jitter(s * 0.5)), life = 0.3 + Math.random() * 0.25;
+  fire.add(p, v, life, [s * big, s * 1.7 * big]);
   if (Math.random() > 0.12) return;
   const end = p.addScaledVector(v, (1 - Math.exp(-3 * life)) / 3);
   smoke.add(end, end.clone().normalize().multiplyScalar(s * 1.4).add(jitter(s * 0.3)), 0.8 + Math.random() * 0.6, [s * 0.8, s * 1.9], life);
@@ -565,13 +561,9 @@ function nearness(cell, far) {
 // a blast begins: its lines' points, its scorch, a flash on its cell, the camera shaken the more the nearer you are
 function boom(b) {
   const { cells } = game, c = cells[b.cell];
-  // (a line's fire seen up to its last cell's edge, half a step past its middle, wherever it stopped: its points on to
-  // there less how far past its point a fire particle shows (SPILL); a line stopped at once by a pillar: none)
-  const lines = b.lines.filter((line) => line.length).map((line) => {
-    const pts = [b.cell, ...line].map((id) => cells[id].center.clone());
-    pts[pts.length - 1].lerp(pts.at(-2), SPILL - 0.5).normalize();
-    return pts.map((v) => v.multiplyScalar(R + s * 0.35));   // (its fire a little over the ground)
-  });
+  // (a line's fire from the bomb to its last cell's middle, wherever it stopped, its sparks flying on to its edge; a
+  // line stopped at once by a pillar: none; its fire a little over the ground)
+  const lines = b.lines.filter((line) => line.length).map((line) => [b.cell, ...line].map((id) => cells[id].center.clone().multiplyScalar(R + s * 0.35)));
   emitters.set(b, { lines, reach: lines.map(() => 0) });
   scorch(b);
   flash.position.copy(c.center).multiplyScalar(R + s);
