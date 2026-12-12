@@ -6,7 +6,7 @@ import { button, pad, stick, tabs } from './ui.js';
 import { setSounds, sound } from './sound.js';
 import { NICKNAME, ROOM, join, mine, newRoom, order, room, rooms, send, show } from './online.js';
 
-const VERSION = '0.1.374';   // (the only source: set by tools/ship.sh at each commit, never by hand)
+const VERSION = '0.1.375';   // (the only source: set by tools/ship.sh at each commit, never by hand)
 const R = 100;                       // the globe's radius
 export const query = new URLSearchParams(location.search);   // (the link as opened: newGame rewrites it; debug.js reads it)
 let F = 2 * Math.max(2, Math.round((Number(query.get('f')) || 12) / 2));   // the icosahedron's faces cut into F × F (even: the pillars need it)
@@ -509,16 +509,20 @@ function pool(order, tint) {
   }
   return { material, add, update, clear };
 }
-// fire: white-hot, then orange, then red, fading; smoke: grey, thin; ash: dark, thick
+// fire: white-hot, then orange, then red, fading; lemon (the planet's heart's jets): white-hot, then lemon yellow as the
+// hot inside, then light orange, fading; smoke: grey, thin; ash: dark, thick
 const fire = pool(3, `vec4(f < 0.3 ? mix(vec3(1.0, 0.85, 0.3), vec3(1.0, 0.38, 0.05), f / 0.3) : mix(vec3(1.0, 0.38, 0.05), vec3(0.8, 0.08, 0.02), (f - 0.3) / 0.7), pow(1.0 - f, 1.2))`);
+const lemon = pool(3, `vec4(f < 0.3 ? mix(vec3(1.0, 1.0, 0.85), vec3(1.0, 0.95, 0.25), f / 0.3) : mix(vec3(1.0, 0.95, 0.25), vec3(1.0, 0.6, 0.1), (f - 0.3) / 0.7), pow(1.0 - f, 1.2))`);
 const smoke = pool(2, 'vec4(0.62, 0.6, 0.64, 0.22 * min(1.0, f * 4.0) * (1.0 - f))'), ash = pool(2, 'vec4(0.2, 0.18, 0.18, 0.7 * min(1.0, f * 6.0) * (1.0 - f))');
+const pools = [fire, lemon, smoke, ash];
 const jitter = (k) => new THREE.Vector3().randomDirection().multiplyScalar(k);
-// a fire particle at u along a line's points in space (0 its start, i its i-th point: a bomb's on the ground, the planet's
-// heart's through it), flying out along it and up; now and then, as it burns out, a puff of smoke where it is, rising
-function spark(pts, u, big = 1) {
+// a fire particle (into flames, a pool) at u along a line's points in space (0 its start, i its i-th point: a bomb's on
+// the ground, the planet's heart's through it), flying out along it and up; now and then, as it burns out, a puff of
+// smoke where it is, rising
+function spark(pts, u, big = 1, flames = fire) {
   const i = Math.min(Math.floor(u), pts.length - 2), at = pts[i].clone().lerp(pts[i + 1], u - i), out = pts[i + 1].clone().sub(pts[i]).normalize();
   const p = at.clone().add(jitter(s * 0.15)), v = out.multiplyScalar(s * 1.2).addScaledVector(at.normalize(), s * 0.8).add(jitter(s * 0.5)), life = 0.3 + Math.random() * 0.25;
-  fire.add(p, v, life, [s * big, s * 1.7 * big]);
+  flames.add(p, v, life, [s * big, s * 1.7 * big]);
   if (Math.random() > 0.12) return;
   const end = p.addScaledVector(v, (1 - Math.exp(-3 * life)) / 3);
   smoke.add(end, end.clone().normalize().multiplyScalar(s * 1.4).add(jitter(s * 0.3)), 0.8 + Math.random() * 0.6, [s * 0.8, s * 1.9], life);
@@ -531,13 +535,13 @@ function puff(q) {
 }
 // a blast's emitter: each line's points (its bomb, its cells, half a cell past the last), how far its fire has run
 const emitters = new Map();
-function emit({ lines, reach }, age, dt) {   // (age: since the blast began)
+function emit({ lines, reach, flames }, age, dt) {   // (age: since the blast began; flames: its pool, fire by default)
   const front = age / BLAST_FRONT;
-  if (age < dt * 1.5) for (let k = 0; k < 14; k++) spark(lines[0], Math.random() * 0.3, 1.3);   // (the bomb's own burst)
+  if (age < dt * 1.5) for (let k = 0; k < 14; k++) spark(lines[0], Math.random() * 0.3, 1.3, flames);   // (the bomb's own burst)
   lines.forEach((pts, i) => {
     const end = Math.min(front, pts.length - 1), lit = reach[i];
-    for (let k = Math.ceil((end - lit) * 16); k > 0; k--) spark(pts, lit + Math.random() * (end - lit));   // (the front, dense)
-    if (age < FLAME * 0.7) for (let k = Math.floor(end * dt * 60 + Math.random()); k > 0; k--) spark(pts, Math.random() * end);   // (kept burning)
+    for (let k = Math.ceil((end - lit) * 16); k > 0; k--) spark(pts, lit + Math.random() * (end - lit), 1, flames);   // (the front, dense)
+    if (age < FLAME * 0.7) for (let k = Math.floor(end * dt * 60 + Math.random()); k > 0; k--) spark(pts, Math.random() * end, 1, flames);   // (kept burning)
     reach[i] = end;
   });
 }
@@ -734,7 +738,7 @@ function blow(dt) {
   Object.assign(fireLight, burning ? { intensity: 6, distance: s * 16 } : { intensity: 8, distance: R * 3 });
   for (; launched < doomed.length && gone(doomed[launched]); launched++) {   // (as it goes, a blast under it from the core out, past it)
     const home = game.cells[doomed[launched]].center;
-    shots.push({ age: 0, lines: [Array.from({ length: 10 }, (_, k) => home.clone().multiplyScalar(CORE_RADIUS + (R - CORE_RADIUS + s * 4) * (k / 9)))], reach: [0] });
+    shots.push({ age: 0, lines: [Array.from({ length: 10 }, (_, k) => home.clone().multiplyScalar(CORE_RADIUS + (R - CORE_RADIUS + s * 4) * (k / 9)))], reach: [0], flames: lemon });
   }
   shoot(dt);
   for (const [c, m] of [...pipes, ...items]) if (gone(c)) carry(m, c);
@@ -811,7 +815,7 @@ export function drawBoard() {
   launched = 0;
   world.add((wick = planetFuse()));
   items = new Map(); bombs = new Map(); emitters.clear(); shots.length = 0; chips.length = scorches.length = 0;
-  for (const p of [fire, smoke, ash]) p.clear();
+  for (const p of pools) p.clear();
   buddies = [];
   game.players.forEach(addBuddy);
   // the camera's forward, a tangent at your place: along one of your cell's lines, to its free cell most to the north
@@ -1264,7 +1268,7 @@ function frame() {
   // the blasts: their fire runs out along their lines, burns, smokes
   for (const b of game.blasts) { if (!emitters.has(b)) boom(b); emit(emitters.get(b), FLAME - b.t, dt); }
   for (const b of emitters.keys()) if (!game.blasts.includes(b)) emitters.delete(b);
-  for (const p of [fire, smoke, ash]) p.update(dt);
+  for (const p of pools) p.update(dt);
   fall(dt);
   fade(dt);
   flash.intensity *= Math.exp(-dt * 7);
@@ -1396,7 +1400,7 @@ function layout() {
   renderer.setSize(innerWidth, innerHeight);
   camera.aspect = innerWidth / innerHeight;
   // (a particle's size in pixels: its size over its distance, times this)
-  for (const p of [fire, smoke, ash]) p.material.uniforms.scale.value = (innerHeight * renderer.getPixelRatio()) / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)));
+  for (const p of pools) p.material.uniforms.scale.value = (innerHeight * renderer.getPixelRatio()) / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)));
   camera.updateProjectionMatrix();
 }
 addEventListener('resize', layout);
