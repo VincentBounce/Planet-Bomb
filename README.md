@@ -17,11 +17,13 @@ to their twin, across the planet.
   games; Rooms lists the rooms with people in them
 - The Planet Bomb button (its version): the keys, the rules, the credits, the music
 
-## How it plays
+## Game specs
+
+### Rules
 
 - **Steps**: a walker goes cell to cell, 0.2 s a step at speed 1 (🐇 +, 🐌 −); never onto a wall, a bomb or the lake.
   Up on a pipe or a crate, it steps on to the crates beside it as long as it stays up; 🪜 climbs them from the ground.
-- **A click** on a cell in reach walks there by the shortest way, **through the pipes** when they make it shorter,
+- **A click** on a cell in reach walks there by the shortest way, **through the pipes** when they make it shorter;
   a pipe clicked: walked into, you come out of its way out.
 - **Following**: a name alive clicked in the list of players: the camera glides over to that walker (playing, watching
   or out); you play again (a key, a click, a bomb, a double click): back on you.
@@ -41,6 +43,24 @@ to their twin, across the planet.
   with a blast from the planet's core out, and the bombs on it.
 - **Bots**: out of a blast's way first; then a bomb when it hits a crate or a foe and a way out stays; else toward an
   item, a crate or a foe; through the pipes as their ways go; a cell blowing off within a second is a danger to them.
+
+### On screen
+
+- **Danger**: the cells a bomb's blast will reach, their inner hexagons red, beating, faint when dropped, strong as it
+  nears its end; a cell several bombs reach marked once, by the one reaching it first (the oldest); none while a bomb
+  slides or goes through a pipe.
+- **The mouse**: a cell hovered, its rim white if you can walk there (the cursor a finger), red if not (a hand: a drag
+  turns the planet); playing only.
+- **The camera**: behind and above the walker followed, the north ahead at the start; a drag turns the planet (left
+  as it is till a double click off it, a name, or you play again); the wheel or - = zoom (×0.3 to ×4).
+- **A blast's fire**: from the bomb to the middle of each line's last cell, its sparks flying on to its edge; a
+  line stopped at once by a pillar: none; a scorch left on its cells for 8 s.
+- **Sounds**: a blast, a crate cracking, a bomb dropped or going through a pipe heard up to 14 steps from the walker
+  followed, louder the nearer; a fuse's crackle up to 10; a death, an item picked up, your own warp always full.
+- **The lake**: its water under the grass, ripples rolling over its facets along the north.
+- **The planet's end**: each cell shot out into space, tumbling, faster and faster, with a blast under it from the
+  core out; inside, the planet lit hot yellow by its core, an orange ball of hexagons, a corona round it, full against
+  it then fading out; the pipes' tubes on down to it, meeting their twins'.
 
 Run it locally: `python3 tools/serve.py` then http://localhost:8360. Built with [three.js](https://threejs.org/) (MIT);
 the rooms run on Cloudflare Workers (`server/`); every model and sound is made by code.
