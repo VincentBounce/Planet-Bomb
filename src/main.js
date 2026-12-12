@@ -6,7 +6,7 @@ import { button, tabs } from './ui.js';
 import { setMusic, sound } from './sound.js';
 import { NICKNAME, ROOM, join, mine, newRoom, order, room, rooms, send, show } from './online.js';
 
-const VERSION = '0.1.353';   // (the only source: set by tools/ship.sh at each commit, never by hand)
+const VERSION = '0.1.354';   // (the only source: set by tools/ship.sh at each commit, never by hand)
 const R = 100;                       // the globe's radius
 export const query = new URLSearchParams(location.search);   // (the link as opened: newGame rewrites it; debug.js reads it)
 let F = 2 * Math.max(2, Math.round((Number(query.get('f')) || 12) / 2));   // the icosahedron's faces cut into F × F (even: the pillars need it)
@@ -1169,6 +1169,14 @@ function frame() {
     sound.drop(nearness(cells[b.cell], 14));
   }
   const height = (c) => (cells[c].pent ? s * PIPE_TOP : wall[c] === 'crate' ? s * CRATE_TOP : 0);   // (a pipe's mouth, a crate's top: stood on)
+  // (each cell in danger marked by the bomb whose blast reaches it first, the oldest: never by a later one over it;
+  // none while a bomb slides or goes through a pipe)
+  const reachOf = new Map(), claimed = new Set();
+  for (const b of [...game.bombs].sort((a, c) => a.t - c.t)) {
+    const reach = b.slide || b.warp ? [] : game.blastOf(b.cell, b.fire).filter((c) => !claimed.has(c));
+    for (const c of reach) claimed.add(c);
+    reachOf.set(b, reach);
+  }
   for (const [b, m] of bombs) {
     if (!game.bombs.includes(b)) { world.remove(m, m.userData.danger); marks.delete(m.userData.danger); bombs.delete(b); continue; }
     // (pushed: sliding; through a pipe: as a walker; else on its cell, up on a pipe's mouth)
@@ -1183,9 +1191,9 @@ function frame() {
     m.scale.set(beat * (way?.wide ?? 1), beat * (way?.tall ?? 1), beat * (way?.wide ?? 1));
     if ((m.userData.tick = (m.userData.tick ?? 0) - dt) <= 0) { m.userData.tick = 0.05 + (0.25 * b.t) / FUSE; sound.fuse(nearness(cells[b.cell], 10)); }   // (its fuse crackling faster)
     burn(m, b.t / FUSE);
-    // (the cells its blast will reach, as the rules have them now: their inner hexagons red, beating half as fast as it, faint
-    // when dropped, strong as it nears its end; none while it slides or goes through a pipe)
-    const reach = b.slide || b.warp ? [] : game.blastOf(b.cell, b.fire), key = reach.join();
+    // (the cells its blast will reach first, as the rules have them now: their inner hexagons red, beating half as fast as
+    // it, faint when dropped, strong as it nears its end)
+    const reach = reachOf.get(b), key = reach.join();
     if (m.userData.reach !== key) {
       m.userData.reach = key;
       m.userData.danger ??= world.add(new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial({ color: 0xff2a2a, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }))).children.at(-1);
