@@ -122,14 +122,17 @@ export function makeGame(f, seed, people) {
   const gone = (c, soon = 0) => g.time + soon >= doom[c];
   const canEnter = (c) => !wall[c] && !bombAt(c) && !gone(c);
   // (up on a pipe or a crate, a walker steps on to the crates beside it, as long as it stays up; down, back to the ground)
-  const high = (p) => cells[p.cell].pent || wall[p.cell] === 'crate';
+  const high = (c) => cells[c].pent || wall[c] === 'crate';
   // (pushed from the cell by, a bomb on b slides to the cell after it on the line, if free of walls, bombs and walkers)
   const slideTo = (by, b) => {
     const c = ahead(by, b);
     return c >= 0 && canEnter(c) && !players.some((q) => q.alive && at(q) === c) ? c : -1;
   };
-  // (climb: crates from the ground too; punch, for good: a bomb pushed on, if it can slide)
-  const canStep = (p, c) => !gone(c) && (canEnter(c) || ((high(p) || p.climb > 0) && wall[c] === 'crate') || (p.punch && bombAt(c) && !bombAt(c).slide && slideTo(p.cell, c) >= 0));
+  // a cell p may stand on, coming from the cell from: free, or a crate from up high or climbing (climb: crates from the
+  // ground too); the one rule of the steps, the click's ways and the bots' alike
+  const canWalk = (p, c, from = p.cell) => canEnter(c) || (!gone(c) && (high(from) || p.climb > 0) && wall[c] === 'crate');
+  // a step to c: walked, or (punch, for good) a bomb on c pushed on, if it can slide, the walker staying
+  const canStep = (p, c) => canWalk(p, c) || (p.punch && !gone(c) && bombAt(c) && !bombAt(c).slide && slideTo(p.cell, c) >= 0);
   // the cell after b on the straight line from a: through the edge facing the one a came in by (a pentagon: none)
   function ahead(a, b) {
     const c = cells[b];
@@ -220,8 +223,9 @@ export function makeGame(f, seed, people) {
   }
   // where a step into c leaves you: out of its way out when it is a pipe, else on it
   const landing = (c) => (exit(c) >= 0 ? exit(c) : c);
-  // the first step on the shortest way from s to a cell goal() accepts, where it leaves you (landing), through cells ok()
-  // lets in (a pipe: it and its way out), depth steps at most: s itself when it is one, -1 when none is in reach
+  // the first step on the shortest way from s to a cell goal() accepts, where it leaves you (landing), each step one ok()
+  // lets in (ok(from, to): a pipe and on to its way out), depth steps at most: s itself when it is one, -1 when none is
+  // in reach
   function firstStep(s, goal, ok, depth = 99) {
     if (goal(s)) return s;
     const from = new Map([[s, -1]]), into = new Map();   // (into: the cell stepped into to stand on one)
@@ -230,7 +234,7 @@ export function makeGame(f, seed, people) {
       for (const a of ring) {
         for (const n of cells[a].nb) {
           const b = landing(n);
-          if (from.has(b) || !ok(n) || !ok(b)) continue;
+          if (from.has(b) || !ok(a, n) || (b !== n && !ok(n, b))) continue;
           from.set(b, a); into.set(b, n);
           if (goal(b)) {
             let c = b;
@@ -250,7 +254,7 @@ export function makeGame(f, seed, people) {
   function botThink(p, dt, act = { move, dropBomb }) {
     if ((p.wait -= dt) > 0) return;
     p.wait = 0.05 + rand() * 0.15;
-    const here = p.cell, D = danger(), free = (c) => canEnter(c) && !flames.has(c);
+    const here = p.cell, D = danger(), free = (from, c) => canWalk(p, c, from) && !flames.has(c);
     const go = (c) => c >= 0 && c !== here && act.move(p, c);
     if (D.has(here)) return go(firstStep(here, (c) => !D.has(c), free));
     const foes = players.filter((q) => q.alive && q !== p).map(at);
@@ -262,9 +266,9 @@ export function makeGame(f, seed, people) {
       }
     }
     const goal = (c) => c !== here && (item[c] || cells[c].nb.some((n) => wall[n] === 'crate' || foes.includes(n)));
-    const s = firstStep(here, goal, (c) => free(c) && !D.has(c));
+    const s = firstStep(here, goal, (from, c) => free(from, c) && !D.has(c));
     if (s >= 0 && rand() < 0.9) return go(s);
-    const safe = cells[here].nb.filter((c) => free(c) && free(landing(c)) && !D.has(c) && !D.has(landing(c)));
+    const safe = cells[here].nb.filter((c) => free(here, c) && free(c, landing(c)) && !D.has(c) && !D.has(landing(c)));
     if (safe.length) go(safe[Math.floor(rand() * safe.length)]);
   }
 
@@ -338,7 +342,7 @@ export function makeGame(f, seed, people) {
 
   // the first step of p's shortest way to the cell goal, through the cells it may step on (a pipe: out of its way out):
   // itself there, -1 when there is none
-  const wayTo = (p, goal) => firstStep(p.cell, (c) => c === goal || c === exit(goal), (c) => canStep(p, c));
+  const wayTo = (p, goal) => firstStep(p.cell, (c) => c === goal || c === exit(goal), (from, c) => canWalk(p, c, from));
 
   // a walker added on the cell c, after the game's start (debug.js's dummy)
   function addPlayer(p, c) {
