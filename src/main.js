@@ -6,7 +6,7 @@ import { button, pad, stick, tabs } from './ui.js';
 import { setSounds, sound } from './sound.js';
 import { NICKNAME, ROOM, join, mine, newRoom, order, room, rooms, send, show } from './online.js';
 
-const VERSION = '0.1.373';   // (the only source: set by tools/ship.sh at each commit, never by hand)
+const VERSION = '0.1.374';   // (the only source: set by tools/ship.sh at each commit, never by hand)
 const R = 100;                       // the globe's radius
 export const query = new URLSearchParams(location.search);   // (the link as opened: newGame rewrites it; debug.js reads it)
 let F = 2 * Math.max(2, Math.round((Number(query.get('f')) || 12) / 2));   // the icosahedron's faces cut into F × F (even: the pillars need it)
@@ -724,7 +724,7 @@ const CORE_RADIUS = R * 0.3, CORONA_RIM = 5 / 3;
 // faster, tumbling, with what stands on it (the board's own by the GPU, blowable; a pipe, an item: carry); the planet's
 // fuse gone, its heart lit, seen as it opens (heart: drawn with the board, its core, its corona, its light off till
 // then); a blast under each cell as it goes (shoot)
-function blow() {
+function blow(dt) {
   BLOWN.value = game.time;
   const burning = game.time < ROUND;
   wick.visible = burning;
@@ -736,6 +736,7 @@ function blow() {
     const home = game.cells[doomed[launched]].center;
     shots.push({ age: 0, lines: [Array.from({ length: 10 }, (_, k) => home.clone().multiplyScalar(CORE_RADIUS + (R - CORE_RADIUS + s * 4) * (k / 9)))], reach: [0] });
   }
+  shoot(dt);
   for (const [c, m] of [...pipes, ...items]) if (gone(c)) carry(m, c);
   for (const m of marks) if (m.userData.cells.some(gone)) mark(m, m.userData.cells, ...m.userData.band);   // (a mark: off the cells gone)
 }
@@ -1378,7 +1379,7 @@ function frame() {
   night(camera.position.clone().normalize());
   sway(wick, clock.elapsedTime);
   burn(wick, Math.max(0, 1 - game.time / ROUND));
-  blow();
+  blow(dt);
   const you0 = game.players[seat];   // (an item you picked up: a sound, sour for a curse)
   if (you0.picked) { sound[CURSES.includes(you0.picked) ? 'curse' : 'pickup'](); you0.picked = null; }
   showHud();
